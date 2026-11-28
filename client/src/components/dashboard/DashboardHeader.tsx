@@ -168,7 +168,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 aria-label={tab.label}
                 aria-current={isActive ? "page" : undefined}
                 onClick={() => handleSelectTab(tab.id)}
-                className={`relative flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 lg:px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA] ${isActive
+                className={`relative flex flex-1 h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 lg:px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA] ${isActive
                   ? "border border-white/[0.16] bg-[#141419] text-[#FAFAFA] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                   : "border border-transparent text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#FAFAFA]"
                   }`}
@@ -203,7 +203,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="overflow-hidden border-t border-white/[0.08] bg-[#09090B] px-5 py-4 md:hidden"
           >
-            <div className="flex-1 justify-center">
+            <div className="flex flex-col gap-2 p-4">
               {TABS.map((tab, idx) => {
                 const isActive = activeTab === tab.id;
                 const indexLabel = String(idx + 1).padStart(2, "0");
