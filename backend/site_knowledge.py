@@ -68,7 +68,7 @@ TABS_KNOWLEDGE: Dict[str, Dict[str, Any]] = {
         "limitations": "The AI mentor provides guidance and educational mentorship; it does not grade university coursework or guarantee job placement."
     },
     "projects": {
-        "title": "Flagship Project Blueprints & Engineering Architectures",
+        "title": "What-If ML Simulator & GitHub Proof Verifier",
         "purpose": "Curated repository of 28 production architectures (15 Software Systems, 8 Hardware & Embedded, and 5 Real-World RAG Pipelines) spanning all engineering departments (CSE, IT, ECE, EEE, Mech, Civil, AIML, CSD, Cyber Security).",
         "widgets": [
             "Category Filters: All Architectures (28), Software Systems (15), Hardware & Embedded (8), Real-World RAG (5).",

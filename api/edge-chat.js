@@ -123,7 +123,7 @@ function buildSystemPrompt(honorific, activeTab, profile = {}, pageContext = {},
   const readiness = pageContext?.readinessChance != null ? `Readiness=${pageContext.readinessChance}%` : "";
   const profileLine = `Active candidate profile: Branch=${branch}, CGPA=${cgpa}, TargetRole=${targetRole}${readiness ? `, ${readiness}` : ""}.`;
   const tabsLine =
-    "Pathfinder 2.0 has 7 active navigation slides: 1. Overview (overview), 2. JD & Resume Lab (resume), 3. Coding & Viva Arena (interview), 4. Project Blueprints (projects), 5. Dataset & Roadmap (analytics), 6. My Progress (progress), 7. Profile / Settings (profile).";
+    "Pathfinder 2.0 has 6 main workspace slides (plus Profile & Settings in the top-right user profile badge): 1. Overview (overview), 2. JD & Resume Lab (resume), 3. Coding & Viva Arena (interview), 4. What-If & GitHub Proof — Live Random Forest Counterfactual ML Simulator & GitHub Proof-of-Work Verifier (projects), 5. Dataset & Roadmap (analytics), 6. My Progress (progress), plus Profile & Settings (profile) opened from the top-right user pill.";
   const tabNote = activeTab ? `Active Pathfinder slide: ${activeTab}.` : "";
   const cardNote = pageContext.cardContext ? `Focused card: ${pageContext.cardContext}.` : "";
 
