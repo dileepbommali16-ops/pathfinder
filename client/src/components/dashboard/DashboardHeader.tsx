@@ -152,7 +152,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       </div>
 
       {/* Spacious 7-Slide Segmented Navigation Dock — Zero Icons */}
-      <div className="border-t border-white/[0.06] bg-black/75 px-5 py-2.5 sm:px-10">
+      <div className="flex w-full items-center justify-between gap-2">
         <nav
           aria-label="Primary workspace navigation"
           className="mx-auto flex w-full max-w-[1400px] items-center gap-2 overflow-x-auto scrollbar-none lg:grid lg:grid-cols-7"
@@ -169,8 +169,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 aria-current={isActive ? "page" : undefined}
                 onClick={() => handleSelectTab(tab.id)}
                 className={`relative flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 lg:px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA] ${isActive
-                    ? "border border-white/[0.16] bg-[#141419] text-[#FAFAFA] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                    : "border border-transparent text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#FAFAFA]"
+                  ? "border border-white/[0.16] bg-[#141419] text-[#FAFAFA] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                  : "border border-transparent text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#FAFAFA]"
                   }`}
               >
                 <span
@@ -203,7 +203,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="overflow-hidden border-t border-white/[0.08] bg-[#09090B] px-5 py-4 md:hidden"
           >
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="flex-1 justify-center">
               {TABS.map((tab, idx) => {
                 const isActive = activeTab === tab.id;
                 const indexLabel = String(idx + 1).padStart(2, "0");
@@ -213,8 +213,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     aria-label={tab.label}
                     onClick={() => handleSelectTab(tab.id)}
                     className={`flex min-h-11 items-center gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors ${isActive
-                        ? "border-white/[0.22] bg-[#16161C] text-[#FAFAFA]"
-                        : "border-white/[0.07] bg-[#0E0E12] text-[#A1A1AA] hover:border-white/[0.15] hover:text-[#FAFAFA]"
+                      ? "border-white/[0.22] bg-[#16161C] text-[#FAFAFA]"
+                      : "border-white/[0.07] bg-[#0E0E12] text-[#A1A1AA] hover:border-white/[0.15] hover:text-[#FAFAFA]"
                       }`}
                   >
                     <span className="font-mono text-[11px] text-[#8A8A92] tabular-nums">

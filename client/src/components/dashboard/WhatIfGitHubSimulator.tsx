@@ -400,10 +400,10 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                 </span>
                                 <span
                                     className={`rounded-md border px-2 py-0.5 font-mono text-xs font-medium ${deltaFromBase > 0
-                                            ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                                            : deltaFromBase < 0
-                                                ? "border-rose-500/25 bg-rose-500/10 text-rose-300"
-                                                : "border-white/10 bg-white/[0.04] text-[#A1A1AA]"
+                                        ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
+                                        : deltaFromBase < 0
+                                            ? "border-rose-500/25 bg-rose-500/10 text-rose-300"
+                                            : "border-white/10 bg-white/[0.04] text-[#A1A1AA]"
                                         }`}
                                 >
                                     {deltaFromBase > 0 ? `+${deltaFromBase.toFixed(1)}%` : `${deltaFromBase.toFixed(1)}%`} vs current
@@ -453,6 +453,9 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                     )}
 
                     {/* Interactive Sliders Grid */}
+                    <p className="font-mono text-[11px] text-[#8A8A92]">
+                        Auto-synced from your Profile · Drag sliders to test future scenarios (won&apos;t overwrite your saved Profile)
+                    </p>
                     <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                         {[
                             { label: "CGPA", value: cgpa, display: cgpa.toFixed(1), min: 5.0, max: 10.0, step: 0.1, onChange: setCgpa },
@@ -501,10 +504,10 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                         disabled={alreadyInProfile}
                                         onClick={() => toggleSkill(skill)}
                                         className={`rounded-lg border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${alreadyInProfile
-                                                ? "border-white/20 bg-white/[0.08] text-[#D4D4D8] opacity-80"
-                                                : active
-                                                    ? "border-[#FAFAFA] bg-[#FAFAFA] text-[#09090B]"
-                                                    : "border-white/[0.1] bg-white/[0.02] text-[#A1A1AA] hover:border-white/25 hover:text-[#FAFAFA]"
+                                            ? "border-white/20 bg-white/[0.08] text-[#D4D4D8] opacity-80"
+                                            : active
+                                                ? "border-[#FAFAFA] bg-[#FAFAFA] text-[#09090B]"
+                                                : "border-white/[0.1] bg-white/[0.02] text-[#A1A1AA] hover:border-white/25 hover:text-[#FAFAFA]"
                                             }`}
                                     >
                                         {alreadyInProfile ? `✓ ${skill}` : active ? `+ ${skill}` : skill}
@@ -535,8 +538,8 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                             <span className="text-[#A1A1AA]">{cf.newChance.toFixed(1)}%</span>
                                             <span
                                                 className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${cf.delta > 0
-                                                        ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                                                        : "border-white/10 bg-white/[0.04] text-[#8A8A92]"
+                                                    ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
+                                                    : "border-white/10 bg-white/[0.04] text-[#8A8A92]"
                                                     }`}
                                             >
                                                 {cf.delta > 0 ? `+${cf.delta.toFixed(1)}%` : `${cf.delta.toFixed(1)}%`}
@@ -618,8 +621,8 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                         <div>
                                             <span
                                                 className={`inline-block rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${ghResult.isVerified
-                                                        ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                                                        : "border-amber-500/25 bg-amber-500/10 text-amber-300"
+                                                    ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
+                                                    : "border-amber-500/25 bg-amber-500/10 text-amber-300"
                                                     }`}
                                             >
                                                 {ghResult.isVerified ? "PROOF VERIFIED" : "PROOF NEEDED"}
@@ -658,8 +661,8 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                         <div
                                             key={sig.label}
                                             className={`rounded-lg border px-3 py-2 font-mono text-[11px] ${sig.ok
-                                                    ? "border-white/20 bg-white/[0.06] text-[#FAFAFA]"
-                                                    : "border-white/[0.06] bg-white/[0.02] text-[#8A8A92]"
+                                                ? "border-white/20 bg-white/[0.06] text-[#FAFAFA]"
+                                                : "border-white/[0.06] bg-white/[0.02] text-[#8A8A92]"
                                                 }`}
                                         >
                                             {sig.ok ? "✓ " : "○ "}
