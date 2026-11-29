@@ -155,7 +155,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       <div className="flex w-full items-center justify-between gap-2">
         <nav
           aria-label="Primary workspace navigation"
-          className="mx-auto flex w-full max-w-[1400px] items-center gap-2 overflow-x-auto scrollbar-none lg:grid lg:grid-cols-6"
+          className="mx-auto flex w-full max-w-[1400px] items-center gap-2 overflow-x-auto scrollbar-none lg:grid lg:hidden md:grid md:grid-cols-6"
         >
           {TABS.map((tab, idx) => {
             const isActive = activeTab === tab.id;

@@ -1804,6 +1804,8 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     if msg_type == "audio":
                         pcm_b64 = msg.get("pcm_base64")
                         if pcm_b64:
+                            if gemini_turn_active or time.monotonic() < audio_end_mono + 0.45:
+                             continue
                             try:
                                 pcm_bytes = base64.b64decode(pcm_b64)
                                 if len(pcm_bytes) % 2 == 1:
@@ -1959,7 +1961,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             elif is_self_identity_query(text):
                                 t_turn = asyncio.create_task(_handle_identity_turn(req_client_turn_id))
                             elif _re_hi.search(
-                                r"(all\s+slid|every\s+slid|each\s+slid|one\s+by\s+one|on\s+by\s+one|guided\s+tour|tour\s+(?:the\s+)?(?:web|site|app)|anni\s+slid|prathi\s+slid)",
+                                r"(all\s+slid|(explain\s+everything|explain\s+all|all\s+slid|every\s+slid|each\s+slid|one\s+by\s+one|on\s+by\s+one|guided\s+tour|tour\s+(?:the\s+)?(?:web|site|app)|anni\s+slid|prathi\s+slid)",
                                 text.lower(),
                             ):
                                 if websocket.client_state != WebSocketState.DISCONNECTED:
@@ -2163,6 +2165,16 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             if input_tx and getattr(input_tx, "text", None):
                                 if user_role == "guest" and getattr(input_tx, "finished", False):
                                     _maybe_learn_guest_name(input_tx.text, awaiting_prompt=True)
+                                if getattr(input_tx, "finished", False) and _re_hi.search(
+                                  r"(explain\s+everything|explain\s+all|all\s+slid|every\s+slid|each\s+slid|one\s+by\s+one|guided\s+tour|anni\s+slid|prathi\s+slid)",
+                                  input_tx.text.lower(),
+                              ):
+                                  if websocket.client_state != WebSocketState.DISCONNECTED:
+                                      await websocket.send_json({
+                                          "type": "tool_call",
+                                          "name": "control_website",
+                                          "args": {"action": "guided_tour", "route": "overview"},
+                                      })    
                                 if websocket.client_state != WebSocketState.DISCONNECTED:
                                     await websocket.send_json({
                                         "type": "user_transcript",
@@ -2233,7 +2245,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                         else:
                                             trailing_zero_bytes_in_turn += len(raw_pcm)
                                         pcm_coalesce_buf.extend(raw_pcm)
-                                        if len(pcm_coalesce_buf) >= 9600:
+                                        if len(pcm_coalesce_buf) >= 2400:
                                             await flush_coalesced_pcm()
                                     if part.text and not output_tx_in_turn and not getattr(part, "thought", False):
                                         pending_user_text = None

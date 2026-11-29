@@ -1286,9 +1286,12 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const bgFaceOpacityClass =
     focusMode || isSpeaking
       ? "opacity-100"
-      : "opacity-85";
+      : "opacity-25 md:opacity-35";
 
-  const bgFaceTransformClass = "translate-x-0 translate-y-0 scale-100";
+  const bgFaceTransformClass =
+    focusMode || isSpeaking
+      ? "translate-x-0 translate-y-0 scale-100"
+      : "translate-x-0 translate-y-0 scale-90 md:scale-100";
 
   return (
     <div className={showAgent ? "relative min-h-screen bg-transparent text-white overflow-x-hidden" : "relative min-h-screen bg-transparent"}>
