@@ -1958,6 +1958,37 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 t_turn = asyncio.create_task(_handle_hi_turn(req_client_turn_id))
                             elif is_self_identity_query(text):
                                 t_turn = asyncio.create_task(_handle_identity_turn(req_client_turn_id))
+                            elif _re_hi.search(
+                                r"(all\s+slid|every\s+slid|each\s+slid|one\s+by\s+one|on\s+by\s+one|guided\s+tour|tour\s+(?:the\s+)?(?:web|site|app)|anni\s+slid|prathi\s+slid)",
+                                text.lower(),
+                            ):
+                                if websocket.client_state != WebSocketState.DISCONNECTED:
+                                    await websocket.send_json({
+                                        "type": "tool_call",
+                                        "name": "control_website",
+                                        "args": {"action": "guided_tour", "route": "overview"},
+                                    })
+                                tour_prompt = (
+                                    "The website is now automatically stepping through ALL 6 slides one by one every 7.5 seconds. "
+                                    "Give a warm, smooth, unhurried, friendly walkthrough covering ALL 6 slides in exact order — DO NOT stop after Slide 01! "
+                                    "Spend 2 clear sentences on each slide: "
+                                    "Slide 01 Overview (live Random Forest placement readiness score, competency axes, and company radar), "
+                                    "Slide 02 JD & Resume Lab (target company JD keyword alignment, missing skills, and Google X-Y-Z ATS resume bullets), "
+                                    "Slide 03 Coding & Viva Arena (11-language live code compiler sandbox, complexity Viva defense, and hiring verdicts), "
+                                    "Slide 04 What-If & GitHub Proof (interactive Random Forest sliders, Fastest Path to 75%+ ROI optimizer, GitHub Proof-of-Work audit, and Verified Proof PDF export), "
+                                    "Slide 05 Dataset & Roadmap (972-record placement analytics charts and 6-week strategic roadmap), "
+                                    "and Slide 06 My Progress (live readiness trend line and real activity timeline, plus Profile & Settings in the top-right user badge). "
+                                    f"User request: {text}"
+                                )
+                                pending_user_text = text
+                                t_turn = asyncio.create_task(
+                                    send_vision_prompt(
+                                        tour_prompt,
+                                        is_user_text=True,
+                                        allow_fallback=True,
+                                        req_client_turn_id=req_client_turn_id,
+                                    )
+                                )    
                             else:
                                 pending_user_text = text
                                 t_turn = asyncio.create_task(

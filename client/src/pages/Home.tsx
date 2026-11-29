@@ -451,7 +451,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
           setActiveTab(s.id);
           window.scrollTo({ top: 0, behavior: "smooth" });
           toast.info(`Guided Tour · ${s.label}`, { id: "das-tour-toast" });
-        }, i * 5500);
+        }, i * 7500);
         tourTimers.push(t);
       });
     };
