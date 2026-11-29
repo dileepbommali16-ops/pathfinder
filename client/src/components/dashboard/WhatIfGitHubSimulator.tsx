@@ -503,37 +503,31 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
 
     return (
         <div className="space-y-6">
-            {/* Header Card — Titanium Monochrome */}
-            <div className="pf-titanium-card rounded-2xl border border-white/[0.08] bg-[#09090B]/90 p-6 backdrop-blur-md">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <span className="inline-flex items-center rounded-full border border-white/[0.12] bg-white/[0.04] px-3 py-1 font-mono text-[11px] uppercase tracking-[0.14em] text-[#A1A1AA]">
-                            Explainable ML · Counterfactual Lab &amp; Proof of Work
-                        </span>
-                        <h2 className="mt-3 text-xl font-semibold tracking-tight text-[#FAFAFA] sm:text-2xl">
-                            What-If ML Simulator &amp; GitHub Proof Verifier
-                        </h2>
-                        <p className="mt-1.5 text-sm text-[#A1A1AA]">
-                            Adjust sliders to simulate live Random Forest placement probability changes, rank your
-                            fastest path past the 75% Tier-1 cutoff, and verify claimed resume skills against real GitHub code.
-                        </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={handleDownloadProofReport}
-                            className="rounded-xl bg-[#FAFAFA] px-4 py-2 text-xs font-semibold text-[#09090B] transition-opacity hover:opacity-90"
-                        >
-                            Download Verified Proof Report (PDF)
-                        </button>
-                        <button
-                            type="button"
-                            onClick={resetSliders}
-                            className="rounded-xl border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-xs font-medium text-[#FAFAFA] transition-colors hover:border-white/25 hover:bg-white/[0.08]"
-                        >
-                            Reset to My Profile
-                        </button>
-                    </div>
+            {/* Compact Header Bar */}
+            <div className="pf-titanium-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#09090B]/95 px-5 py-4">
+                <div>
+                    <h2 className="text-lg font-semibold tracking-tight text-[#FAFAFA] sm:text-xl">
+                        What-If ML Simulator &amp; GitHub Proof Verifier
+                    </h2>
+                    <p className="text-xs text-[#8A8A92]">
+                        Simulate Random Forest placement odds, rank highest-ROI upgrades, and verify real GitHub code.
+                    </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={handleDownloadProofReport}
+                        className="rounded-xl bg-[#FAFAFA] px-3.5 py-2 text-xs font-semibold text-[#09090B] transition-opacity hover:opacity-90"
+                    >
+                        Download Proof Report (PDF)
+                    </button>
+                    <button
+                        type="button"
+                        onClick={resetSliders}
+                        className="rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-[#FAFAFA] transition-colors hover:border-white/25 hover:bg-white/[0.08]"
+                    >
+                        Reset
+                    </button>
                 </div>
             </div>
 
@@ -552,10 +546,10 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                 </span>
                                 <span
                                     className={`rounded-md border px-2 py-0.5 font-mono text-xs font-medium ${deltaFromBase > 0
-                                            ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                                            : deltaFromBase < 0
-                                                ? "border-rose-500/25 bg-rose-500/10 text-rose-300"
-                                                : "border-white/10 bg-white/[0.04] text-[#A1A1AA]"
+                                        ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
+                                        : deltaFromBase < 0
+                                            ? "border-rose-500/25 bg-rose-500/10 text-rose-300"
+                                            : "border-white/10 bg-white/[0.04] text-[#A1A1AA]"
                                         }`}
                                 >
                                     {deltaFromBase > 0 ? `+${deltaFromBase.toFixed(1)}%` : `${deltaFromBase.toFixed(1)}%`} vs current
@@ -656,10 +650,10 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                         disabled={alreadyInProfile}
                                         onClick={() => toggleSkill(skill)}
                                         className={`rounded-lg border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${alreadyInProfile
-                                                ? "border-white/20 bg-white/[0.08] text-[#D4D4D8] opacity-80"
-                                                : active
-                                                    ? "border-[#FAFAFA] bg-[#FAFAFA] text-[#09090B]"
-                                                    : "border-white/[0.1] bg-white/[0.02] text-[#A1A1AA] hover:border-white/25 hover:text-[#FAFAFA]"
+                                            ? "border-white/20 bg-white/[0.08] text-[#D4D4D8] opacity-80"
+                                            : active
+                                                ? "border-[#FAFAFA] bg-[#FAFAFA] text-[#09090B]"
+                                                : "border-white/[0.1] bg-white/[0.02] text-[#A1A1AA] hover:border-white/25 hover:text-[#FAFAFA]"
                                             }`}
                                     >
                                         {alreadyInProfile ? `✓ ${skill}` : active ? `+ ${skill}` : skill}
@@ -690,8 +684,8 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                             <span className="text-[#A1A1AA]">{cf.newChance.toFixed(1)}%</span>
                                             <span
                                                 className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${cf.delta > 0
-                                                        ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                                                        : "border-white/10 bg-white/[0.04] text-[#8A8A92]"
+                                                    ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
+                                                    : "border-white/10 bg-white/[0.04] text-[#8A8A92]"
                                                     }`}
                                             >
                                                 {cf.delta > 0 ? `+${cf.delta.toFixed(1)}%` : `${cf.delta.toFixed(1)}%`}
@@ -773,8 +767,8 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                         <div>
                                             <span
                                                 className={`inline-block rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${ghResult.isVerified
-                                                        ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                                                        : "border-amber-500/25 bg-amber-500/10 text-amber-300"
+                                                    ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
+                                                    : "border-amber-500/25 bg-amber-500/10 text-amber-300"
                                                     }`}
                                             >
                                                 {ghResult.isVerified ? "PROOF VERIFIED" : "PROOF NEEDED"}
@@ -813,8 +807,8 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                         <div
                                             key={sig.label}
                                             className={`rounded-lg border px-3 py-2 font-mono text-[11px] ${sig.ok
-                                                    ? "border-white/20 bg-white/[0.06] text-[#FAFAFA]"
-                                                    : "border-white/[0.06] bg-white/[0.02] text-[#8A8A92]"
+                                                ? "border-white/20 bg-white/[0.06] text-[#FAFAFA]"
+                                                : "border-white/[0.06] bg-white/[0.02] text-[#8A8A92]"
                                                 }`}
                                         >
                                             {sig.ok ? "✓ " : "○ "}

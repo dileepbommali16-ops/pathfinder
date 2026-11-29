@@ -2260,6 +2260,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     return (
       <div className="flex min-h-screen w-full items-center justify-center bg-transparent text-[#f8fafc]">
         <p className="animate-pulse text-sm font-medium tracking-wide">Signing you in...</p>
+        ${focusOnDas || isDasSpeaking ? "opacity-100" : "opacity-0 pointer-events-none"}
       </div>
     );
   }
@@ -2334,36 +2335,6 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       >
         {!focusOnDas && (
           <div className="space-y-4 pb-7">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2.5 font-mono text-[11px] text-[#8A8A92]">
-                {(() => {
-                  const idx = WORKSPACE_SLIDES.findIndex((s) => s.id === activeTab);
-                  if (idx === -1) return <span>PATHFINDER WORKSPACE</span>;
-                  const slide = WORKSPACE_SLIDES[idx];
-                  return (
-                    <>
-                      <span className="text-[#D4D4D8]">
-                        SLIDE {slide.index} / {String(WORKSPACE_SLIDES.length).padStart(2, "0")}
-                      </span>
-                      <span>·</span>
-                      <span className="uppercase">{slide.label}</span>
-                    </>
-                  );
-                })()}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  window.dispatchEvent(
-                    new CustomEvent("das-toggle-focus", { detail: { focus: true } })
-                  );
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-                className="pf-btn-secondary inline-flex h-9 items-center rounded-xl px-4 text-xs font-medium active:scale-[0.98] cursor-pointer"
-              >
-                Focus on DAS
-              </button>
-            </div>
 
             {isDemoProfile && !isProfileUnconfigured(profile) && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.1] bg-[#0D0D12]/95 px-4 py-3 text-xs">
@@ -2433,7 +2404,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                     description="Real-time placement probability and primary eligibility benchmark"
                     badge="1 of 3 · Readiness"
                     accent="cyan"
-                    helperLabel="Hybrid score: Random Forest (88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline) blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS)"
+
                   />
                   <HeroMetrics
                     username={username}

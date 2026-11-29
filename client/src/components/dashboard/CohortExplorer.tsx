@@ -601,7 +601,7 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="max-h-[420px] overflow-x-auto overflow-y-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[#1F1F23] bg-[#0C0C0E] font-mono text-[11px] text-[#8A8A92]">
                   <tr>
