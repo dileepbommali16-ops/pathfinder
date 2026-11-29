@@ -135,7 +135,7 @@ export async function POST(request) {
           const resp = await fetch(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(4500),
+            signal: AbortSignal.timeout(12000),
             body: JSON.stringify({
               contents: [{ role: "user", parts: [{ text }] }],
               generationConfig: {
