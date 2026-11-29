@@ -433,6 +433,30 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       }
     };
 
+    let tourTimers: number[] = [];
+    const handleGuidedTour = () => {
+      tourTimers.forEach((id) => window.clearTimeout(id));
+      tourTimers = [];
+      const slides: { id: TabId; label: string }[] = [
+        { id: "overview", label: "01 Overview" },
+        { id: "resume", label: "02 JD & Resume Lab" },
+        { id: "interview", label: "03 Coding & Viva Arena" },
+        { id: "projects", label: "04 What-If & GitHub Proof" },
+        { id: "analytics", label: "05 Dataset & Roadmap" },
+        { id: "progress", label: "06 My Progress" },
+      ];
+      setFocusOnDas(false);
+      slides.forEach((s, i) => {
+        const t = window.setTimeout(() => {
+          setActiveTab(s.id);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          toast.info(`Guided Tour · ${s.label}`, { id: "das-tour-toast" });
+        }, i * 5500);
+        tourTimers.push(t);
+      });
+    };
+    window.addEventListener("das-guided-tour", handleGuidedTour);
+
     window.addEventListener("das-navigate", handleDASNavigate);
     window.addEventListener("das-navigate-tab", handleDASNavigate);
     window.addEventListener("das-open-resume-builder", handleDASResume);

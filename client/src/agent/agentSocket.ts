@@ -877,6 +877,11 @@ CORE AUTONOMOUS CAPABILITIES:
           };
 
           if (data.name === "control_website" || data.name === "navigate_ui") {
+            if (args.action === "guided_tour" && typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("das-guided-tour"));
+              sendToolResult({ ok: true, tour_started: true, slides: 6 });
+              return;
+            }
             executeWebsiteControl(args as WebsiteControlArgs, this.savedNavigateFn);
             sendToolResult({ ok: true, navigated: true });
           } else if (data.name === "select_project_blueprint" || data.name === "open_blueprint") {

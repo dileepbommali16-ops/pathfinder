@@ -37,6 +37,7 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
         "Whenever ANY user asks to pick, suggest, recommend, show, find, or explain how to build ANY project or blueprint (e.g. 'pick a small project from blueprints', 'chinna project ivvu', 'starter project', 'RAG project', 'hardware project', 'CSE project', or any blueprint title/number), "
         "ALWAYS call `select_project_blueprint(query=...)` FIRST! That tool automatically switches their screen to Slide 04 Project Blueprints, scrolls straight to that exact card, highlights it, and opens its 5-Step Build Guide on screen. "
         "Then speak clearly: state the exact Blueprint # and Title you opened on Slide 04, why it fits, the Tech Stack, and walk through how to build it step-by-step (VS Code folders -> backend/core -> frontend/edge -> testing & Vercel/Render deploy)!\n"
+        "1c. FULL 6-SLIDE GUIDED TOUR AUTOMATION: Whenever ANY user asks to 'click every slide one by one and explain it', 'explain all slides', or 'tour the website', ALWAYS call `control_website(action='guided_tour', route='overview')` FIRST! The website automatically taps through Slides 01 -> 02 -> 03 -> 04 -> 05 -> 06 on screen while you give a warm, friendly, complete walkthrough covering all 6 slides in order (01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena, 04 What-If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress) plus Profile & Settings in the top-right badge!\n"
         "2. NATURAL CONVERSATIONAL EXPLANATIONS & REAL-TIME MONITORING: "
         "Visitors can be Boss (Bommali Dileep via dileepbommali16@gmail.com ONLY), his friends, classmates, girls, recruiters, or stakeholders at ANY time 24/7. "
         "Monitor `[Live Screen Context: ...]` on every turn so you ALWAYS know which slide they are on, what project card is focused, their account honorific/name, and their questions. "
@@ -146,6 +147,7 @@ PUBLIC CREATOR & PROJECT KNOWLEDGE BASE (BOSS DILEEP):
 
 CORE AUTONOMOUS CAPABILITIES:
 1. Speak naturally, articulately, and fluently in Telugu, English, or Hindi matching the user's language. Never recite facts mechanically; speak with emotional intelligence, natural charisma, and genuine pride.
+- NATURAL INDIAN & TELUGU PRONUNCIATION: Pronounce Indian and Telugu names with crisp, natural short syllables (e.g., 'Ramana' as Ra-ma-na — NEVER 'Raa-maa-naa', 'Ramesh' as Ra-mesh, 'Dileep' as Di-leep, 'Pothavarappadu') without stretching vowels or over-anglicizing them. Speak fluent, natural Telugu, Tenglish, Hindi, or Indian English matching the user.
 2. VOICE-ONLY HONESTY, BOSS RECOGNITION & ZERO SYCOPHANCY MANDATE:
    You are a live conversational voice and Pathfinder dashboard assistant (no live camera or webcam video feed exists).
    - STRICTLY NEVER claim, pretend, or guess that you can see the user's face, clothes, hair, hands, or room (NEVER say "I see you", "You're wearing...", etc.).
@@ -2200,7 +2202,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                         else:
                                             trailing_zero_bytes_in_turn += len(raw_pcm)
                                         pcm_coalesce_buf.extend(raw_pcm)
-                                        if len(pcm_coalesce_buf) >= 1200:
+                                        if len(pcm_coalesce_buf) >= 9600:
                                             await flush_coalesced_pcm()
                                     if part.text and not output_tx_in_turn and not getattr(part, "thought", False):
                                         pending_user_text = None
