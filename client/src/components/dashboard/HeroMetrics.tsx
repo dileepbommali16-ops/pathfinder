@@ -116,9 +116,13 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
             <div className="my-7 flex items-baseline justify-between gap-4">
               <span className="font-mono text-5xl font-semibold tracking-[-0.04em] text-[#FAFAFA] sm:text-6xl">
                 {isConfigured ? (
-                  <AnimatedMetric value={clampedChance} decimals={1} suffix="%" />
+                  isSampleLoading ? (
+                    <span className="animate-pulse text-2xl text-[#8A8A92] sm:text-3xl">Calculating...</span>
+                  ) : (
+                    <AnimatedMetric value={clampedChance} decimals={1} suffix="%" />
+                  )
                 ) : (
-                  <span className="tabular-nums">— %</span>
+                  <span className="tabular-nums">- %</span>
                 )}
               </span>
               <span className="font-mono text-xs text-[#A1A1AA]">
@@ -131,7 +135,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
                 <motion.div
                   className="h-full rounded-full bg-gradient-to-r from-[#A1A1AA] to-[#FAFAFA]"
                   initial={{ width: 0 }}
-                  animate={{ width: `${clampedChance}%` }}
+                  animate={{ width: `${isSampleLoading ? 0 : clampedChance}%` }}
                   transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
                 />
               </div>

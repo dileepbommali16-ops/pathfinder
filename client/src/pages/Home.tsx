@@ -377,7 +377,16 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         if (lastNavToastTab !== mapped.tab || now - lastNavToastAt > 2500) {
           lastNavToastTab = mapped.tab;
           lastNavToastAt = now;
-          toast.info(`Switched to ${mapped.tab.toUpperCase()} module`, { id: "das-nav-toast" });
+          const toastLabels: Record<string, string> = {
+            overview: "01 Overview",
+            resume: "02 JD & Resume Lab",
+            interview: "03 Coding & Viva Arena",
+            projects: "04 What-If & GitHub Proof",
+            analytics: "05 Dataset & Roadmap",
+            progress: "06 My Progress",
+            profile: "Profile & Settings",
+          };
+          toast.info(`Switched to ${toastLabels[mapped.tab] || mapped.tab.toUpperCase()}`, { id: "das-nav-toast" });
         }
       }
 
@@ -682,7 +691,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       overview: "Executive Dashboard · Pathfinder 2.0",
       interview: "Interview & Project Defense Simulator · Pathfinder 2.0",
       skills: "6-Week Sprint Roadmap · Pathfinder 2.0",
-      projects: "Flagship Portfolio Blueprints · Pathfinder 2.0",
+      projects: "What-If ML Simulator & GitHub Proof · Pathfinder 2.0",
       analytics: "Cohort Placement Intelligence · Pathfinder 2.0",
       resume: "ATS Resume Studio & Scanner · Pathfinder 2.0",
       branches: "Branch & Degree Analytics · Pathfinder 2.0",
