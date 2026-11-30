@@ -404,6 +404,20 @@ export function tryExecuteClientAutomationIntent(
     return true;
   }
 
+  if (
+    /\b(?:explain|walk\s+through|tour|show|go\s+through)\s+(?:all\s+)?(?:the\s+)?(?:6\s+|six\s+)?slides?(?:\s+one\s+by\s+one)?\b/.test(
+      clean
+    )
+  ) {
+    const tourTabs = ["overview", "resume", "interview", "projects", "analytics", "progress"];
+    tourTabs.forEach((tab, idx) => {
+      window.setTimeout(() => {
+        executeWebsiteControl({ action: "navigate", route: tab }, navigateFn);
+      }, idx * 7500);
+    });
+    return true;
+  }
+
   for (const intent of CLIENT_TAB_INTENTS) {
     if (intent.patterns.some((rx) => rx.test(clean))) {
       if (intent.route === "focus_on_das") {
