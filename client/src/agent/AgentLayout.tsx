@@ -668,7 +668,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       dasSocket.sendTextCommand(queryText);
     }
-    const fallbackDelayMs = wasSocketReady ? 5000 : 400;
+    const fallbackDelayMs = wasSocketReady ? 900 : 150;
     timerId = window.setTimeout(() => {
       if (
         settled ||
@@ -1284,13 +1284,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   }, [activeLayout, showAgent, hudCollapsed, focusMode, isSpeaking]);
 
-  const bgFaceOpacityClass = focusMode
-    ? "opacity-100"
-    : "opacity-25 md:opacity-35";
-
-  const bgFaceTransformClass = focusMode
-    ? "translate-x-0 translate-y-0 scale-100"
-    : "translate-x-0 translate-y-0 scale-90 md:scale-100";
+  const bgFaceOpacityClass = "opacity-100";
+  const bgFaceTransformClass = "translate-x-0 translate-y-0 scale-100";
 
   return (
     <div className={showAgent ? "relative min-h-screen bg-transparent text-white overflow-x-hidden" : "relative min-h-screen bg-transparent"}>

@@ -605,16 +605,26 @@ async def google_oauth_callback(
                 logger.error("[Google OAuth] Missing access_token in Google response")
                 return _error_redirect(frontend_base, "google_failed")
 
-            userinfo_resp = await client.get(
-                "https://www.googleapis.com/oauth2/v3/userinfo",
-                headers={"Authorization": f"Bearer {access_token}"}
-            )
-            timer.step("profile_fetch", status=userinfo_resp.status_code)
-            if userinfo_resp.status_code != 200:
-                logger.error(f"[Google OAuth] Userinfo fetch failed ({userinfo_resp.status_code})")
-                return _error_redirect(frontend_base, "google_failed")
-
-            userinfo = userinfo_resp.json()
+            userinfo = None
+            id_token = token_json.get("id_token")
+            if id_token and id_token.count(".") == 2:
+                try:
+                    import base64, json as _json
+                    p_b64 = id_token.split(".")[1]
+                    padded = p_b64 + "=" * (-len(p_b64) % 4)
+                    userinfo = _json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+                except Exception:
+                    userinfo = None
+            if not userinfo:
+                userinfo_resp = await client.get(
+                    "https://www.googleapis.com/oauth2/v3/userinfo",
+                    headers={"Authorization": f"Bearer {access_token}"}
+                )
+                timer.step("profile_fetch", status=userinfo_resp.status_code)
+                if userinfo_resp.status_code != 200:
+                    logger.error(f"[Google OAuth] Userinfo fetch failed ({userinfo_resp.status_code})")
+                    return _error_redirect(frontend_base, "google_failed")
+                userinfo = userinfo_resp.json()
     except httpx.TimeoutException:
         logger.error("[Google OAuth] Timed out talking to Google")
         timer.step("timeout")
