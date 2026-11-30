@@ -1060,7 +1060,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         stdin: targetStdin,
         title: codeTaskRef.current?.title || "Live Program",
         signal: controller.signal,
-        fallbackDelayMs: 4000,
+        fallbackDelayMs: 3400,
       });
 
       if (res.stopped) {

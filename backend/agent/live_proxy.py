@@ -551,6 +551,10 @@ async def das_multimodal_live_ws(websocket: WebSocket):
     )
     ws_token = str(websocket.query_params.get("token", "")).strip()
     verified_email = ""
+    from backend.oauth import verify_signed_session_token
+    oauth_sess = verify_signed_session_token(ws_token)
+    if oauth_sess and oauth_sess.email:
+            verified_email = oauth_sess.email.strip().lower()
     if ws_token and ws_token.count(".") == 2:
             try:
                 import base64, hashlib, hmac, json, time
