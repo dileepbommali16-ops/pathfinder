@@ -112,7 +112,7 @@ function escapeHtml(text: string): string {
 
 export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
     profile,
-    baselineChance = 67.3,
+    baselineChance,
     apiBase,
     onAskCoach,
 }) => {
@@ -133,6 +133,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
     const [extraSkills, setExtraSkills] = useState<string[]>([]);
 
     const [simResult, setSimResult] = useState<PredictionResponse | null>(null);
+    const [initialSimChance, setInitialSimChance] = useState<number | null>(null);
     const [simLoading, setSimLoading] = useState<boolean>(false);
     const [simError, setSimError] = useState<string>("");
 
@@ -193,6 +194,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
             if (!res.ok) throw new Error(`Prediction API returned ${res.status}`);
             const data: PredictionResponse = await res.json();
             setSimResult(data);
+            setInitialSimChance((prev) => (prev === null ? data.chance : prev));
         } catch (err) {
             setSimError(err instanceof Error ? err.message : "Could not reach ML prediction engine.");
         } finally {
@@ -213,7 +215,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
     const runCounterfactualOptimizer = async () => {
         setOptimizing(true);
         setCounterfactuals([]);
-        const currentScore = simResult?.chance ?? baselineChance;
+        const currentScore = simResult?.chance ?? (baselineChance ?? initialSimChance ?? 0);
 
         const scenarios: { action: string; detail: string; overrides: Record<string, unknown> }[] = [
             {
@@ -331,8 +333,9 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
         );
     };
 
-    const liveChance = Math.max(0, Math.min(100, Number((simResult?.chance ?? baselineChance).toFixed(1))));
-    const deltaFromBase = Number((liveChance - baselineChance).toFixed(1));
+    const effectiveBaseline = baselineChance ?? initialSimChance ?? simResult?.chance ?? 0;
+    const liveChance = Math.max(0, Math.min(100, Number((simResult?.chance ?? effectiveBaseline).toFixed(1))));
+    const deltaFromBase = Number((liveChance - effectiveBaseline).toFixed(1));
 
     const topLangLabels = useMemo(
         () => (ghResult?.topLanguages || []).map(toLangName).filter(Boolean),

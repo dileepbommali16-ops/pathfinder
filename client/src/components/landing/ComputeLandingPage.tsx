@@ -174,7 +174,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
               href="#workspaces"
               className="inline-flex min-h-10 items-center transition-colors duration-150 hover:text-[#FAFAFA]"
             >
-              7 Workspaces
+              6 Workspaces
             </a>
             <a
               href="#benchmarks"
@@ -513,13 +513,13 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
           <div className="mb-10 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div>
               <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8A8A92]">
-                7 Integrated Slides
+                6 Integrated Slides
               </span>
               <h2
                 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-[#FAFAFA] sm:text-4xl"
                 style={{ textWrap: "balance" }}
               >
-                Seven spacious workspaces inside one studio.
+                Six spacious workspaces inside one studio.
               </h2>
             </div>
             <p className="max-w-md text-sm leading-relaxed text-[#A1A1AA]">
