@@ -2,6 +2,8 @@ import os
 import time
 import json
 import base64
+import hashlib
+import hmac
 import struct
 import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -557,7 +559,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             verified_email = oauth_sess.email.strip().lower()
     if ws_token and ws_token.count(".") == 2:
             try:
-                import base64, hashlib, hmac, json, time
+                
                 from backend.config.settings import settings
                 h_b64, p_b64, s_b64 = ws_token.split(".")
                 expected_sig = base64.urlsafe_b64encode(

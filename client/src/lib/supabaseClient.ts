@@ -70,6 +70,14 @@ export function createClient(supabaseUrl?: string, supabaseKey?: string) {
           }
         },
       }),
+
+
+
+
+
+
+
+
     }),
   };
 }

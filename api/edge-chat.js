@@ -1,4 +1,4 @@
-const OWNER_EMAIL = "dileepbommali16@gmail.com";
+const OWNER_EMAIL = (process.env.OWNER_EMAIL || "").trim().toLowerCase();
 const keyCooldownUntil = new Map();
 let preferredKey = "";
 
