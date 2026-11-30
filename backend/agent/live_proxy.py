@@ -549,7 +549,29 @@ async def das_multimodal_live_ws(websocket: WebSocket):
         if raw_ws_name.lower() in ("", "guest", "guest student", "sample student", "student", "visitor", "candidate")
         else raw_ws_name
     )
-    is_owner = is_owner_user(email=user_email)
+    ws_token = str(websocket.query_params.get("token", "")).strip()
+    verified_email = ""
+    if ws_token and ws_token.count(".") == 2:
+            try:
+                import base64, hashlib, hmac, json, time
+                from backend.config.settings import settings
+                h_b64, p_b64, s_b64 = ws_token.split(".")
+                expected_sig = base64.urlsafe_b64encode(
+                    hmac.new(
+                        settings.jwt_secret.encode("utf-8"),
+                        f"{h_b64}.{p_b64}".encode("utf-8"),
+                        hashlib.sha256,
+                    ).digest()
+                ).rstrip(b"=").decode("ascii")
+                if hmac.compare_digest(expected_sig, s_b64):
+                    padded = p_b64 + "=" * (-len(p_b64) % 4)
+                    payload = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+                    if not payload.get("exp") or float(payload["exp"]) > time.time():
+                        verified_email = str(payload.get("email") or payload.get("sub") or "").strip().lower()
+            except Exception:
+                verified_email = ""
+    is_owner = bool(verified_email and is_owner_user(email=verified_email))
+    
     is_guest = (
         not user_email
         or user_email == "guest@pathfinder.ai"
