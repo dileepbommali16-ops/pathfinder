@@ -234,8 +234,11 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 # Strict Cross-Origin Resource Sharing (CORS) Configuration
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.allowed_origins,
-    allow_origin_regex=r"https://(pathfinder.*\.vercel\.app|pathfinder.*\.onrender\.com)",
+    allow_origins=list({
+        *settings.allowed_origins,
+        "https://pathfinder-client-fzom.vercel.app",
+        "https://pathfinder-backend-sg.onrender.com",
+    }),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

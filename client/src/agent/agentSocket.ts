@@ -302,6 +302,11 @@ class DasAgentSocket {
       const guestName = role === "guest" ? getRememberedGuestName() : "";
       const qs = new URLSearchParams({ role });
       if (storedEmail) qs.set("email", storedEmail);
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("pathfinder_token") || sessionStorage.getItem("pathfinder_token") || ""
+          : "";
+      if (token) qs.set("token", token);
       if (guestName) qs.set("name", guestName);
       this.ws = new WebSocket(`${RENDER_WS_URL}?${qs.toString()}`);
 
