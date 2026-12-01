@@ -629,16 +629,25 @@ class TestAPIEndpoints(unittest.TestCase):
             kr.clear_gemini_key_cooldowns()
 
     def test_health_reports_keys_count_without_secrets_and_supports_head(self):
+        import os
+        from unittest.mock import patch
+        from backend.config import key_resolver as kr
+
         head_resp = self.client.head("/api/health")
         self.assertEqual(head_resp.status_code, 200)
 
-        get_resp = self.client.get("/api/health")
-        self.assertEqual(get_resp.status_code, 200)
-        data = get_resp.json()
-        self.assertGreaterEqual(data.get("gemini", {}).get("keys_configured", 0), 1)
-        serialized = get_resp.text
-        self.assertNotIn("AIza", serialized)
-        self.assertNotIn("AQ.", serialized)
+        kr.clear_gemini_key_cooldowns()
+        try:
+            with patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaTestHealthCheckKey01"}, clear=False):
+                get_resp = self.client.get("/api/health")
+                self.assertEqual(get_resp.status_code, 200)
+                data = get_resp.json()
+                self.assertGreaterEqual(data.get("gemini", {}).get("keys_configured", 0), 1)
+                serialized = get_resp.text
+                self.assertNotIn("AIza", serialized)
+                self.assertNotIn("AQ.", serialized)
+        finally:
+            kr.clear_gemini_key_cooldowns()
 
     def test_live_puck_tts_runs_at_zero_cooldown_and_rotates_on_429(self):
         import asyncio

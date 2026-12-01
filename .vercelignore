@@ -35,11 +35,11 @@ scripts/test*.ts
 client/.env
 client/.env.*
 .venv/
-dist/
+/dist/
 client/dist/
 .playwright-mcp/
 .pytest_cache/
-data/
+/data/
 
 # Exclude datasets and test logs
 *.csv
