@@ -7,10 +7,11 @@ cache metrics, and external AI service diagnostics.
 import os
 import time
 import subprocess
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Response, status, Depends
 from fastapi.responses import JSONResponse
 
 from backend.config import get_settings
+from backend.routers.auth_router import require_admin
 from backend.cache import cache
 from backend.reliability import gemini_circuit_breaker
 from backend.database import DB_PATH, get_db_connection
@@ -155,8 +156,8 @@ def cache_stats_endpoint():
 
 
 @health_router.get("/api/gemini/ping")
-def gemini_ping():
-    """Diagnostic ping testing connectivity to Google Gemini API and finding working models."""
+def gemini_ping(admin_user=Depends(require_admin)):
+    """Admin-only diagnostic ping testing connectivity to Google Gemini API and finding working models."""
     import urllib.request
     import urllib.error
     import json
@@ -170,8 +171,8 @@ def gemini_ping():
     available_models = []
     try:
         req = urllib.request.Request(
-            f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}",
-            headers={"Content-Type": "application/json"}
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key}
         )
         with urllib.request.urlopen(req, timeout=8) as resp:
             data = json.loads(resp.read().decode("utf-8"))
@@ -189,9 +190,14 @@ def gemini_ping():
     candidates_to_test = [m for m in available_models if "flash" in m.lower() or "gemini" in m.lower()][:10]
 
     for m in candidates_to_test:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent"
         payload = json.dumps({"contents": [{"parts": [{"text": "Hi"}]}]}).encode("utf-8")
-        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            method="POST",
+        )
         try:
             with urllib.request.urlopen(req, timeout=6) as resp:
                 data = json.loads(resp.read().decode("utf-8"))

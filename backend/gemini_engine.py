@@ -83,7 +83,6 @@ DISALLOWED_MODEL_PATTERNS = (
 PREFERRED_MODELS_ORDER = [
     "gemini-3.1-flash-lite",
     "gemini-3-flash-preview",
-    "gemini-3.1-flash-lite-preview",
     "gemini-3.6-flash",
     "gemini-3.8-flash",
     "gemini-3.5-flash-lite",
@@ -1173,44 +1172,57 @@ async def stream_chat_with_mentor(
         page_context=page_context
     )
 
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    primary_model = os.getenv("GEMINI_MODEL", "gemini-flash-latest").strip() or "gemini-flash-latest"
-    if "2.0" in primary_model or "1.5" in primary_model:
-        primary_model = "gemini-flash-latest"
+    api_keys = _resolve_gemini_api_keys()
+    primary_model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip() or "gemini-3.1-flash-lite"
+    if "2.0" in primary_model or "1.5" in primary_model or "3.5-flash" == primary_model:
+        primary_model = "gemini-3.1-flash-lite"
 
-    # 1. Primary Live streaming via Google Gemini SDK
-    if api_key and genai:
-        try:
-            client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=10000))
-            contents_sdk = []
-            for c in contents:
-                contents_sdk.append({"role": c["role"], "parts": [{"text": c["parts"][0]["text"]}]})
+    # 1. Primary Live streaming via Google Gemini SDK (non-blocking, with fallback key rotation)
+    if api_keys and genai:
+        contents_sdk = [
+            {"role": c["role"], "parts": [{"text": c["parts"][0]["text"]}]}
+            for c in contents
+        ]
+        stream_cfg_kwargs: Dict[str, Any] = {
+            "system_instruction": sys_instruction,
+            "temperature": 0.7,
+            "max_output_tokens": 600,
+        }
+        if hasattr(types, "AutomaticFunctionCallingConfig"):
+            stream_cfg_kwargs["automatic_function_calling"] = types.AutomaticFunctionCallingConfig(disable=True)
+        # *-lite models reject ThinkingConfig with 400 INVALID_ARGUMENT
+        if hasattr(types, "ThinkingConfig") and "lite" not in primary_model.lower():
+            stream_cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
 
-            response_stream = client.models.generate_content_stream(
-                model=primary_model,
-                contents=contents_sdk,
-                config=types.GenerateContentConfig(
-                    system_instruction=sys_instruction,
-                    temperature=0.7,
-                    max_output_tokens=600,
-                    automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True)
-                    if hasattr(types, "AutomaticFunctionCallingConfig")
-                    else None,
-                    thinking_config=types.ThinkingConfig(thinking_budget=0) if hasattr(types, "ThinkingConfig") else None
+        _STREAM_DONE = object()
+        for api_key in api_keys:
+            try:
+                client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=10000))
+                response_stream = await asyncio.to_thread(
+                    client.models.generate_content_stream,
+                    model=primary_model,
+                    contents=contents_sdk,
+                    config=types.GenerateContentConfig(**stream_cfg_kwargs),
                 )
-            )
+                stream_iter = iter(response_stream)
+                token_streamed = False
+                while True:
+                    chunk = await asyncio.to_thread(next, stream_iter, _STREAM_DONE)
+                    if chunk is _STREAM_DONE:
+                        break
+                    txt = getattr(chunk, "text", "") or ""
+                    if txt:
+                        token_streamed = True
+                        yield txt
 
-            token_streamed = False
-            for chunk in response_stream:
-                txt = getattr(chunk, "text", "") or ""
-                if txt:
-                    token_streamed = True
-                    yield txt
-
-            if token_streamed:
-                return
-        except Exception as e:
-            logger.warning(f"[Gemini Stream] Live SDK stream notice: {e}. Serving domain reply.")
+                if token_streamed:
+                    promote_gemini_key(api_key)
+                    return
+            except Exception as e:
+                err_l = str(e).lower()
+                if "429" in err_l or "resource_exhausted" in err_l or "quota" in err_l:
+                    mark_gemini_key_rate_limited(api_key, 600.0)
+                logger.warning(f"[Gemini Stream] Live SDK stream notice ({primary_model}): {e}. Trying fallback.")
 
     # High-performance fallback: generate complete grounded reply and stream words
     fallback_reply = generate_smart_fallback_reply(

@@ -557,10 +557,10 @@ async def das_multimodal_live_ws(websocket: WebSocket):
     oauth_sess = verify_signed_session_token(ws_token)
     if oauth_sess and oauth_sess.email:
             verified_email = oauth_sess.email.strip().lower()
-    if ws_token and ws_token.count(".") == 2:
+    if not verified_email and ws_token and ws_token.count(".") == 2:
             try:
-                
-                from backend.config.settings import settings
+                from backend.config.settings import get_settings
+                settings = get_settings()
                 h_b64, p_b64, s_b64 = ws_token.split(".")
                 expected_sig = base64.urlsafe_b64encode(
                     hmac.new(
@@ -1989,7 +1989,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             elif is_self_identity_query(text):
                                 t_turn = asyncio.create_task(_handle_identity_turn(req_client_turn_id))
                             elif _re_hi.search(
-                                r"(all\s+slid|(explain\s+everything|explain\s+all|all\s+slid|every\s+slid|each\s+slid|one\s+by\s+one|on\s+by\s+one|guided\s+tour|tour\s+(?:the\s+)?(?:web|site|app)|anni\s+slid|prathi\s+slid)",
+                                r"(?:all\s+slid|explain\s+everything|explain\s+all|every\s+slid|each\s+slid|one\s+by\s+one|on\s+by\s+one|guided\s+tour|tour\s+(?:the\s+)?(?:web|site|app)|anni\s+slid|prathi\s+slid)",
                                 text.lower(),
                             ):
                                 if websocket.client_state != WebSocketState.DISCONNECTED:

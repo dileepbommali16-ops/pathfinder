@@ -97,6 +97,10 @@ class TestAPIEndpoints(unittest.TestCase):
 
     def test_profile_persists_linkedin_url(self):
         test_email = "test-linkedin-persist@example.com"
+        login_resp = self.client.post("/api/auth/login", json={"username": "Bommali Dileep", "email": test_email})
+        self.assertEqual(login_resp.status_code, 200)
+        token = login_resp.json()["token"]
+        auth_headers = {"Authorization": f"Bearer {token}"}
         payload = {
             "email": test_email,
             "full_name": "Bommali Dileep",
@@ -109,13 +113,17 @@ class TestAPIEndpoints(unittest.TestCase):
                 "linkedin": "https://linkedin.com/in/dileep-test",
             },
         }
-        post_resp = self.client.post("/api/profile", json=payload)
+        post_resp = self.client.post("/api/profile", json=payload, headers=auth_headers)
         self.assertEqual(post_resp.status_code, 200)
-        get_resp = self.client.get(f"/api/profile?email={test_email}")
+        get_resp = self.client.get(f"/api/profile?email={test_email}", headers=auth_headers)
         self.assertEqual(get_resp.status_code, 200)
         saved = get_resp.json()
         self.assertEqual(saved.get("coding_profiles", {}).get("linkedin"), "https://linkedin.com/in/dileep-test")
         self.assertEqual(saved.get("linkedin_url"), "https://linkedin.com/in/dileep-test")
+        # Unauthenticated lookup must never leak persisted profile PII
+        anon_resp = self.client.get(f"/api/profile?email={test_email}")
+        self.assertEqual(anon_resp.status_code, 200)
+        self.assertNotEqual(anon_resp.json().get("linkedin_url"), "https://linkedin.com/in/dileep-test")
 
     def test_resume_audit_weak_streamlit_resume(self):
         weak_resume = (
@@ -207,7 +215,7 @@ class TestAPIEndpoints(unittest.TestCase):
 
         live_prompt = get_das_system_instruction("madam")
         self.assertIn("Madam", live_prompt)
-        self.assertIn("STRICT PUCK VOICE PERSONA LOCK", live_prompt)
+        self.assertIn("STRICT PUCK VOICE PERSONA & NATURAL PACE LOCK", live_prompt)
         self.assertIn("ZERO SYCOPHANCY", live_prompt)
         self.assertIn("NEVER imitate a female voice", live_prompt)
 
@@ -356,7 +364,7 @@ class TestAPIEndpoints(unittest.TestCase):
         from google.genai import _live_converters
 
         self.assertEqual(LIVE_MODEL, "gemini-3.8-live")
-        self.assertIn("STRICT PUCK VOICE PERSONA LOCK", get_das_system_instruction("boss"))
+        self.assertIn("STRICT PUCK VOICE PERSONA & NATURAL PACE LOCK", get_das_system_instruction("boss"))
 
         client = genai.Client(api_key="test_key", http_options={"api_version": "v1beta"})
         cfg = create_gemini_live_config("Test prompt", [])

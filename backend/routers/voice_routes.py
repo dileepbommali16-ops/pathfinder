@@ -191,8 +191,8 @@ async def _synthesize_puck_via_38_unary_fallback(text: str, keys: list) -> Optio
                     mark_gemini_key_rate_limited(key, 3600.0)
                     break
                 if isinstance(exc, asyncio.TimeoutError) or "timeout" in err_l:
-                 logger.warning("[Voice TTS Unary %s] timed out after 12s", tts_model)
-                continue
+                    logger.warning("[Voice TTS Unary %s] timed out after 12s", tts_model)
+                    continue
                 logger.warning("[Voice TTS Unary %s] failed: %r", tts_model, exc)
                 continue
 

@@ -100,7 +100,7 @@ export async function OPTIONS() {
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
-    const rawText = String(body?.text || "").trim();
+    const rawText = String(body?.text || "").trim().slice(0, 1000);
     const text = rawText
       .replace(/O\(\s*n\s*(?:\*|\s+)?log\s*n\s*\)/gi, "Big O of n log n")
       .replace(/O\(\s*log\s*n\s*\)/gi, "Big O of log n")
@@ -131,11 +131,14 @@ export async function POST(request) {
     for (const apiKey of keys) {
       for (const model of ttsModels) {
         try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
           const resp = await fetch(url, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(12000),
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
+            signal: AbortSignal.timeout(6000),
             body: JSON.stringify({
               contents: [{ role: "user", parts: [{ text }] }],
               generationConfig: {
@@ -199,10 +202,10 @@ export async function POST(request) {
           }
         } catch (err) {
           if (err?.name === "TimeoutError" || err?.name === "AbortError") {
-            markKeyRateLimited(apiKey, 90000);
-            break;
+            console.warn(`[edge-tts] ${model} timed out; trying fallback.`);
+            continue;
           }
-          console.warn(`[edge-tts] ${model} retry notice:`, err?.message || err);
+          console.warn(`[edge-tts] ${model} retry notice:`, err?.name || "request_failed");
         }
       }
     }

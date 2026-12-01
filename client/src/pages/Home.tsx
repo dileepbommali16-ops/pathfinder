@@ -582,7 +582,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       localStorage.removeItem("pathfinder_user");
       return false;
     }
-    if (params.get("username") || params.get("user") || params.get("demo") === "1") {
+    if (params.get("demo") === "1") {
       return true;
     }
     return Boolean(localStorage.getItem("pathfinder_user"));
@@ -740,6 +740,20 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     const handleRemoteLogout = () => {
       loginSeqRef.current++;
       pendingAuthSyncRef.current = null;
+      localStorage.removeItem("pathfinder_user");
+      localStorage.removeItem("pathfinder_token");
+      localStorage.removeItem("pathfinder_profile");
+      localStorage.removeItem("pathfinder_profile_draft");
+      localStorage.removeItem("pathfinder_onboarding_draft");
+      localStorage.removeItem("pathfinder_backend_profile");
+      localStorage.removeItem("pathfinder_session_email");
+      localStorage.removeItem("userEmail");
+      localStorage.removeItem("userName");
+      localStorage.removeItem("userRole");
+      localStorage.removeItem("isOwner");
+      localStorage.removeItem("das_mode");
+      localStorage.removeItem("das_honorific_override");
+      clearRememberedGuestName();
       setIsAuthenticated(false);
       setAuthView("landing");
       setUserRole("student");
@@ -751,15 +765,6 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   // Auto-detect and force Boss mode on app load without waiting for login
   useEffect(() => {
     initAuthMode();
-  }, []);
-
-  // Pre-warm backend immediately on mount
-  useEffect(() => {
-    fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
-    const interval = setInterval(() => {
-      fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
-    }, 9 * 60 * 1000);
-    return () => clearInterval(interval);
   }, []);
 
   // Complete OAuth returns before rendering either the login card or dashboard.
@@ -916,7 +921,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     tone: "focus",
     strengths: [],
     priorities: [
-      "Open Slide 07 Profile & Settings to enter your CGPA, branch, and skills to compute placement readiness.",
+      "Open Profile & Settings in the top-right menu to enter your CGPA, branch, and skills to compute placement readiness.",
     ],
     breakdown: {},
   };
@@ -1004,22 +1009,18 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const userParam = params.get("username") || params.get("user");
-    const emailParam = params.get("email");
-    if (userParam || emailParam) {
-      if (userParam) {
-        setUsername(userParam);
-        setIsAuthenticated(true);
-      }
-      if (emailParam) setEmail(emailParam);
-      handleAuthLoginDetected(emailParam || "", userParam || "");
+    if (params.get("demo") === "1" && !localStorage.getItem("pathfinder_user")) {
+      setUsername("Guest Student");
+      setEmail("guest@pathfinder.ai");
+      setIsAuthenticated(true);
+      handleAuthLoginDetected("guest@pathfinder.ai", "Guest Student");
     }
 
     fetchPrediction(profile);
     fetchCohortAnalytics({ year: 2026, branch: "All", gender: "All", skill: "All" });
 
     const coldTimer = setTimeout(() => setIsServerWakingUp(true), 2500);
-    fetch(`${API_BASE}/api/health`)
+    fetch(`${API_BASE}/api/health`, { cache: "no-store" })
       .then((res) => {
         if (res.ok) {
           clearTimeout(coldTimer);
@@ -1029,8 +1030,8 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       .catch(() => setIsServerWakingUp(true));
 
     const keepAlive = setInterval(() => {
-      fetch(`${API_BASE}/api/health`).catch(() => { });
-    }, 180000);
+      fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
+    }, 4 * 60 * 1000);
 
     const handleBackendStatus = (ev: Event) => {
       const status = (ev as CustomEvent<{ status?: string }>).detail?.status;
@@ -1623,18 +1624,14 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   const isChatSendingRef = useRef(false);
 
   useEffect(() => {
-    const handleWakingUpEvent = (e: any) => {
-      setIsGlobalServerWakingUp(Boolean(e.detail?.isWakingUp));
+    const handleBackendStatusEvent = (e: Event) => {
+      const status = (e as CustomEvent)?.detail?.status;
+      setIsGlobalServerWakingUp(status === "waking");
     };
-    window.addEventListener("pathfinder_server_waking_up", handleWakingUpEvent);
-
-    const pingInterval = setInterval(() => {
-      fetch(`${API_BASE}/api/health`).catch(() => { });
-    }, 4 * 60 * 1000);
+    window.addEventListener("pathfinder-backend-status", handleBackendStatusEvent);
 
     return () => {
-      window.removeEventListener("pathfinder_server_waking_up", handleWakingUpEvent);
-      clearInterval(pingInterval);
+      window.removeEventListener("pathfinder-backend-status", handleBackendStatusEvent);
     };
   }, []);
 
@@ -2142,7 +2139,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       gender: cohortFilters.gender,
       skill: cohortFilters.skill,
     });
-    window.open(`${API_BASE}/api/export/csv?${q.toString()}`, "_blank");
+    window.open(`${API_BASE}/api/export/csv?${q.toString()}`, "_blank", "noopener,noreferrer");
   };
 
   const handleDownloadPDF = () => {
@@ -2153,7 +2150,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       gender: cohortFilters.gender,
       skill: cohortFilters.skill,
     });
-    window.open(`${API_BASE}/api/export/pdf?${q.toString()}`, "_blank");
+    window.open(`${API_BASE}/api/export/pdf?${q.toString()}`, "_blank", "noopener,noreferrer");
   };
 
   const handleDownloadResumePDF = async () => {

@@ -84,16 +84,16 @@ export const SITE_KNOWLEDGE: Record<string, TabKnowledge> = {
   },
   projects: {
     id: "projects",
-    title: "Project Blueprints & Architecture Recommender",
-    purpose: "Curated collection of industry-grade, resume-worthy software projects designed to demonstrate production engineering skills.",
+    title: "4. What-If ML Simulator & GitHub Proof-of-Work",
+    purpose: "Interactive Random Forest counterfactual simulator and live GitHub Proof-of-Work verifier that ranks the fastest actions to cross Tier-1 placement cutoffs and audits real repositories against claimed skills.",
     widgets: [
-      "Project Cards: Domain filtering (Full-Stack, Cloud/DevOps, AI/ML, Distributed Systems).",
-      "Blueprint Modal: Complete system architecture diagram, tech stack recommendations, database schemas, step-by-step build order, and interview defense talking points.",
-      "'Discuss Architecture with AI Coach' Button: Hands off the project context directly to the coach for custom technical discussion."
+      "What-If Counterfactual ML Sliders: Live Random Forest probability recalibration across CGPA, DSA rating, internships, backlogs, and certifications.",
+      "Fastest Path to 75%+ ROI Optimizer: Ranks highest-impact actions to lift placement readiness.",
+      "Live GitHub Proof-of-Work Verifier: Cross-checks public GitHub repositories against resume skills and exports a Verified Proof PDF."
     ],
-    dataSource: "data/projects.json containing reference engineering specifications.",
-    howToUse: "Select a flagship project aligned with your target role. Read the architecture pattern, implement the suggested stack, and deploy with a live demo URL.",
-    limitations: "Students should write original code and understand the implementation deeply rather than cloning boilerplate templates."
+    dataSource: "Live Random Forest inference (/api/predict) paired with verified GitHub REST API repository analysis (/api/verify-github).",
+    howToUse: "Adjust the ML sliders to simulate profile upgrades, then enter your GitHub handle or repository URL to audit real code proof.",
+    limitations: "GitHub verification inspects public repositories only; private repositories require making a demo repo public."
   },
   analytics: {
     id: "analytics",

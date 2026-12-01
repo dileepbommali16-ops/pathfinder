@@ -111,7 +111,8 @@ if (typeof window !== "undefined" && typeof window.fetch === "function" && !wind
     const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input?.url || "";
     const isTargetBackend =
       urlStr.includes(".onrender.com") ||
-      urlStr.includes("/api/") ||
+      urlStr.startsWith("/api/") ||
+      (typeof window !== "undefined" && urlStr.startsWith(`${window.location.origin}/api/`)) ||
       (API_BASE && urlStr.startsWith(API_BASE));
 
     if (!isTargetBackend) {

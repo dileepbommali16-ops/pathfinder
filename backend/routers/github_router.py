@@ -41,20 +41,26 @@ def parse_github_target(raw_input: str) -> Tuple[str, str, Optional[str]]:
         if not parts:
             raise ValueError("GitHub URL must include a username or owner/repository path.")
         owner = parts[0]
+        if not re.match(r"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$", owner):
+            raise ValueError("Invalid GitHub owner handle in URL.")
         reserved = {"topics", "explore", "marketplace", "settings", "orgs", "features", "pricing", "login", "signup"}
         if owner.lower() in reserved:
             raise ValueError("Please enter your personal GitHub profile or project repository URL.")
         if len(parts) >= 2:
             repo_name = re.sub(r"\.git$", "", parts[1], flags=re.IGNORECASE)
             if repo_name and repo_name.lower() not in {"repositories", "stars", "followers", "following", "projects"}:
+                if not re.match(r"^[A-Za-z0-9_.-]{1,100}$", repo_name):
+                    raise ValueError("Invalid GitHub repository name in URL.")
                 return "repo", owner, repo_name
         return "profile", owner, None
 
     # Handle owner/repo shorthand
     if "/" in cleaned:
         parts = [p for p in cleaned.split("/") if p]
-        if len(parts) >= 2 and re.match(r"^[A-Za-z0-9_.-]+$", parts[0]):
+        if len(parts) >= 2 and re.match(r"^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$", parts[0]):
             repo_name = re.sub(r"\.git$", "", parts[1], flags=re.IGNORECASE)
+            if not re.match(r"^[A-Za-z0-9_.-]{1,100}$", repo_name):
+                raise ValueError("Invalid GitHub repository name.")
             return "repo", parts[0], repo_name
 
     # Plain username

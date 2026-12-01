@@ -440,7 +440,7 @@ def _build_candidate_context(profile: Optional[StudentProfile]) -> str:
     """Formats minimal candidate context for LLM grounding."""
     if not profile:
         return "Candidate Profile: General engineering placement candidate."
-    skills_list = (profile.skills or [])[:10]
+    skills_list = (getattr(profile, "skills", None) or profile.technical_skills or [])[:10]
     return (
         f"Candidate Context: Name={profile.full_name or 'Candidate'}, Branch={profile.branch or 'CSE'}, "
         f"Target Role={profile.target_role or 'Software Engineer'}, Target Tier={profile.target_tier or 'Product'}, "
@@ -667,7 +667,12 @@ async def evaluate_defense_endpoint(request_body: DefenseEvaluationRequest, requ
         "- is_non_answer: false unless the text avoids answering the question"
     )
 
-    ai_budget_manager.consume(session_key)
+    budget_ok, used, limit = ai_budget_manager.consume(session_key)
+    if not budget_ok:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily AI evaluation quota exceeded ({used}/{limit} requests used today). Please try tomorrow.",
+        )
     ai_result, model_name, err_reason = await asyncio.to_thread(
         generate_strict_json_evaluation,
         prompt=prompt,
@@ -754,7 +759,12 @@ async def evaluate_interview_endpoint(request_body: InterviewEvaluationRequest, 
         "- is_non_answer: false unless off-topic or abstaining"
     )
 
-    ai_budget_manager.consume(session_key)
+    budget_ok, used, limit = ai_budget_manager.consume(session_key)
+    if not budget_ok:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily AI evaluation quota exceeded ({used}/{limit} requests used today). Please try tomorrow.",
+        )
     ai_result, model_name, err_reason = await asyncio.to_thread(
         generate_strict_json_evaluation,
         prompt=prompt,
@@ -961,7 +971,12 @@ async def evaluate_coding_arena_endpoint(request_body: CodingArenaEvaluationRequ
         "viva_feedback (specific observation on explanation/complexity), matched_keywords, missing_keywords."
     )
 
-    ai_budget_manager.consume(session_key)
+    budget_ok, used, limit = ai_budget_manager.consume(session_key)
+    if not budget_ok:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily AI evaluation quota exceeded ({used}/{limit} requests used today). Please try tomorrow.",
+        )
     ai_res, _model_used, err_reason = await asyncio.to_thread(
         generate_strict_json_evaluation,
         prompt=prompt,
@@ -1091,7 +1106,12 @@ async def generate_coding_problem_endpoint(request_body: GenerateCodingProblemRe
         "- expected_keywords: 4-6 key algorithm/complexity terms expected in candidate viva."
     )
 
-    ai_budget_manager.consume(session_key)
+    budget_ok, used, limit = ai_budget_manager.consume(session_key)
+    if not budget_ok:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily AI evaluation quota exceeded ({used}/{limit} requests used today). Please try tomorrow.",
+        )
     ai_prob, _, _ = await asyncio.to_thread(
         generate_strict_json_evaluation,
         prompt=prompt,

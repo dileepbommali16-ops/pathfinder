@@ -5,7 +5,7 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+      content="width=device-width, initial-scale=1.0" />
     <title>Pathfinder 2.0 · Autonomous AI Career Intelligence & Placement Predictor</title>
     <meta name="description" content="A quick placement-readiness check for students. Predict placement probability, analyze skill gaps, and get personalized career roadmaps." />
     <meta name="theme-color" content="#09090B" />
@@ -25,14 +25,10 @@
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta property="twitter:card" content="summary_large_image" />
     <meta name="twitter:url" content="https://pathfinder-client-fzom.vercel.app/" />
     <meta name="twitter:title" content="Pathfinder 2.0 · Autonomous AI Career Intelligence" />
-    <meta property="twitter:title" content="Pathfinder 2.0 · Autonomous AI Career Intelligence" />
     <meta name="twitter:description" content="Predict placement probability, practice with a live 3D voice coach, and close skill gaps with autonomous AI workflows." />
-    <meta property="twitter:description" content="Predict placement probability, practice with a live 3D voice coach, and close skill gaps with autonomous AI workflows." />
     <meta name="twitter:image" content="https://pathfinder-client-fzom.vercel.app/og-image.png" />
-    <meta property="twitter:image" content="https://pathfinder-client-fzom.vercel.app/og-image.png" />
     <meta name="twitter:image:alt" content="Pathfinder 2.0 · Autonomous AI Career Intelligence" />
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -82,8 +78,20 @@
       if (typeof window !== "undefined") {
         killVercelOverlay();
         window.addEventListener("DOMContentLoaded", killVercelOverlay);
-        const obs = new MutationObserver(killVercelOverlay);
+        let overlayRaf = 0;
+        const scheduleKill = () => {
+          if (overlayRaf) return;
+          overlayRaf = window.requestAnimationFrame(() => {
+            overlayRaf = 0;
+            killVercelOverlay();
+          });
+        };
+        const obs = new MutationObserver(scheduleKill);
         obs.observe(document.documentElement, { childList: true, subtree: true });
+        window.setTimeout(() => {
+          obs.disconnect();
+          if (overlayRaf) window.cancelAnimationFrame(overlayRaf);
+        }, 10000);
       }
     </script>
     <style>

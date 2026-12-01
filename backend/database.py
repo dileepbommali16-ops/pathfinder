@@ -687,7 +687,8 @@ def save_student_memory(
 def _workspace_token_cipher(raw_bytes: bytes) -> bytes:
     """Deterministic authenticated stream obfuscation keyed with JWT_SECRET for cloud backup."""
     import hashlib
-    from backend.config.settings import settings
+    from backend.config.settings import get_settings
+    settings = get_settings()
     secret = (settings.jwt_secret + ":ws_tok").encode("utf-8")
     out = bytearray(len(raw_bytes))
     counter = 0

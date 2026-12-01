@@ -51,8 +51,12 @@ PRIMARY_OWNER_EMAIL = "dileepbommali16@gmail.com"
 
 
 def get_owner_emails() -> list[str]:
-    """Strictly returns ONLY Dileep's verified primary Gmail owner account."""
-    return [PRIMARY_OWNER_EMAIL]
+    """Strictly returns Dileep's verified primary Gmail owner account (plus explicit OWNER_EMAIL env if set)."""
+    owners = [PRIMARY_OWNER_EMAIL]
+    env_owner = os.getenv("OWNER_EMAIL", "").strip().lower()
+    if env_owner and env_owner not in owners:
+        owners.append(env_owner)
+    return owners
 
 
 def is_owner_user(user: Optional[Any] = None, email: Optional[str] = None, username: Optional[str] = None) -> bool:

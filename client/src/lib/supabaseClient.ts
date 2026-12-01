@@ -59,10 +59,15 @@ export function createClient(supabaseUrl?: string, supabaseKey?: string) {
       select: (columns: string = "*") => ({
         limit: async (count: number) => {
           try {
-            if (!url || !key) return { data: [], error: null };
+            if (!url || !key) {
+              return { data: [], error: new Error("Missing Supabase credentials") };
+            }
             const res = await fetch(`${url}/rest/v1/${table}?select=${columns}&limit=${count}`, {
               headers: { apikey: key, Authorization: `Bearer ${key}` },
             });
+            if (!res.ok) {
+              return { data: [], error: new Error(await res.text()) };
+            }
             const data = await res.json().catch(() => []);
             return { data, error: null };
           } catch (err: any) {
@@ -70,14 +75,6 @@ export function createClient(supabaseUrl?: string, supabaseKey?: string) {
           }
         },
       }),
-
-
-
-
-
-
-
-
     }),
   };
 }

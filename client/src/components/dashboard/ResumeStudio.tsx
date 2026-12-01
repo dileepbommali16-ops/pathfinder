@@ -71,6 +71,7 @@ export const ResumeStudio: React.FC<ResumeStudioProps> = ({
   onApplyResumeSkills,
 }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [rawText, setRawText] = useState("");
   const [selectedCompanyName, setSelectedCompanyName] = useState<string>("Deloitte");
   const [applied, setApplied] = useState(false);
@@ -88,6 +89,28 @@ export const ResumeStudio: React.FC<ResumeStudioProps> = ({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       setSelectedFile(e.target.files[0]);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const dropped = e.dataTransfer?.files?.[0];
+    if (dropped && (dropped.type === "application/pdf" || dropped.name.toLowerCase().endsWith(".pdf"))) {
+      setSelectedFile(dropped);
     }
   };
 
@@ -136,7 +159,16 @@ export const ResumeStudio: React.FC<ResumeStudioProps> = ({
 
         <div className="mt-7 grid gap-8 md:grid-cols-2 lg:gap-10">
           {/* Clean PDF Dropzone (Zero Icons) */}
-          <div className="pf-subpanel flex min-h-[210px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.18] p-8 text-center transition-colors hover:border-white/[0.34]">
+          <div
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            className={`pf-subpanel flex min-h-[210px] flex-col items-center justify-center rounded-2xl border border-dashed p-8 text-center transition-colors ${
+              isDragging
+                ? "border-white/50 bg-white/[0.04]"
+                : "border-white/[0.18] hover:border-white/[0.34]"
+            }`}
+          >
             <label className="flex w-full cursor-pointer flex-col items-center">
               <span className="text-sm font-medium text-[#FAFAFA]">
                 {selectedFile ? selectedFile.name : "Drop PDF resume here or browse"}

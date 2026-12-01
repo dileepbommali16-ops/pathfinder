@@ -28,7 +28,9 @@ def export_csv_endpoint(
     """Exports filtered cohort placement dataset as a downloadable CSV."""
     df = filter_cohort_records(year=year, branch=branch, gender=gender, skill=skill)
     csv_data = df.to_csv(index=False)
-    filename = f"pathfinder_cohort_{year}_{branch}.csv"
+    safe_branch = re.sub(r"[^a-zA-Z0-9_\-]", "", str(branch or "All"))[:40] or "All"
+    safe_year = "all" if year == 0 else str(year if year is not None else 2026)
+    filename = f"pathfinder_cohort_{safe_year}_{safe_branch}.csv"
     return Response(
         content=csv_data,
         media_type="text/csv",
@@ -53,10 +55,14 @@ def export_pdf_endpoint(
         raise HTTPException(status_code=429, detail="Too many PDF export requests. Please wait 60 seconds.")
 
     try:
-        df = filter_cohort_records(year=year or 2026, branch=branch or "All", gender=gender or "All", skill=skill or "All")
-        filters = {"Year": year or 2026, "Branch": branch or "All"}
+        resolved_year = 2026 if year is None else year
+        safe_branch_label = str(branch or "All").strip()[:60] or "All"
+        df = filter_cohort_records(year=resolved_year, branch=safe_branch_label, gender=gender or "All", skill=skill or "All")
+        filters = {"Year": "All Years" if resolved_year == 0 else resolved_year, "Branch": safe_branch_label}
         pdf_bytes = generate_analytics_pdf(data=df, filters=filters)
-        filename = f"pathfinder_analytics_{year}_{branch}.pdf"
+        safe_branch_file = re.sub(r"[^a-zA-Z0-9_\-]", "", safe_branch_label)[:40] or "All"
+        safe_year_file = "all" if resolved_year == 0 else str(resolved_year)
+        filename = f"pathfinder_analytics_{safe_year_file}_{safe_branch_file}.pdf"
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",

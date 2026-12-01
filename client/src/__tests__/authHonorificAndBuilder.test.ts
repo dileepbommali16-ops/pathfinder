@@ -541,7 +541,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(radarSrc).not.toContain("Active Campus Drives");
   });
 
-  it("ensures clean copy without TODO placeholders, accurate 7 Workspaces count, unique shader keys, and zero consecutive duplicate words", () => {
+  it("ensures clean copy without TODO placeholders, accurate 6 Workspaces count, unique shader keys, and zero consecutive duplicate words", () => {
     const srcRoot = path.resolve(__dirname, "..");
     const footerSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/Footer.tsx"), "utf-8");
     const landingSrc = fs.readFileSync(path.join(srcRoot, "components/landing/ComputeLandingPage.tsx"), "utf-8");
@@ -551,8 +551,8 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     const complianceSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/ComplianceModals.tsx"), "utf-8");
 
     expect(footerSrc).not.toContain("TODO");
-    expect(landingSrc).toContain("7 Workspaces");
-    expect(landingSrc).not.toContain("6 Workspaces");
+    expect(landingSrc).toContain("6 Workspaces");
+    expect(landingSrc).not.toContain("7 Workspaces");
     expect(faceEffectsSrc).toContain("customProgramCacheKey");
 
     const dupWordRx = /\b([A-Za-z]{3,})\s+\1\b/i;

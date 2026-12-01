@@ -75,9 +75,26 @@ export const OnePageResumeModal: React.FC<OnePageResumeModalProps> = ({
   const tenthPct = Number(profile.tenthPercentage) > 0 ? Number(profile.tenthPercentage) : 0;
   const twelfthPct = Number(profile.twelfthPercentage) > 0 ? Number(profile.twelfthPercentage) : 0;
 
-  const githubUrl = (profile.githubUrl || profile.codingProfiles?.github || "").trim();
-  const leetcodeUrl = (profile.leetcodeUrl || profile.codingProfiles?.leetcode || "").trim();
-  const linkedinUrl = (profile.linkedinUrl || profile.codingProfiles?.linkedin || "").trim();
+  const normalizeSafeExternalUrl = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    const withScheme = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
+        ? ""
+        : `https://${trimmed}`;
+    if (!withScheme) return "";
+    try {
+      const parsed = new URL(withScheme);
+      return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : "";
+    } catch {
+      return "";
+    }
+  };
+
+  const githubUrl = normalizeSafeExternalUrl(profile.githubUrl || profile.codingProfiles?.github || "");
+  const leetcodeUrl = normalizeSafeExternalUrl(profile.leetcodeUrl || profile.codingProfiles?.leetcode || "");
+  const linkedinUrl = normalizeSafeExternalUrl(profile.linkedinUrl || profile.codingProfiles?.linkedin || "");
 
   const profileLinks = [
     githubUrl ? { label: "GitHub", href: githubUrl } : null,

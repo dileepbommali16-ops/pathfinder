@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 
-from fastapi import FastAPI, Request, Response, HTTPException, status, Body
+from fastapi import FastAPI, Request, Response, HTTPException, status, Body, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
@@ -308,8 +308,8 @@ def get_gemini_live_key():
 
 
 @app.get("/api/test-live")
-async def test_live_debug():
-    """Diagnostic endpoint to test Gemini Live API connectivity cleanly without exposing stacktraces."""
+async def test_live_debug(admin_user: UserSession = Depends(require_admin)):
+    """Admin-only diagnostic endpoint to test Gemini Live API connectivity without exposing key material."""
     try:
         from backend.agent.puck_voice import LIVE_MODEL, create_gemini_live_config
         from backend.agent.live_proxy import DAS_TOOLS, get_das_system_instruction
@@ -326,11 +326,10 @@ async def test_live_debug():
         last_err = ""
         for key in keys:
             client = genai.Client(http_options={"api_version": "v1beta"}, api_key=key)
-            key_preview = f"{key[:8]}...{key[-4:]}" if len(key) > 12 else "redacted"
             for model_name in models_to_try:
                 try:
                     async with client.aio.live.connect(model=model_name, config=cfg):
-                        return {"ok": True, "connected": True, "model": model_name, "voice": "DAS Neural", "key_preview": key_preview}
+                        return {"ok": True, "connected": True, "model": model_name, "voice": "DAS Neural"}
                 except Exception as inner_exc:
                     last_err = f"{type(inner_exc).__name__}: {inner_exc}"
         return {"ok": False, "error": last_err[:180] or "Gemini Live connection unavailable"}
@@ -343,7 +342,7 @@ async def rag_search_endpoint(payload: Dict[str, Any] = Body(...)):
     """Centralized Supabase pgvector semantic search endpoint."""
     from backend.supabase_rag import query_semantic_rag
     query = payload.get("query", "")
-    top_k = int(payload.get("top_k", 3))
+    top_k = max(1, min(10, int(payload.get("top_k", 3))))
     results = await query_semantic_rag(query, top_k=top_k)
     return {"results": results, "count": len(results)}
 
@@ -352,8 +351,15 @@ from backend.compiler_engine import execute_code_live
 
 
 @app.post("/api/compile")
-async def compile_code_endpoint(payload: Dict[str, Any] = Body(...)):
+async def compile_code_endpoint(request: Request, payload: Dict[str, Any] = Body(...)):
     """Universal code execution endpoint for C, C++, Python, JS, TS, SQL, Rust, Go."""
+    from backend.security import get_session_or_client_key
+    client_ip = get_client_ip(request)
+    session_key = get_session_or_client_key(request)
+    allowed, _ = rate_limiter.check(f"compile:{session_key}", max_requests=30, window_seconds=60)
+    ip_burst_ok, _ = rate_limiter.check(f"compile_burst:{client_ip}", max_requests=300, window_seconds=60)
+    if not allowed or not ip_burst_ok:
+        raise HTTPException(status_code=429, detail="Compiler rate limit reached. Please wait a moment.")
     language = payload.get("language", "python")
     code = payload.get("code", "")
     stdin = payload.get("stdin", "")

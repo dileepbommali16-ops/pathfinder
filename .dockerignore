@@ -1,0 +1,21 @@
+# Never bake local secrets, virtualenvs, or frontend artifacts into Docker images
+.env
+.env.*
+backend/.env
+backend/.env.*
+client/
+node_modules/
+dist/
+.venv/
+.git/
+.github/
+.vercel/
+.vscode/
+.pytest_cache/
+.playwright-mcp/
+**/__pycache__/
+*.pyc
+*.pyo
+*.db
+*.sqlite
+*.log

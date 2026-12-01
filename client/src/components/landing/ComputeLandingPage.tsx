@@ -78,16 +78,6 @@ const SLIDE_PREVIEWS: Record<
       "Next-best-step guidance that links straight to the right slide",
     ],
   },
-  profile: {
-    eyebrow: "Slide 07 · Candidate Single Source of Truth",
-    metric: "Live Sync",
-    metricLabel: "Real-time prediction recalibration",
-    points: [
-      "Edit your CGPA, conversion scale, active backlogs, internships & links",
-      "Role tracks mapped across Software, AI/ML, Embedded VLSI, EV, Robotics & Civil",
-      "Saving immediately re-computes offer odds across every workspace slide",
-    ],
-  },
 };
 
 const VOICE_BAR_HEIGHTS = [24, 46, 72, 92, 64, 38, 84, 98, 58, 76, 42, 28];
@@ -508,7 +498,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
           </div>
         </section>
 
-        {/* Interactive 7-Slide Workspace Previewer */}
+        {/* Interactive 6-Slide Workspace Previewer */}
         <section id="workspaces" className="border-t border-white/[0.07] py-24 sm:py-32">
           <div className="mb-10 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div>
@@ -528,7 +518,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
             {WORKSPACE_SLIDES.map((slide) => {
               const isSelected = slide.id === activeSlide.id;
               return (

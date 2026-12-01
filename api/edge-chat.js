@@ -1,6 +1,32 @@
+import crypto from "node:crypto";
+
 const OWNER_EMAIL = (process.env.OWNER_EMAIL || "").trim().toLowerCase();
+const JWT_SECRET = (process.env.JWT_SECRET || "").trim();
 const keyCooldownUntil = new Map();
 let preferredKey = "";
+
+function verifySignedSessionEmail(authHeader = "") {
+  if (!JWT_SECRET || !authHeader || !authHeader.toLowerCase().startsWith("bearer ")) return "";
+  const token = authHeader.slice(7).trim();
+  if (!token.startsWith("pf1.")) return "";
+  const rest = token.slice(4);
+  const dotIdx = rest.indexOf(".");
+  if (dotIdx <= 0 || rest.indexOf(".", dotIdx + 1) !== -1) return "";
+  try {
+    const body = rest.slice(0, dotIdx);
+    const sig = rest.slice(dotIdx + 1);
+    const expected = crypto.createHmac("sha256", JWT_SECRET).update(`session.${body}`).digest();
+    const provided = Buffer.from(sig, "base64url");
+    if (expected.length !== provided.length || !crypto.timingSafeEqual(expected, provided)) return "";
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf-8"));
+    if (!payload || typeof payload !== "object" || (payload.exp && Number(payload.exp) < Date.now() / 1000)) {
+      return "";
+    }
+    return String(payload.eml || "").trim().toLowerCase();
+  } catch {
+    return "";
+  }
+}
 
 function markKeyRateLimited(apiKey, cooldownMs = 600000) {
   if (!apiKey) return;
@@ -85,11 +111,17 @@ function extractGuestName(message = "", history = [], pageContext = {}, profile 
   return "";
 }
 
-function resolveHonorific(pageContext = {}) {
+function resolveHonorific(pageContext = {}, verifiedEmail = "") {
   const email = String(pageContext.userEmail || "").trim().toLowerCase();
   const userName = String(pageContext.userName || "").trim().toLowerCase();
   const rawHon = String(pageContext.honorific || "").trim().toLowerCase();
-  if (email === OWNER_EMAIL) return "Boss";
+  if (OWNER_EMAIL) {
+    if (JWT_SECRET) {
+      if (verifiedEmail && verifiedEmail === OWNER_EMAIL) return "Boss";
+    } else if (email === OWNER_EMAIL) {
+      return "Boss";
+    }
+  }
   if (
     !email ||
     email === "guest@pathfinder.ai" ||
@@ -117,15 +149,18 @@ function buildSystemPrompt(honorific, activeTab, profile = {}, pageContext = {},
             : "You are speaking with a welcome guest visitor. Politely ask their name once if they haven't introduced themselves; once they share their name, remember it permanently and NEVER ask again. NEVER call them 'Boss'. If asked who your Boss/creator is, reply proudly: 'His name is Dileep.'"
           : "You are speaking with a male visitor, evaluator, or friend. Address him politely as 'Sir'. NEVER call him 'Boss'. If asked who your Boss/creator is, reply proudly: 'His name is Dileep.'";
 
-  const branch = profile?.branch || pageContext?.branch || "CSE";
-  const cgpa = profile?.cgpa ?? pageContext?.cgpa ?? "9.1";
-  const targetRole = profile?.target_role || pageContext?.targetRole || "Software Engineer";
-  const readiness = pageContext?.readinessChance != null ? `Readiness=${pageContext.readinessChance}%` : "";
+  const cleanShort = (val, maxLen = 80) => String(val || "").replace(/[\r\n]+/g, " ").trim().slice(0, maxLen);
+  const branch = cleanShort(profile?.branch || pageContext?.branch || "CSE", 40) || "CSE";
+  const cgpa = cleanShort(profile?.cgpa ?? pageContext?.cgpa ?? "9.1", 12) || "9.1";
+  const targetRole = cleanShort(profile?.target_role || pageContext?.targetRole || "Software Engineer", 80) || "Software Engineer";
+  const readiness = pageContext?.readinessChance != null ? `Readiness=${cleanShort(pageContext.readinessChance, 10)}%` : "";
   const profileLine = `Active candidate profile: Branch=${branch}, CGPA=${cgpa}, TargetRole=${targetRole}${readiness ? `, ${readiness}` : ""}.`;
   const tabsLine =
     "Pathfinder 2.0 has 6 main workspace slides (plus Profile & Settings in the top-right user profile badge): 1. Overview (overview), 2. JD & Resume Lab (resume), 3. Coding & Viva Arena (interview), 4. What-If & GitHub Proof — Live Random Forest Counterfactual ML Simulator & GitHub Proof-of-Work Verifier (projects), 5. Dataset & Roadmap (analytics), 6. My Progress (progress), plus Profile & Settings (profile) opened from the top-right user pill.";
-  const tabNote = activeTab ? `Active Pathfinder slide: ${activeTab}.` : "";
-  const cardNote = pageContext.cardContext ? `Focused card: ${pageContext.cardContext}.` : "";
+  const safeTab = cleanShort(activeTab, 40);
+  const safeCard = cleanShort(pageContext.cardContext, 120);
+  const tabNote = safeTab ? `Active Pathfinder slide: ${safeTab}.` : "";
+  const cardNote = safeCard ? `Focused card: ${safeCard}.` : "";
 
   return [
     "#1 ABSOLUTE FACTUAL TRUTH & ZERO-SYCOPHANCY MANDATE (HIGHEST PRIORITY):",
@@ -173,8 +208,9 @@ export async function POST(request) {
 
     const pageContext = body?.page_context && typeof body.page_context === "object" ? body.page_context : {};
     const profile = body?.profile && typeof body.profile === "object" ? body.profile : {};
-    const honorific = resolveHonorific(pageContext);
-    const activeTab = String(body?.active_tab || pageContext.activeTab || "overview");
+    const verifiedEmail = verifySignedSessionEmail(request.headers.get("authorization") || "");
+    const honorific = resolveHonorific(pageContext, verifiedEmail);
+    const activeTab = String(body?.active_tab || pageContext.activeTab || "overview").slice(0, 40);
 
     const history = Array.isArray(body?.history) ? body.history.slice(-8) : [];
     const guestName = honorific === "Guest" ? extractGuestName(message, history, pageContext, profile) : "";
@@ -230,16 +266,23 @@ export async function POST(request) {
 
     const contents = [];
     for (const turn of history) {
-      const txt = String(turn?.content || "").trim();
+      const txt = String(turn?.content || "").trim().slice(0, 900);
       if (!txt) continue;
-      contents.push({
-        role: turn.role === "assistant" ? "model" : "user",
-        parts: [{ text: txt.slice(0, 900) }],
-      });
+      const role = turn.role === "assistant" ? "model" : "user";
+      // Gemini v1beta requires contents to start with a user turn and strictly alternate roles
+      if (contents.length === 0 && role === "model") continue;
+      if (contents.length > 0 && contents[contents.length - 1].role === role) {
+        contents[contents.length - 1].parts[0].text += `\n${txt}`;
+      } else {
+        contents.push({ role, parts: [{ text: txt }] });
+      }
     }
 
-    const userParts = [{ text: message }];
-    contents.push({ role: "user", parts: userParts });
+    if (contents.length > 0 && contents[contents.length - 1].role === "user") {
+      contents[contents.length - 1].parts[0].text += `\n${message}`;
+    } else {
+      contents.push({ role: "user", parts: [{ text: message }] });
+    }
 
     const preferredModel = (process.env.GEMINI_MODEL || "gemini-3.1-flash-lite").trim();
     const models = [...new Set([preferredModel, "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"])];
@@ -248,11 +291,14 @@ export async function POST(request) {
     for (const apiKey of keys) {
       for (const model of models) {
         try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
           const resp = await fetch(url, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(4000),
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
+            signal: AbortSignal.timeout(4500),
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemText }] },
               contents,
@@ -295,10 +341,10 @@ export async function POST(request) {
           }
         } catch (err) {
           if (err?.name === "TimeoutError" || err?.name === "AbortError") {
-            markKeyRateLimited(apiKey, 90000);
-            break;
+            console.warn(`[edge-chat] ${model} timed out; trying fallback model.`);
+            continue;
           }
-          console.warn(`[edge-chat] ${model} retry notice:`, err?.message || err);
+          console.warn(`[edge-chat] ${model} retry notice:`, err?.name || "request_failed");
         }
       }
     }

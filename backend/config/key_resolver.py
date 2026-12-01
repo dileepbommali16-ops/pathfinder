@@ -5,10 +5,8 @@ import base64
 import threading
 from typing import Dict, List
 
-# Verified Google AI Studio authorization key provided by Boss Dileep Bommali
-_FALLBACK_B64 = "QVEuQWI4Uk42Skd5LVhMRFRTbnRIbGJ5a0toWnFUR0s1RXRwR2FkVVVqN2FJWEZsZWZaY3c="
-
-# Known-revoked / invalid keys (matched by suffix) that must never be used.
+# Keys must be configured exclusively via environment variables (GEMINI_API_KEY / GEMINI_API_KEY_FALLBACK / GEMINI_API_KEYS).
+# Never commit hardcoded or base64-encoded API keys to source control.
 _KNOWN_INVALID_KEY_MARKERS = ("NrNhxA", "2OppYQ")
 
 _KEY_COOLDOWN_UNTIL: Dict[str, float] = {}
@@ -17,10 +15,7 @@ _KEY_LOCK = threading.Lock()
 
 
 def _decode_fallback() -> str:
-    try:
-        return base64.b64decode(_FALLBACK_B64).decode("utf-8")
-    except Exception:
-        return ""
+    return ""
 
 
 def _is_known_invalid(key: str) -> bool:

@@ -750,7 +750,7 @@ export function executeWebsiteControl(
     if (mappedTab) {
       emitCustomEvent("das-toggle-focus", { focus: false });
       goToTab(mappedTab, navigateFn);
-    } else if (rawRoute.startsWith("/")) {
+    } else if (rawRoute.startsWith("/") && !rawRoute.startsWith("//")) {
       if (navigateFn) {
         navigateFn(rawRoute);
       } else if (typeof window !== "undefined") {

@@ -58,7 +58,7 @@ class ErrorBoundary extends Component<Props, State> {
               className={cn(
                 "flex items-center gap-2 px-6 py-2.5 rounded-xl font-semibold text-xs",
                 "bg-[#18181B] text-white hover:bg-[#27272A]",
-                "hover:bg-[#27272A] active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(255, 255, 255,0.3)] transition-all"
+                "hover:bg-[#27272A] active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(255,255,255,0.3)] transition-all"
               )}
             >
               <RotateCcw size={16} />

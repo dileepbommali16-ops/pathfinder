@@ -221,10 +221,10 @@ def _is_allowed_origin(url: Optional[str]) -> bool:
                     return True
             except Exception:
                 pass
-        # Verified Pathfinder HTTPS Vercel and Render deployments/previews
-        if scheme == "https" and (
-            hostname.startswith("pathfinder")
-            and (hostname.endswith(".vercel.app") or hostname.endswith(".onrender.com"))
+        # Verified exact Pathfinder production deployments (no wildcard prefix match to prevent OAuth open redirects)
+        if scheme == "https" and hostname in (
+            "pathfinder-client-fzom.vercel.app",
+            "pathfinder-backend-sg.onrender.com",
         ):
             return True
     except Exception:

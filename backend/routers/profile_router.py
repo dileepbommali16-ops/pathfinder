@@ -48,8 +48,27 @@ def get_profile(
             detail=f"Forbidden: You are not authorized to view user '{user_id}' profile."
         )
 
-    # 2. Determine target lookup key
-    target_key = user_id or (user.user_id if user.is_authenticated else None)
+    if user.is_authenticated and email and email.strip().lower() != (user.email or "").strip().lower():
+        logger.warning(
+            f"[AUTHORIZATION 403] User '{user.user_id}' attempted to access profile by email '{email}'"
+        )
+        raise HTTPException(
+            status_code=403,
+            detail="Forbidden: You are not authorized to view another user's profile."
+        )
+
+    # Unauthenticated callers must never read persisted user profiles (prevents email/username PII IDOR)
+    if not user.is_authenticated:
+        return StudentProfile(
+            user_id=user.user_id,
+            email=email or user.email,
+            full_name=user.username if user.username != "Student Candidate" else "Student Candidate",
+            onboarding_completed=False,
+            wizard_step=1,
+        )
+
+    # 2. Determine target lookup key (strictly scoped to authenticated user)
+    target_key = user.user_id
 
     # Look up in persistent SQL database first
     if target_key and target_key != "usr_anonymous":
@@ -57,8 +76,8 @@ def get_profile(
         if db_profile:
             return StudentProfile(**db_profile)
 
-    # Fallback lookup by email or username in SQL database
-    lookup_id = email or (user.email if user.is_authenticated else None) or username or user.username
+    # Fallback lookup by authenticated user's own email or username in SQL database
+    lookup_id = (user.email if user.email and user.email != "candidate@pathfinder.ai" else None) or user.username
     if lookup_id and lookup_id != "candidate@pathfinder.ai":
         db_profile = get_user_profile_by_email_or_username(lookup_id)
         if db_profile:
@@ -71,7 +90,7 @@ def get_profile(
     # Return clean initial profile with onboarding_completed = False so the onboarding wizard triggers
     return StudentProfile(
         user_id=user.user_id,
-        email=email or user.email,
+        email=user.email,
         full_name=user.username if user.username != "Student Candidate" else "Student Candidate",
         onboarding_completed=False,
         wizard_step=1

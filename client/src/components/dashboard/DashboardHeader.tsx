@@ -48,9 +48,25 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const isBoss = isOwnerAccount(email);
   const displayUser = isBoss ? "Dileep" : username || "Student";
   const displayEmail = isBoss ? "dileepbommali16@gmail.com" : email;
-  const activeIndex = Math.max(0, TABS.findIndex((t) => t.id === activeTab));
-  const activeTabMeta = TABS[activeIndex];
-  const slideBadge = `Slide ${String(activeIndex + 1).padStart(2, "0")} / ${String(TABS.length).padStart(2, "0")}`;
+  const rawTabIndex = TABS.findIndex((t) => t.id === activeTab);
+  const activeTabMeta = rawTabIndex >= 0 ? TABS[rawTabIndex] : null;
+  const activeTabLabel =
+    activeTabMeta?.label ||
+    (activeTab === "profile"
+      ? "Profile & Settings"
+      : activeTab === "skills"
+        ? "Sprint Roadmap"
+        : activeTab === "branches"
+          ? "Branch Analytics"
+          : activeTab === "roles"
+            ? "Target Roles"
+            : "Workspace");
+  const slideBadge =
+    rawTabIndex >= 0
+      ? `Slide ${String(rawTabIndex + 1).padStart(2, "0")} / ${String(TABS.length).padStart(2, "0")}`
+      : activeTab === "profile"
+        ? "Account"
+        : "Workspace";
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#050507]/88 backdrop-blur-xl">
@@ -85,7 +101,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           </span>
 
           <span className="hidden truncate text-xs font-medium text-[#D4D4D8] sm:inline">
-            {activeTabMeta?.label || "Workspace"}
+            {activeTabLabel}
           </span>
 
           <span className="hidden rounded-md border border-white/[0.08] bg-[#0F0F13] px-2 py-0.5 font-mono text-[10px] text-[#8A8A92] tabular-nums md:inline-block">
@@ -224,6 +240,27 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   </button>
                 );
               })}
+              <button
+                type="button"
+                aria-label="Profile and Settings"
+                onClick={() => handleSelectTab("profile")}
+                className={`mt-1 flex min-h-11 items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors ${activeTab === "profile"
+                  ? "border-white/[0.22] bg-[#16161C] text-[#FAFAFA]"
+                  : "border-white/[0.1] bg-[#111116] text-[#D4D4D8] hover:border-white/[0.2] hover:text-[#FAFAFA]"
+                  }`}
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-5 w-5 items-center justify-center rounded bg-white/[0.08] font-mono text-[10px] font-semibold text-[#FAFAFA]">
+                    {displayUser.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="text-xs font-medium">Profile &amp; Settings ({displayUser})</span>
+                </div>
+                {isBoss && (
+                  <span className="rounded border border-white/[0.16] bg-[#1C1C22] px-1.5 py-0.5 font-mono text-[9px] font-medium text-[#FAFAFA]">
+                    OWNER
+                  </span>
+                )}
+              </button>
             </div>
           </motion.div>
         )}

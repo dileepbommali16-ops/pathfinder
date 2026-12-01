@@ -420,11 +420,16 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         const controller = new AbortController();
         const abortId = window.setTimeout(() => controller.abort(), timeoutMs);
         try {
+          const bearerToken =
+            typeof window !== "undefined"
+              ? localStorage.getItem("pathfinder_token") || sessionStorage.getItem("pathfinder_token") || ""
+              : "";
           const resp = await fetch(url, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               "X-Session-ID": getSessionId(),
+              ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
             },
             signal: controller.signal,
             body: JSON.stringify(payload),

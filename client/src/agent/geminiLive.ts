@@ -31,7 +31,7 @@ export interface GeminiLiveCallbacks {
   onAudioChunk?: (base64Pcm24k: string) => void;
   onInterrupted?: () => void;
   onTranscript?: (text: string, role: "user" | "agent") => void;
-  onToken?: (fullText: string) => void;
+  onToken?: (fullText: string, delta?: string) => void;
   onToolCall?: (name: string, args: Record<string, any>) => void;
   onStageChange?: (stage: VoicePipelineStage) => void;
   onStatusChange?: (status: "connecting" | "connected" | "disconnected" | "error") => void;
@@ -307,7 +307,7 @@ export class PathfinderGeminiLive {
         this.cb.onStatusChange?.(connected ? "connected" : "disconnected");
       },
       (path: string) => {
-        if (typeof window !== "undefined") {
+        if (typeof window !== "undefined" && typeof path === "string" && path.startsWith("/") && !path.startsWith("//")) {
           window.location.href = path;
         }
       }
@@ -498,7 +498,7 @@ export class PathfinderGeminiLive {
       signal?: AbortSignal;
       muteAudio?: boolean;
       callbacks?: GeminiLiveCallbacks;
-      onToken?: (fullText: string) => void;
+      onToken?: (fullText: string, delta?: string) => void;
       onToolCall?: (name: string, args: Record<string, any>) => void;
       onStageChange?: (stage: VoicePipelineStage) => void;
     }
@@ -507,8 +507,8 @@ export class PathfinderGeminiLive {
     const trimmed = userText.trim();
     const shouldSpeak = options?.speakAudio !== false && !options?.muteAudio;
     const emit = (t: string) => {
-      options?.onToken?.(t);
-      options?.callbacks?.onToken?.(t);
+      options?.onToken?.(t, t);
+      options?.callbacks?.onToken?.(t, t);
     };
 
     this.stopPlayback();
@@ -528,7 +528,6 @@ export class PathfinderGeminiLive {
         const textCandidates = Array.from(
           new Set([
             TEXT_MODEL,
-            "gemini-3.5-flash",
             "gemini-3.8-flash",
             "gemini-3.5-flash-lite",
             "gemini-flash-latest",
@@ -541,7 +540,7 @@ export class PathfinderGeminiLive {
               model: tm,
               contents: queryPrompt,
               config: {
-                systemInstruction: getMasterPrompt(),
+                systemInstruction: options?.systemPrompt || getMasterPrompt(),
                 tools: PATHFINDER_TOOLS,
                 temperature: 0.4,
                 maxOutputTokens: 350
@@ -572,8 +571,10 @@ export class PathfinderGeminiLive {
           const backendRes = await fetch(`${API_BASE}/api/chat`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
+            signal: options?.signal,
             body: JSON.stringify({
               message: queryPrompt,
+              history: options?.history,
               user_context: { honorific, isBoss }
             })
           });
@@ -588,15 +589,29 @@ export class PathfinderGeminiLive {
       }
 
       if (!replyText) {
+        const salutation = isBoss
+          ? "Boss"
+          : honorific === "Madam"
+            ? "Madam"
+            : honorific === "Guest"
+              ? getRememberedGuestName() || "there"
+              : "Sir";
         replyText = isBoss
           ? `Boss, I am connected and ready. Tell me which section or tool to open!`
-          : `Sir, I am connected and ready. How can I help you today?`;
+          : `Hi ${salutation}, I am connected and ready. How can I help you today?`;
       }
     } catch (e: any) {
       console.error("[DAS] sendTurn error:", e);
+      const salutation = isBoss
+        ? "Boss"
+        : honorific === "Madam"
+          ? "Madam"
+          : honorific === "Guest"
+            ? getRememberedGuestName() || "there"
+            : "Sir";
       replyText = isBoss
         ? `Boss, I am online. Tell me which dashboard tab or tool to open!`
-        : `Sir, I am online. Tell me which dashboard tab or tool to open!`;
+        : `Hi ${salutation}, I am online. Tell me which dashboard tab or tool to open!`;
     }
 
     emit(replyText);

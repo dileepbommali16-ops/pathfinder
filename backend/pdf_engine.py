@@ -110,10 +110,11 @@ def generate_analytics_pdf(
     )
     normal_style = styles["Normal"]
 
+    from xml.sax.saxutils import escape as _xml_escape
     story = [
         Paragraph("Pathfinder AI · Placement Analytics & Cohort Report", title_style),
         Spacer(1, 8),
-        Paragraph(f"<b>Applied Filters:</b> " + " | ".join(f"<b>{k}:</b> {v}" for k, v in filters.items()), normal_style),
+        Paragraph(f"<b>Applied Filters:</b> " + " | ".join(f"<b>{_xml_escape(str(k))}:</b> {_xml_escape(str(v))}" for k, v in filters.items()), normal_style),
         Spacer(1, 6),
     ]
 
@@ -206,12 +207,13 @@ def generate_resume_pdf(feedback: ResumeFeedback) -> bytes:
         textColor=colors.HexColor("#16161a")
     )
 
+    from xml.sax.saxutils import escape as _xml_escape
     story = [
         Paragraph("Pathfinder AI · ATS Resume Intelligence Report", title_style),
         Spacer(1, 8),
         Paragraph(f"<b>Overall Readiness Score: {feedback.score} / 100</b>", score_style),
         Spacer(1, 4),
-        Paragraph(f"<b>Verdict:</b> {feedback.verdict}", styles["Normal"]),
+        Paragraph(f"<b>Verdict:</b> {_xml_escape(str(feedback.verdict))}", styles["Normal"]),
         Spacer(1, 12),
     ]
 
@@ -226,7 +228,7 @@ def generate_resume_pdf(feedback: ResumeFeedback) -> bytes:
         story.append(Paragraph(title, section_style))
         story.append(Spacer(1, 4))
         for item in items:
-            story.append(Paragraph(f"• {item}", styles["Normal"]))
+            story.append(Paragraph(f"• {_xml_escape(str(item))}", styles["Normal"]))
         story.append(Spacer(1, 10))
 
     doc.build(story)

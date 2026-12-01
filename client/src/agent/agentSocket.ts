@@ -290,13 +290,9 @@ class DasAgentSocket {
 
     this.closeExistingSocketOnly();
     const mySeq = ++this.connSeq;
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-
-    if (apiKey) {
-      this.isDirectGoogle = true;
-      this.ws = new WebSocket(`${GOOGLE_LIVE_WS_URL}?key=${apiKey}`);
-    } else {
-      this.isDirectGoogle = false;
+    // Always route through the authenticated backend proxy (never embed raw Gemini API keys in client bundles)
+    this.isDirectGoogle = false;
+    {
       const storedEmail =
         typeof window !== "undefined" ? localStorage.getItem("userEmail") || "" : "";
       const guestName = role === "guest" ? getRememberedGuestName() : "";
@@ -1115,11 +1111,7 @@ CORE AUTONOMOUS CAPABILITIES:
       if (mySeq !== this.connSeq) return;
       this.isConnected = false;
       this.savedOnStatusChange?.(false);
-      this.savedOnTranscript?.(
-        apiKey
-          ? "WebSocket connecting to Google AI Studio..."
-          : "Connecting to Render backend..."
-      );
+      this.savedOnTranscript?.("Connecting to Render backend...");
     };
 
     this.ws.onclose = (e) => {

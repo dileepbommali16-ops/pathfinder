@@ -29,6 +29,18 @@ scripts/*.py
 scripts/test*.js
 scripts/test*.ts
 
+# Exclude secrets, local caches, virtualenvs, and build artifacts
+.env
+.env.*
+client/.env
+client/.env.*
+.venv/
+dist/
+client/dist/
+.playwright-mcp/
+.pytest_cache/
+data/
+
 # Exclude datasets and test logs
 *.csv
 *.log
