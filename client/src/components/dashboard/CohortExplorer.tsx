@@ -170,16 +170,19 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
               {viewMode === "explorer"
                 ? (() => {
                     const totalBranches = branches.filter((b) => b !== "All").length;
-                    const filteredBranches =
-                      analytics?.branch_distribution?.length ?? totalBranches;
                     const isFiltered =
                       filters.year !== 0 ||
                       filters.branch !== "All" ||
                       filters.gender !== "All" ||
                       filters.skill !== "All";
-                    return isFiltered
-                      ? `Showing ${filteredBranches} matching engineering ${filteredBranches === 1 ? "branch" : "branches"} from the 972-record synthetic placement dataset (${totalBranches} branches total)`
-                      : `Based on a 972-record synthetic placement dataset, generated to demonstrate the pipeline, across ${totalBranches} engineering ${totalBranches === 1 ? "branch" : "branches"}`;
+                    if (isFiltered) {
+                      if (!analytics?.branch_distribution) {
+                        return "Loading matching engineering branches from the 972-record synthetic placement dataset...";
+                      }
+                      const filteredBranches = analytics.branch_distribution.length;
+                      return `Showing ${filteredBranches} matching engineering ${filteredBranches === 1 ? "branch" : "branches"} from the 972-record synthetic placement dataset (${totalBranches} branches total)`;
+                    }
+                    return `Based on a 972-record synthetic placement dataset, generated to demonstrate the pipeline, across ${totalBranches} engineering ${totalBranches === 1 ? "branch" : "branches"}`;
                   })()
                 : "Structured summary tables, branch rollups, and CSV exports across all filtered cohort records"}
             </p>

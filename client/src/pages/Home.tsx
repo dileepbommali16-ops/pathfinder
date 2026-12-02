@@ -803,6 +803,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   useEffect(() => {
     const handleRemoteLogout = () => {
       loginSeqRef.current++;
+      setIsAnalyzingResume(false);
       pendingAuthSyncRef.current = null;
       localStorage.removeItem("pathfinder_user");
       localStorage.removeItem("pathfinder_token");
@@ -1182,6 +1183,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       Boolean(localStorage.getItem("pathfinder_token"));
 
     // 1a. Reset cross-account caches synchronously so a previous student's state never leaks
+    setIsAnalyzingResume(false);
     setResumeFeedback(null);
     setRoadmap(null);
     setCohortInsight(null);
@@ -2326,6 +2328,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
   const handleLogout = () => {
     loginSeqRef.current++;
+    setIsAnalyzingResume(false);
     predictionReqSeqRef.current++;
     if (predictionRetryTimerRef.current !== null) {
       window.clearTimeout(predictionRetryTimerRef.current);

@@ -42,6 +42,7 @@ class DasAgentSocket {
   private pendingSpeakStartCb: (() => void) | null = null;
   private pendingSpeakFailCb: (() => void) | null = null;
   private verbatimExpectedText: string | null = null;
+  private verbatimTurnSeq = 0;
   private edgeUpgradeObservers = new Set<() => void>();
 
   private failPendingSpeakStart() {
@@ -495,6 +496,7 @@ class DasAgentSocket {
   }
 
   private attachSocketHandlers(ws: WebSocket, mySeq: number) {
+    let completedSetup = false;
     ws.onopen = () => {
       if (mySeq !== this.connSeq) return;
       if (this.connectTimeoutTimer) {
@@ -839,6 +841,7 @@ CORE AUTONOMOUS CAPABILITIES:
 
         // 1. Direct Google AI Studio Setup Complete
         if (data.setupComplete !== undefined) {
+          completedSetup = true;
           this.isConnected = true;
           this.savedOnStatusChange?.(true);
           if (
@@ -877,6 +880,7 @@ CORE AUTONOMOUS CAPABILITIES:
             return;
           }
           if (data.status === "connected") {
+            completedSetup = true;
             this.isConnected = true;
             this.activeAudioTurnId = null;
             this.activeTranscriptTurnId = null;
@@ -1522,10 +1526,9 @@ CORE AUTONOMOUS CAPABILITIES:
 
     ws.onerror = () => {
       if (mySeq !== this.connSeq) return;
-      const wasConnected = this.isConnected;
       this.isConnected = false;
       this.savedOnStatusChange?.(false);
-      if (this.isDirectGoogle && !wasConnected) {
+      if (this.isDirectGoogle && !completedSetup) {
         this.directLiveFailedUntil = Date.now() + 90_000;
       }
       this.savedOnTranscript?.("Connecting to DAS Core...");
@@ -1533,7 +1536,6 @@ CORE AUTONOMOUS CAPABILITIES:
 
     ws.onclose = (e) => {
       if (mySeq !== this.connSeq) return;
-      const wasConnected = this.isConnected;
       this.isConnected = false;
       this.isSpeakingTurn = false;
       this.activeAudioTurnId = null;
@@ -1558,7 +1560,7 @@ CORE AUTONOMOUS CAPABILITIES:
       // Normal idle/network drops (1006/1000/1001) after setupComplete immediately mint a fresh ephemeral token and stay on Direct Live!
       if (
         this.isDirectGoogle &&
-        (!wasConnected || e.code === 1008 || e.code === 1007 || e.code === 1002)
+        (!completedSetup || e.code === 1008 || e.code === 1007 || e.code === 1002)
       ) {
         this.directLiveFailedUntil = Date.now() + 90_000;
         this.isDirectGoogle = false;
@@ -1774,17 +1776,30 @@ CORE AUTONOMOUS CAPABILITIES:
     this.sendTextCommand(query);
   }
 
+  public cancelPendingVerbatim(expectedSeq?: number) {
+    if (expectedSeq !== undefined && expectedSeq !== this.verbatimTurnSeq) {
+      return;
+    }
+    this.muteUntilNextSend = true;
+    this.verbatimExpectedText = null;
+    this.pendingSpeakStartCb = null;
+    this.pendingSpeakFailCb = null;
+    this.isSpeakingTurn = false;
+    this.awaitingNextTurn = true;
+  }
+
   public speakVerbatim(
     text: string,
     mode = "coach_read",
     onPlaybackStart?: () => void,
     onPlaybackFailed?: () => void,
     preservePendingSpeak = false
-  ) {
+  ): number {
+    const mySeq = ++this.verbatimTurnSeq;
     const cleaned = text.trim();
     if (!cleaned) {
       onPlaybackFailed?.();
-      return;
+      return mySeq;
     }
     this.failPendingSpeakStart();
     this.muteUntilNextSend = false;
@@ -1804,7 +1819,7 @@ CORE AUTONOMOUS CAPABILITIES:
     if (!this.isSocketConnected || !this.ws) {
       this.verbatimExpectedText = null;
       this.failPendingSpeakStart();
-      return;
+      return mySeq;
     }
 
     try {
@@ -1823,6 +1838,7 @@ CORE AUTONOMOUS CAPABILITIES:
       this.verbatimExpectedText = null;
       this.failPendingSpeakStart();
     }
+    return mySeq;
   }
 
   public sendTextCommand(text: string) {

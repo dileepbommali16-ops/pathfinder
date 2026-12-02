@@ -1568,6 +1568,7 @@ class AudioEngine {
       }
       const liveStarted = await new Promise<boolean>((resolve) => {
         let done = false;
+        let verbatimToken: number | undefined;
         const finish = (ok: boolean) => {
           if (done) return;
           done = true;
@@ -1575,10 +1576,16 @@ class AudioEngine {
           options?.signal?.removeEventListener("abort", onAbort);
           resolve(ok);
         };
-        const onAbort = () => finish(false);
+        const onAbort = () => {
+          directLiveSock.cancelPendingVerbatim?.(verbatimToken);
+          finish(false);
+        };
         options?.signal?.addEventListener("abort", onAbort, { once: true });
-        const watchdog = window.setTimeout(() => finish(false), 2600);
-        directLiveSock.speakVerbatim(
+        const watchdog = window.setTimeout(() => {
+          directLiveSock.cancelPendingVerbatim?.(verbatimToken);
+          finish(false);
+        }, 2600);
+        verbatimToken = directLiveSock.speakVerbatim(
           cleaned,
           "coach_read",
           () => {
@@ -1587,6 +1594,7 @@ class AudioEngine {
               options?.signal?.aborted ||
               (options?.shouldContinue && !options.shouldContinue())
             ) {
+              directLiveSock.cancelPendingVerbatim?.(verbatimToken);
               finish(false);
               return;
             }
