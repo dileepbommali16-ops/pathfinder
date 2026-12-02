@@ -1,7 +1,11 @@
 import os
+import io
 import json
 import re
 import time
+import base64
+import hashlib
+import hmac
 import asyncio
 import logging
 import urllib.request
@@ -60,6 +64,7 @@ GEMINI_API_KEY = get_active_gemini_key()
 # Cache validated models list
 _validated_gemini_models: Optional[List[str]] = None
 _last_gemini_diagnostic: Dict[str, Any] = {"status": "none"}
+_GEMINI_DIRECT_GEO_BLOCKED_UNTIL: float = 0.0
 
 DISALLOWED_MODEL_PATTERNS = (
     "-tts",
@@ -82,10 +87,10 @@ DISALLOWED_MODEL_PATTERNS = (
 
 PREFERRED_MODELS_ORDER = [
     "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
     "gemini-3-flash-preview",
     "gemini-3.6-flash",
     "gemini-3.8-flash",
-    "gemini-3.5-flash-lite",
     "gemini-flash-latest",
     "gemini-flash-lite-latest",
 ]
@@ -510,6 +515,95 @@ def get_detailed_project_context(
     return ""
 
 
+def _is_region_geo_blocked_error(text: str) -> bool:
+    low = (text or "").lower()
+    return "location is not supported" in low or "failed_precondition" in low
+
+
+def _resolve_edge_gemini_relay_url() -> str:
+    """Resolves the authenticated Vercel Edge Gemini relay URL for geo-blocked regions."""
+    explicit = os.getenv("EDGE_GEMINI_RELAY_URL", "").strip()
+    if explicit and explicit.startswith(("https://", "http://")):
+        return explicit
+
+    is_prod = os.getenv("ENVIRONMENT", "").strip().lower() == "production" or bool(os.getenv("RENDER"))
+    if not is_prod:
+        return ""
+
+    if not os.getenv("JWT_SECRET", "").strip():
+        return ""
+
+    raw_frontends = os.getenv("FRONTEND_URL", "").strip()
+    vercel_origin = ""
+    fallback_https = ""
+    for candidate in raw_frontends.split(","):
+        cleaned = candidate.strip().rstrip("/")
+        if not cleaned.startswith("https://") or "localhost" in cleaned or "127.0.0.1" in cleaned:
+            continue
+        if cleaned.endswith(".vercel.app") and not vercel_origin:
+            vercel_origin = cleaned
+        elif not fallback_https:
+            fallback_https = cleaned
+
+    origin = vercel_origin or "https://pathfinder-client-fzom.vercel.app"
+    if not vercel_origin and fallback_https and "pathfinderdas." not in fallback_https:
+        origin = fallback_https
+    return f"{origin}/api/edge-gemini"
+
+
+def call_gemini_via_edge_relay(
+    model: str,
+    contents: List[Dict[str, Any]],
+    sys_instruction: str,
+    temperature: float = 0.35,
+    max_output_tokens: int = 1400,
+    timeout_sec: float = 9.0,
+    response_mime_type: Optional[str] = None,
+) -> Optional[str]:
+    """Routes Gemini REST requests through Pathfinder's HMAC-authenticated Vercel Edge relay."""
+    relay_url = _resolve_edge_gemini_relay_url()
+    jwt_secret = os.getenv("JWT_SECRET", "").strip()
+    if not relay_url or not jwt_secret:
+        return None
+
+    payload: Dict[str, Any] = {
+        "model": model,
+        "contents": contents,
+        "sys_instruction": sys_instruction or "",
+        "temperature": temperature,
+        "max_output_tokens": max_output_tokens,
+    }
+    if response_mime_type:
+        payload["response_mime_type"] = response_mime_type
+
+    raw_body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+    ts = str(int(time.time()))
+    sig_bytes = hmac.new(
+        jwt_secret.encode("utf-8"),
+        f"edge-gemini.{ts}.{raw_body}".encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    sig = base64.urlsafe_b64encode(sig_bytes).rstrip(b"=").decode("ascii")
+
+    req = urllib.request.Request(
+        relay_url,
+        data=raw_body.encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "x-pf-relay-ts": ts,
+            "x-pf-relay-sig": sig,
+        },
+        method="POST",
+    )
+    effective_timeout = max(5.5, min(14.0, float(timeout_sec) + 4.0))
+    with urllib.request.urlopen(req, timeout=effective_timeout) as resp:
+        res = json.loads(resp.read().decode("utf-8"))
+        text = res.get("text")
+        if isinstance(text, str) and text.strip():
+            return text.strip()
+    return None
+
+
 def call_gemini_rest(
     model: str,
     contents: List[Dict[str, Any]],
@@ -521,21 +615,44 @@ def call_gemini_rest(
     timeout_sec: float = 6.0,
     response_mime_type: Optional[str] = None,
 ) -> Optional[str]:
-    """Direct, high-performance REST call to Google Gemini with model-adaptive parameters."""
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    """Direct, high-performance REST call to Google Gemini with automatic secure Vercel relay failover on geo-block."""
+    global _GEMINI_DIRECT_GEO_BLOCKED_UNTIL
+
+    if _GEMINI_DIRECT_GEO_BLOCKED_UNTIL > time.monotonic() and _resolve_edge_gemini_relay_url():
+        try:
+            relayed = call_gemini_via_edge_relay(
+                model=model,
+                contents=contents,
+                sys_instruction=sys_instruction,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                timeout_sec=timeout_sec,
+                response_mime_type=response_mime_type,
+            )
+            if relayed:
+                return relayed
+        except Exception as relay_err:
+            logger.warning(f"[Gemini Engine] Edge relay fast-path error for '{model}': {relay_err}")
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    m_low = model.lower()
     gen_config: Dict[str, Any] = {
-        "temperature": temperature,
         "maxOutputTokens": max_output_tokens
     }
-    if response_mime_type:
+    if m_low == "gemini-3.5-flash-lite":
+        gen_config["thinkingConfig"] = {"thinkingLevel": "minimal"}
+    elif m_low.startswith("gemini-4-"):
+        gen_config["maxOutputTokens"] = max(max_output_tokens, 2048)
+        gen_config["thinkingConfig"] = {"thinkingLevel": "low"}
+    else:
+        gen_config["temperature"] = temperature
+        # Zero thinking budget only for legacy 2.5/explicit thinking models (exclude 3.x/lite/gemma)
+        if not include_thinking and "lite" not in m_low and "gemma" not in m_low and "-tts" not in m_low and any(
+            tag in m_low for tag in ("thinking", "2.5")
+        ):
+            gen_config["thinkingConfig"] = {"thinkingBudget": 0}
+    if response_mime_type and "gemma" not in m_low:
         gen_config["responseMimeType"] = response_mime_type
-    # Zero thinking budget eliminates reasoning latency on thinking-capable Flash models
-    # Exclude *-lite and gemma models which reject thinkingConfig with 400 INVALID_ARGUMENT
-    m_low = model.lower()
-    if not include_thinking and "lite" not in m_low and "gemma" not in m_low and "-tts" not in m_low and any(
-        tag in m_low for tag in ("thinking", "2.5", "gemini-3", "3.", "flash-latest")
-    ):
-        gen_config["thinkingConfig"] = {"thinkingBudget": 0}
 
     payload = {
         "systemInstruction": {"parts": [{"text": sys_instruction}]},
@@ -552,21 +669,64 @@ def call_gemini_rest(
     req = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json"}
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key,
+        }
     )
-    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
-        res = json.loads(resp.read().decode("utf-8"))
-        candidates = res.get("candidates", [])
-        if candidates and candidates[0].get("content", {}).get("parts"):
-            parts = candidates[0]["content"]["parts"]
-            text_chunks = [p.get("text", "") for p in parts if "text" in p and p.get("text")]
-            if text_chunks:
-                return "".join(text_chunks).strip()
-            for p in parts:
-                for k, v in p.items():
-                    if isinstance(v, str) and v.strip() and k != "thought":
-                        return v.strip()
-    return None
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+            res = json.loads(resp.read().decode("utf-8"))
+            candidates = res.get("candidates", [])
+            if candidates and candidates[0].get("content", {}).get("parts"):
+                parts = candidates[0]["content"]["parts"]
+                text_chunks = [p.get("text", "") for p in parts if "text" in p and p.get("text") and not p.get("thought")]
+                if text_chunks:
+                    return "".join(text_chunks).strip()
+                for p in parts:
+                    for k, v in p.items():
+                        if isinstance(v, str) and v.strip() and k != "thought":
+                            return v.strip()
+        return None
+    except urllib.error.HTTPError as http_err:
+        if http_err.code == 400:
+            err_body = ""
+            try:
+                err_body = http_err.read().decode("utf-8", errors="replace")
+            except Exception:
+                pass
+            if _is_region_geo_blocked_error(err_body):
+                _GEMINI_DIRECT_GEO_BLOCKED_UNTIL = time.monotonic() + 600.0
+                if _resolve_edge_gemini_relay_url():
+                    logger.info(
+                        "[Gemini Engine] Direct region geo-blocked; routing via secure Vercel edge relay (600s fast-path)."
+                    )
+                    relayed = call_gemini_via_edge_relay(
+                        model=model,
+                        contents=contents,
+                        sys_instruction=sys_instruction,
+                        temperature=temperature,
+                        max_output_tokens=max_output_tokens,
+                        timeout_sec=timeout_sec,
+                        response_mime_type=response_mime_type,
+                    )
+                    if relayed:
+                        return relayed
+                raise urllib.error.HTTPError(
+                    http_err.url,
+                    http_err.code,
+                    http_err.msg,
+                    http_err.hdrs,
+                    io.BytesIO(err_body.encode("utf-8")),
+                ) from http_err
+            raise urllib.error.HTTPError(
+                http_err.url,
+                http_err.code,
+                http_err.msg,
+                http_err.hdrs,
+                io.BytesIO(err_body.encode("utf-8")),
+            ) from http_err
+        raise
 
 
 def _calculate_similarity(text1: str, text2: str) -> float:
@@ -1405,8 +1565,11 @@ def chat_with_mentor(
 
     # Execute with low-latency attempts across primary Gemini models (12s budget across up to 4 models)
     models_to_try = list(get_gemini_models())[:4]
+    region_geo_blocked = False
     if api_keys:
         for model in models_to_try:
+            if region_geo_blocked:
+                break
             tried_keys_for_model: set[str] = set()
             while True:
                 remaining = 12.0 - (time.perf_counter() - t_start)
@@ -1472,9 +1635,10 @@ def chat_with_mentor(
                         if any(k not in tried_keys_for_model for k in _resolve_gemini_api_keys()) and (12.0 - (time.perf_counter() - t_start)) > 0.5:
                             continue
                         break
-                    elif http_err.code == 400 and ("location is not supported" in err_body.lower() or "failed_precondition" in err_body.lower()):
-                        logger.warning("[Gemini Engine] Region geo-blocked (HTTP 400 location unsupported); failing fast.")
+                    elif http_err.code == 400 and _is_region_geo_blocked_error(err_body):
+                        logger.info("[Gemini Engine] Region geo-blocked (HTTP 400 location unsupported); failing fast.")
                         _last_gemini_diagnostic = {"status": "geo_blocked", "attempts": attempts_log[-4:]}
+                        region_geo_blocked = True
                         break
                     elif http_err.code in (400, 404):
                         evict_gemini_model(model)
@@ -1510,10 +1674,11 @@ def chat_with_mentor(
                 break
 
     # All Gemini models unavailable - serve rich grounded domain knowledge engine
-    _last_gemini_diagnostic = {
-        "status": "fallback",
-        "attempts": attempts_log[-4:],
-    }
+    if not region_geo_blocked:
+        _last_gemini_diagnostic = {
+            "status": "fallback",
+            "attempts": attempts_log[-4:],
+        }
     logger.warning("[Gemini Engine] Gemini models unavailable. Serving domain knowledge fallback.")
     fallback_reply = generate_smart_fallback_reply(
         message=clean_msg,
@@ -1632,6 +1797,9 @@ def _handle_gemini_error(model: str, exc: Exception, stage: str, api_key: Option
     is_quota = "429" in err_low or "resource_exhausted" in err_low or "quota" in err_low
     if is_quota and api_key:
         mark_gemini_key_rate_limited(api_key, 45.0)
+    if _is_region_geo_blocked_error(err_low):
+        logger.info(f"{stage} '{model}' region geo-blocked; skipping model eviction.")
+        return f"{model}: region geo-blocked"
     if "deadline" not in err_low and (
         "404" in err_low or "not found" in err_low or "no longer available" in err_low
     ):
@@ -1642,12 +1810,24 @@ def _handle_gemini_error(model: str, exc: Exception, stage: str, api_key: Option
     return f"{model}: {err_str}"
 
 
+def _build_rest_user_parts(json_prompt: str, pdf_bytes: Optional[bytes]) -> Optional[List[Dict[str, Any]]]:
+    if pdf_bytes is None:
+        return [{"text": json_prompt}]
+    if len(pdf_bytes) <= 3_500_000 and (_GEMINI_DIRECT_GEO_BLOCKED_UNTIL > time.monotonic() or _resolve_edge_gemini_relay_url()):
+        return [
+            {"inlineData": {"mimeType": "application/pdf", "data": base64.b64encode(pdf_bytes).decode("ascii")}},
+            {"text": json_prompt},
+        ]
+    return None
+
+
 def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Optional[bytes] = None) -> BaseModel:
-    t_deadline = time.perf_counter() + 9.5
+    t_deadline = time.perf_counter() + (13.5 if _resolve_edge_gemini_relay_url() else 9.5)
     api_keys = _resolve_gemini_api_keys()
     json_prompt = _format_json_schema_prompt(prompt, schema)
+    rest_parts = _build_rest_user_parts(json_prompt, pdf_bytes)
 
-    if api_keys and pdf_bytes is None:
+    if api_keys and rest_parts is not None:
         for model in _refresh_candidate_models(3):
             tried_keys: set[str] = set()
             while True:
@@ -1661,13 +1841,13 @@ def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Opti
                 try:
                     text = call_gemini_rest(
                         model=model,
-                        contents=[{"role": "user", "parts": [{"text": json_prompt}]}],
+                        contents=[{"role": "user", "parts": rest_parts}],
                         sys_instruction="Return ONLY valid raw JSON matching the requested schema.",
                         api_key=cur_key,
                         temperature=0.25,
                         max_output_tokens=1400,
                         include_thinking=False,
-                        timeout_sec=min(4.8, remaining),
+                        timeout_sec=min(6.5, remaining),
                         response_mime_type="application/json",
                     )
                     raw_dict = _extract_json_object(text or "")
@@ -1691,7 +1871,7 @@ def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Opti
                     break
 
     client = get_gemini_client()
-    if client and genai and types and time.perf_counter() < t_deadline:
+    if client and genai and types and time.perf_counter() < t_deadline and _GEMINI_DIRECT_GEO_BLOCKED_UNTIL <= time.monotonic():
         contents: Any = (
             [types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf"), json_prompt]
             if pdf_bytes
@@ -1757,12 +1937,13 @@ def generate_strict_json_evaluation(
     if not api_keys:
         return None, None, "GEMINI_API_KEY not configured"
 
-    t_deadline = time.perf_counter() + 9.5
+    t_deadline = time.perf_counter() + (13.5 if _resolve_edge_gemini_relay_url() else 9.5)
     last_error = "No Gemini models available"
     json_prompt = _format_json_schema_prompt(prompt, schema)
+    rest_parts = _build_rest_user_parts(json_prompt, pdf_bytes)
 
     # 1. Fast REST JSON-mode path (bypasses 11s+ server-side response_schema grammar compilation stalls)
-    if pdf_bytes is None:
+    if rest_parts is not None:
         for model in _refresh_candidate_models(3):
             tried_keys: set[str] = set()
             while True:
@@ -1777,13 +1958,13 @@ def generate_strict_json_evaluation(
                 try:
                     text = call_gemini_rest(
                         model=model,
-                        contents=[{"role": "user", "parts": [{"text": json_prompt}]}],
+                        contents=[{"role": "user", "parts": rest_parts}],
                         sys_instruction=system_instruction,
                         api_key=cur_key,
                         temperature=0.15,
                         max_output_tokens=1200,
                         include_thinking=False,
-                        timeout_sec=min(4.8, remaining),
+                        timeout_sec=min(6.5, remaining),
                         response_mime_type="application/json",
                     )
                     raw_dict = _extract_json_object(text or "")
@@ -1811,7 +1992,7 @@ def generate_strict_json_evaluation(
 
     # 2. SDK path (required for binary PDF bytes or secondary retry if budget remains)
     client = get_gemini_client()
-    if client and genai and types and time.perf_counter() < t_deadline:
+    if client and genai and types and time.perf_counter() < t_deadline and _GEMINI_DIRECT_GEO_BLOCKED_UNTIL <= time.monotonic():
         sdk_contents: Any = (
             [types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf"), json_prompt]
             if pdf_bytes

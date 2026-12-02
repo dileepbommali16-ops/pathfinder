@@ -986,6 +986,107 @@ class TestAPIEndpoints(unittest.TestCase):
         self.assertIn("golang", PISTON_LANGS)
         self.assertIn("golang", JUDGE0_LANGUAGE_IDS)
 
+    def test_geo_blocked_gemini_rest_routes_through_signed_vercel_relay(self):
+        import os
+        import io
+        import json
+        import hmac
+        import hashlib
+        import base64
+        import urllib.error
+        import backend.gemini_engine as ge
+
+        prev_until = ge._GEMINI_DIRECT_GEO_BLOCKED_UNTIL
+        ge._GEMINI_DIRECT_GEO_BLOCKED_UNTIL = 0.0
+        try:
+            with patch.dict(
+                os.environ,
+                {
+                    "ENVIRONMENT": "production",
+                    "JWT_SECRET": "unit-test-shared-secret",
+                    "FRONTEND_URL": "https://pathfinderdas.me,https://pathfinder-client-fzom.vercel.app",
+                    "EDGE_GEMINI_RELAY_URL": "",
+                },
+                clear=False,
+            ):
+                self.assertEqual(
+                    ge._resolve_edge_gemini_relay_url(),
+                    "https://pathfinder-client-fzom.vercel.app/api/edge-gemini",
+                )
+
+            seen_requests = []
+
+            class _FakeResp:
+                def __init__(self, payload: dict):
+                    self._raw = json.dumps(payload).encode("utf-8")
+
+                def read(self):
+                    return self._raw
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, exc_type, exc, tb):
+                    return False
+
+            def _fake_urlopen(req, timeout=5.0):
+                seen_requests.append((req.full_url, dict(req.header_items()), req.data))
+                if "generativelanguage.googleapis.com" in req.full_url:
+                    raise urllib.error.HTTPError(
+                        req.full_url,
+                        400,
+                        "Bad Request",
+                        {},
+                        io.BytesIO(b'{"error":{"message":"User location is not supported for the API use."}}'),
+                    )
+                headers_lower = {k.lower(): v for k, v in req.header_items()}
+                ts = headers_lower["x-pf-relay-ts"]
+                sig = headers_lower["x-pf-relay-sig"]
+                raw_body = req.data.decode("utf-8")
+                expected = base64.urlsafe_b64encode(
+                    hmac.new(
+                        b"unit-test-shared-secret",
+                        f"edge-gemini.{ts}.{raw_body}".encode("utf-8"),
+                        hashlib.sha256,
+                    ).digest()
+                ).rstrip(b"=").decode("ascii")
+                self.assertEqual(sig, expected)
+                return _FakeResp({"status": "ok", "text": '{"headline":"Live Relay OK"}', "model": "gemini-3.5-flash-lite"})
+
+            with patch.dict(
+                os.environ,
+                {
+                    "ENVIRONMENT": "production",
+                    "JWT_SECRET": "unit-test-shared-secret",
+                    "FRONTEND_URL": "https://pathfinder-client-fzom.vercel.app",
+                    "EDGE_GEMINI_RELAY_URL": "",
+                },
+                clear=False,
+            ), patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+                first = ge.call_gemini_rest(
+                    model="gemini-3.5-flash-lite",
+                    contents=[{"role": "user", "parts": [{"text": "hello"}]}],
+                    sys_instruction="Return JSON",
+                    api_key="test-key",
+                    response_mime_type="application/json",
+                )
+                self.assertEqual(first, '{"headline":"Live Relay OK"}')
+                self.assertEqual(len(seen_requests), 2)
+                self.assertIn("edge-gemini", seen_requests[1][0])
+
+                # Second call inside 600s fast-path skips blocked Google and calls relay directly
+                second = ge.call_gemini_rest(
+                    model="gemini-3.5-flash-lite",
+                    contents=[{"role": "user", "parts": [{"text": "hello again"}]}],
+                    sys_instruction="Return JSON",
+                    api_key="test-key",
+                )
+                self.assertEqual(second, '{"headline":"Live Relay OK"}')
+                self.assertEqual(len(seen_requests), 3)
+                self.assertIn("edge-gemini", seen_requests[2][0])
+        finally:
+            ge._GEMINI_DIRECT_GEO_BLOCKED_UNTIL = prev_until
+
 
 if __name__ == "__main__":
     unittest.main()

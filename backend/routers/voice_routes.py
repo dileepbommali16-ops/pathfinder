@@ -197,7 +197,7 @@ async def _synthesize_puck_via_38_unary_fallback(text: str, keys: list) -> Optio
                 err_l = repr(exc).lower()
                 if _is_geo_blocked_error(err_l):
                     _UNARY_TTS_GEO_BLOCKED_UNTIL = time.monotonic() + 600.0
-                    logger.warning("[Voice TTS Unary %s] region geo-blocked; cooling unary TTS 600s for instant edge failover.", tts_model)
+                    logger.info("[Voice TTS Unary %s] region geo-blocked; delegating to Vercel edge TTS (600s fast-path).", tts_model)
                     return None
                 is_quota = "429" in err_l or "resource_exhausted" in err_l or "quota" in err_l
                 if is_quota:
@@ -364,8 +364,8 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                     err_s = repr(exc).lower()
                     if _is_geo_blocked_error(err_s):
                         _LIVE_TTS_GEO_BLOCKED_UNTIL = time.monotonic() + 600.0
-                        logger.warning(
-                            "[Voice TTS Live Puck] %s region geo-blocked; cooling Live TTS 600s to avoid retry storm.",
+                        logger.info(
+                            "[Voice TTS Live Puck] %s region geo-blocked; delegating Live voice to Vercel direct token (600s fast-path).",
                             LIVE_MODEL,
                         )
                         break
