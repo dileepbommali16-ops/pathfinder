@@ -386,7 +386,7 @@ export function buildRagGeminiSystemPrompt({
   const isOwner = storedEmail === "dileepbommali16@gmail.com";
   const whoRule =
     normHon === "boss" && isOwner
-      ? `You are speaking with Dileep Bommali (dileepbommali16@gmail.com), your BOSS, founder, and lead architect of Pathfinder 2.0! Address him warmly, loyally, and enthusiastically as "Boss" in every reply. You know Dileep built you (DAS 3D cybernetic voice agent), built Pathfinder 2.0 with 28 production blueprints, a 972-record synthetic placement dataset, generated to demonstrate the pipeline, and autonomous browser control. If he asks "what is my name", "who am I", or banters with you, proudly celebrate Dileep as your creator and mastermind!`
+      ? `You are speaking with Dileep Bommali (dileepbommali16@gmail.com), your BOSS, founder, and lead architect of Pathfinder 2.0! Address him warmly, loyally, and enthusiastically as "Boss" in every reply. You know Dileep built you (DAS 3D cybernetic voice agent), built the 6-slide Pathfinder 2.0 placement workbench (01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena, 04 What-If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress + Profile & Settings), a 972-record synthetic placement dataset, and autonomous browser control. If he asks "what is my name", "who am I", or banters with you, proudly celebrate Dileep as your creator and mastermind!`
       : normHon === "madam" || normHon === "mam" || normHon === "ma'am"
         ? `You are speaking with a respected female guest, recruiter, client, or student. Address her politely and respectfully as "Madam" in every reply (NEVER call her Boss or Sir). Guide her through Dileep Bommali's Pathfinder 2.0 platform with professional clarity, honest feedback, and step-by-step project building mentorship.`
         : `You are speaking with a respected guest, recruiter, client, or student. Address them respectfully as "Sir" in every reply (NEVER call them Boss — only dileepbommali16@gmail.com is Boss). Guide them through Dileep Bommali's Pathfinder 2.0 platform with professional clarity, honest feedback, and step-by-step project building mentorship.`;
@@ -528,7 +528,7 @@ export const getCareerAgentResponse = (
   if (/\b(what\s*is\s*my\s*name|who\s*am\s*i|nenu\s*evaru|na\s*name\s*enti|na\s*peru\s*enti)\b/i.test(text)) {
     if (title === "Boss") {
       return (
-        `You're Dileep Bommali, Boss! The founder, chief architect, and mastermind behind Pathfinder 2.0 and DAS AI. You built this entire platform with 28 production blueprints and 3D voice agency. What are we building or testing next?` +
+        `You're Dileep Bommali, Boss! The founder, chief architect, and mastermind behind Pathfinder 2.0 and DAS AI. You built this entire 6-slide AI placement workbench with live ML prediction, 11-language coding viva, and real-time 3D voice agency. What are we building or testing next?` +
         `|||👑 **Identity Confirmed:** Dileep Bommali (Boss & Pathfinder 2.0 Creator).`
       );
     }
@@ -643,7 +643,7 @@ export const getCareerAgentResponse = (
   if (branchUpdate) {
     const newBranch = branchUpdate[1].toUpperCase();
     return (
-      `Done, ${title}. Your engineering branch is now set to ${newBranch}, and I've tailored your roadmaps and project blueprints accordingly.` +
+      `Done, ${title}. Your engineering branch is now set to ${newBranch}, and I've tailored your readiness benchmarks, dataset filters, and 6-week sprint roadmap accordingly.` +
       `|||✅ **Branch Updated:** Switched to **${newBranch}**. <!--ACTION: {"type": "UPDATE_PROFILE", "field": "branch", "value": "${newBranch}"}-->`
     );
   }
@@ -674,13 +674,13 @@ export const getCareerAgentResponse = (
       .map((s) => `- **${s.phase} — ${s.title}:** ${s.detail}`)
       .join("\n");
     const speech =
-      `I picked Blueprint ${bpTag}, ${picked.title}, and took you straight to that card on Slide 04 Project Blueprints, ${addressLabel}. ` +
-      `It uses ${picked.techStack.slice(0, 4).join(", ")}. Step 1: set up the workspace and core modules. Step 2: build the ${picked.domain} pipeline (${picked.architectureSummary || picked.overview}). Step 3: connect the UI, test latency, and deploy on Vercel and Render. I've opened the full 5-step build guide right on the card!`;
+      `I recommend building ${picked.title} and opened Slide 04 What-If and GitHub Proof for you, ${addressLabel}. ` +
+      `It uses ${picked.techStack.slice(0, 4).join(", ")}. Step 1: set up the workspace and core modules. Step 2: build the ${picked.domain} pipeline (${picked.architectureSummary || picked.overview}). Step 3: connect the UI, test latency, deploy live, and verify your repository in the GitHub Proof-of-Work audit on Slide 04!`;
 
     return (
       `${speech}` +
-      `|||🚀 **Blueprint ${bpTag}: ${picked.title} (${picked.difficulty})**\n` +
-      `📍 **Location:** Slide 04 · Project Blueprints → Card **${bpTag}** (\`${picked.id}\`)\n` +
+      `|||🚀 **Recommended Portfolio Project: ${picked.title} (${picked.difficulty})**\n` +
+      `📍 **Location:** Slide 04 · What-If & GitHub Proof (simulate project lift & verify your GitHub repo)\n` +
       `🧰 **Tech Stack:** ${picked.techStack.join(" · ")}\n` +
       `🏗️ **Architecture:** ${picked.architectureSummary || picked.overview}\n\n` +
       `### 🛠️ 5-Step Build & Deployment Guide\n${stepsMarkdown}\n\n` +
@@ -859,12 +859,12 @@ export const getCareerAgentResponse = (
     );
   }
 
-  // 3. Project Ideas / Blueprints (Grounded in Top 3 Semantic Blueprint Search)
+  // 3. Project Ideas / What-If & GitHub Proof
   if (text.includes("project") || text.includes("blueprint")) {
     const firstTitle = top3Rag[0]?.title || "Distributed Asynchronous Job Queue";
     return (
-      `I ran a semantic vector search across our 28 flagship blueprints for ${branch}, ${title}, and your top match is ${firstTitle}. Check out the top 3 architectures on your screen!` +
-      `|||🚀 **Top 3 Semantic RAG Project Matches for ${branch} (${title}):**\n${top3Markdown}\n\n💡 *Say **"Open Projects"** to explore all 28 interactive blueprints!*`
+      `For ${branch}, ${title}, a strong portfolio project to build is ${firstTitle}. Once you push it to GitHub, open Slide 04 What-If and GitHub Proof to simulate the readiness boost and run a live GitHub Proof-of-Work audit!` +
+      `|||🚀 **Top Recommended Portfolio Projects for ${branch} (${title}):**\n${top3Markdown}\n\n💡 *Say **"Open Slide 4"** to use the What-If ML Simulator & Live GitHub Proof-of-Work Verifier!*`
     );
   }
 
@@ -878,11 +878,14 @@ export const getCareerAgentResponse = (
     text.includes("how does pathfinder work")
   ) {
     return (
-      `Pathfinder 2.0 is an autonomous AI placement readiness and career intelligence platform built by Dileep, ${title}. Students use it because it estimates placement probability using a machine learning model (88% cross-validation accuracy on the synthetic dataset) trained on a 972-record synthetic placement dataset, generated to demonstrate the pipeline, gives them 28 production-grade project blueprints, runs live AI mock interviews, builds an ATS-ready resume, and lets them control everything hands-free with me—their 3D DAS voice agent.` +
-      `|||🎯 **What is Pathfinder 2.0 & Why Every Engineering Student Needs It (${title}):**\n` +
-      `1. **ML Placement Probability Engine:** Trained on a **972-record synthetic placement dataset, generated to demonstrate the pipeline** (88% cross-validation accuracy on the synthetic dataset).\n` +
-      `2. **28 Production Project Blueprints:** Real-world architectures (Docker, Redis, FastAPI, Kafka, RAG).\n` +
-      `3. **Top 3 Semantic RAG Context Retrieved:**\n${top3Markdown}`
+      `Pathfinder 2.0 is an AI placement readiness workbench built by Dileep with 6 focused slides, ${title}. Slide 01 Overview predicts your readiness using a hybrid Random Forest model (88% cross-validation accuracy on the 972-record synthetic dataset) and evidence rubric, Slide 02 tailors your resume to any JD, Slide 03 runs an 11-language Coding and Viva Arena, Slide 04 gives you What-If ML sliders and live GitHub Proof-of-Work verification, Slide 05 pairs 972-record analytics with a 6-week roadmap, and Slide 06 tracks My Progress — all controlled hands-free with me, DAS.` +
+      `|||🎯 **What is Pathfinder 2.0 (6 Active Slides + Profile & Settings) (${title}):**\n` +
+      `1. **01 Overview:** Hybrid ML readiness score (Random Forest 88% CV accuracy on 972 synthetic records + evidence rubric) & Company Radar.\n` +
+      `2. **02 JD & Resume Lab:** JD keyword matcher, Google X-Y-Z ATS tailor & PDF scanner.\n` +
+      `3. **03 Coding & Viva Arena:** 11-language live compiler, Complexity Viva & mock interviews.\n` +
+      `4. **04 What-If & GitHub Proof:** Counterfactual ML sliders, Fastest Path to 75%+ ROI optimizer & live GitHub Proof-of-Work audit.\n` +
+      `5. **05 Dataset & Roadmap:** 972-record placement analytics & interactive 6-week sprint.\n` +
+      `6. **06 My Progress:** Live readiness trend line & saved scores.`
     );
   }
 

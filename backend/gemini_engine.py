@@ -256,7 +256,7 @@ def load_pathfinder_guide(max_chars: int = 18000) -> str:
     return (
         "• Platform: Pathfinder 2.0 is an AI Placement Flight Controller grounded in a 972-record synthetic placement dataset, generated to demonstrate the pipeline (88% cross-validation accuracy on the synthetic dataset).\n"
         "• Machine Learning: Hybrid placement readiness score combining a Random Forest model (trained on the 972-record synthetic placement dataset, generated to demonstrate the pipeline) with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS).\n"
-        "• Core Modules: Onboarding Wizard, Placement readiness prediction, 28 production blueprints, 6-week roadmaps, ATS resume studio, technical interview viva, real-time voice mentor.\n"
+        "• Core Modules (6 Slides + Profile & Settings): 01 Overview (Hybrid ML readiness & company radar), 02 JD & Resume Lab (JD keyword matcher, X-Y-Z ATS tailor & PDF scanner), 03 Coding & Viva Arena (11-language live compiler, Complexity Viva & mock interviews), 04 What-If & GitHub Proof (counterfactual ML sliders, Fastest Path to 75%+ ROI optimizer & GitHub proof verifier), 05 Dataset & Roadmap (972-record analytics & 6-week sprint), 06 My Progress (live trend & activity log), plus Profile & Settings in the top-right user badge.\n"
         "• Benchmarks (Synthetic Dataset): Highest package 44.9 LPA (CSM), 44.6 LPA (AIML), & 44.0 LPA (CSE); 2026 slice avg placed CTC 18.0 LPA & 50.9% placement rate (42.5% across all 972 records).\n"
         "• Strategy: Mass IT Services focus on speed/aptitude/basic OOPs; Tier-1 Product Companies focus on DSA O(N log N), system design, and deployed production projects.\n\n"
         f"{builder_guide}"
@@ -585,8 +585,8 @@ def generate_smart_fallback_reply(
     """
     High-fidelity domain intelligence fallback.
     When live LLMs are unreachable or rate-limited, this engine synthesizes
-    authoritative, context-grounded responses using Pathfinder's complete platform
-    knowledge, 28 official project blueprints, builder encyclopedia, and cohort data.
+    authoritative, context-grounded responses using Pathfinder's complete 6-slide platform
+    knowledge, project mentorship library, builder encyclopedia, and cohort data.
     """
     clean_msg = (message or "").strip()
     low_msg = clean_msg.lower()
@@ -692,8 +692,8 @@ def generate_smart_fallback_reply(
                 "Pathfinder ni mana engineering placement prep ki oka **'Smart GPS / Flight Controller'** la anukovachu! 🚀\n\n"
                 "1. **Placement Readiness Probability**: Nee CGPA, coding score, backlogs inka communication ivvagane, 972-record synthetic placement dataset (generated to demonstrate the pipeline) meedha train aina AI model (88% cross-validation accuracy on the synthetic dataset) nee placement chance ni estimate chestundi.\n"
                 "2. **Skill Gap Analysis**: Top product companies (Amazon, Microsoft, Google, etc.) recruit chese standards tho nee skills compare chesi em taggayo cheptundi.\n"
-                "3. **28 Production Project Blueprints**: Resume lo pettadaniki high-impact full-stack, AI, hardware inka cloud system architectures step-by-step build plans istundi.\n"
-                "4. **AI Coach & Mock Interviews**: Technical viva inka HR rounds ki real-time lo mock interview questions adigi feedback istundi!\n\n"
+                "3. **What-If ML Simulator & GitHub Proof (Slide 04)**: Interactive Random Forest sliders tho nee CGPA, coding, internships, backlogs impact simulate chesi, live GitHub Proof-of-Work audit chestundi.\n"
+                "4. **Coding & Viva Arena + JD & Resume Lab (Slides 02–03)**: Target company JD keyword match, ATS PDF export, 11-language live compiler sandbox, Complexity Viva inka mock interviews real-time lo istundi!\n\n"
                 "Nee target role emiti bro? Cheppu, ventane preparation plan prepare chedhdham!"
             )
         else:
@@ -703,8 +703,9 @@ def generate_smart_fallback_reply(
                 "Here is how it powers your placement preparation:\n"
                 "- **Placement Prediction**: Input your CGPA, coding confidence, backlogs, and internships to compute a hybrid score: Random Forest (88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline) blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS).\n"
                 "- **Skill Gap Identification**: Detects exact gaps between your current skill set and hiring benchmarks for top MNCs and product companies.\n"
-                "- **28 Flagship Industry Project Blueprints**: Provides complete end-to-end architectures, component stacks, 5-phase build roadmaps, and technical interview defense talking points for your resume.\n"
-                "- **Interactive AI Coach**: 24/7 technical mentorship, mock interviews, and personalized 6-week study roadmaps.\n\n"
+                "- **JD & Resume Lab + Coding & Viva Arena (Slides 02–03)**: Aligns your resume to any target company JD with Google X-Y-Z bullets, plus an 11-language live code compiler, Complexity Viva oral defense, and hiring committee verdicts.\n"
+                "- **What-If & GitHub Proof (Slide 04)**: Interactive Random Forest counterfactual sliders, Fastest Path to 75%+ ROI optimizer, and Live GitHub Proof-of-Work audit.\n"
+                "- **Dataset & Roadmap + My Progress (Slides 05–06)**: 972-record synthetic placement analytics, an interactive 6-week placement sprint, and live readiness trend tracking.\n\n"
                 "What role are you targeting (e.g. SDE, Frontend, Data Engineer, AI/ML)? Let me know and we will get you interview-ready!"
             )
 
@@ -935,8 +936,8 @@ def generate_smart_fallback_reply(
     return (
         f"👋 **Hello {p_name} ({honorific_fallback})!**\n\n"
         f"I am your Pathfinder AI Career Coach for **{p_branch}**. "
-        f"I am monitoring your active **{active_tab or 'Dashboard'}** view alongside all 28 project blueprints. "
-        f"Ask me about DSA patterns, resuming building, VS Code RAG structure, Antigravity vs Cursor vs Claude Code, or deploying to Vercel/Render!"
+        f"I am monitoring your active **{active_tab or 'Overview'}** view across all 6 Pathfinder 2.0 slides. "
+        f"Ask me about any of the 6 slides, DSA patterns, JD & Resume ATS tailoring, live coding, What-If simulations, GitHub verification, or deploying to Vercel/Render!"
     )
 
 

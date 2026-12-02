@@ -221,9 +221,9 @@ def _normalize_tts_text(raw_text: str) -> str:
     # Collapse consecutive duplicated words/short phrases and duplicated consecutive sentences
     txt = re.sub(r"\b(\w+(?:\s+\w+){0,4})(?:\s+\1\b)+", r"\1", txt, flags=re.IGNORECASE)
     txt = re.sub(r"([^.!?]{6,}[.!?])\s*\1+", r"\1", txt, flags=re.IGNORECASE)
-    if len(txt) > 420:
-        cutoff = txt.rfind(".", 0, 420)
-        txt = txt[: cutoff + 1].strip() if cutoff >= 120 else txt[:420].strip()
+    if len(txt) > 1100:
+        cutoff = txt.rfind(".", 0, 1100)
+        txt = txt[: cutoff + 1].strip() if cutoff >= 320 else txt[:1100].strip()
     return txt
 
 
@@ -263,8 +263,9 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
         temperature=0.3,
     )
 
-    est_max_sec = max(3.5, min(28.0, len(text) / 8.5 + 2.2))
+    est_max_sec = max(4.0, min(32.0, len(text) / 8.0 + 2.5))
     max_pcm_bytes = int(est_max_sec * 48000)
+    live_timeout = max(14.0, min(34.0, est_max_sec + 4.5))
 
     global _LIVE_TTS_COOLDOWN_UNTIL
     live_sem = _get_tts_live_sem()
@@ -313,7 +314,7 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                                 ):
                                     break
 
-                    await asyncio.wait_for(_run_live(), timeout=12.0)
+                    await asyncio.wait_for(_run_live(), timeout=live_timeout)
                     raw_pcm = bytes(pcm_buf)
                     _, peak = _chunk_rms_and_peak_int16(raw_pcm)
                     if len(raw_pcm) >= 4800 and peak >= 200:
@@ -417,10 +418,11 @@ async def synthesize_puck_pcm(text: str, prefer_unary: bool = False) -> Optional
         task = asyncio.create_task(_synthesize_and_cache(cache_key, cleaned, prefer_unary=prefer_unary))
         _TTS_INFLIGHT[cache_key] = task
 
+    shield_timeout = max(16.0, min(36.0, len(cleaned) / 8.0 + 8.0))
     try:
-        synthesized = await asyncio.wait_for(asyncio.shield(task), timeout=15.0)
+        synthesized = await asyncio.wait_for(asyncio.shield(task), timeout=shield_timeout)
     except asyncio.TimeoutError:
-        logger.warning("[Voice TTS] timed out waiting 8.5s for Puck synthesis")
+        logger.warning("[Voice TTS] timed out waiting %.1fs for Puck synthesis", shield_timeout)
         return None
     if synthesized:
         return {"cached": joined_inflight, **synthesized}
@@ -430,7 +432,7 @@ async def synthesize_puck_pcm(text: str, prefer_unary: bool = False) -> Optional
 @router.post("/voice/tts")
 async def voice_tts(req: dict, request: Request):
     """Synthesize exact verbatim 24kHz Puck PCM audio strictly via gemini-3.8-live Puck."""
-    text = (req.get("text", "") if isinstance(req, dict) else "").strip()[:900]
+    text = (req.get("text", "") if isinstance(req, dict) else "").strip()[:1400]
     if not text:
         raise HTTPException(400, "Text is required.")
 

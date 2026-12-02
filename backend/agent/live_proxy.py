@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import json
 import base64
@@ -20,26 +21,164 @@ from backend.agent.puck_voice import (
 
 router = APIRouter()
 
+SLIDE_ORDER = ("overview", "resume", "interview", "projects", "analytics", "progress")
+
+SLIDE_NUMBER_MAP = {
+    1: "overview",
+    2: "resume",
+    3: "interview",
+    4: "projects",
+    5: "analytics",
+    6: "progress",
+}
+
+SLIDE_GROUND_TRUTH = {
+    "overview": "Slide 01 Overview (overview): live hybrid placement readiness percentage (Random Forest 88% cross-validation accuracy on the 972-record synthetic placement dataset blended with an evidence rubric), 5-axis skill gap telemetry, and Target Company Placement Radar (Google, Razorpay, Amazon, TCS Digital).",
+    "resume": "Slide 02 JD & Resume Lab (resume): Target Company JD Matcher, ATS Tailor and missing keyword detector, Google X-Y-Z bullet rewrites, 1-Page ATS PDF export, and ATS Resume Studio PDF drag-and-drop scanner.",
+    "interview": "Slide 03 Coding & Viva Arena (interview): split-screen 11-language sandboxed Live Compiler, Dynamic AI Coding Problem Generator, Complexity Viva oral defense, Hiring Committee Verdicts, Company Mock Interview, and STAR Project Defense.",
+    "projects": "Slide 04 What-If & GitHub Proof (projects): interactive Random Forest Counterfactual ML Sliders (simulate CGPA, DSA, internships, backlogs, and certifications live), Fastest Path to 75%+ Tier-1 ROI Optimizer, Live GitHub Proof-of-Work Audit, and Verified Proof PDF export.",
+    "analytics": "Slide 05 Dataset & Roadmap (analytics): 972-record synthetic placement dataset analytics (year, branch, gender, and domain filters, LPA salary rankings, CSV/PDF exports) paired with the interactive 6-Week Strategic Placement Sprint Roadmap.",
+    "progress": "Slide 06 My Progress (progress): live ML readiness trend line, Best ATS Score, Coding Arena average, Interview average, and Roadmap Studio completion persisted in this browser.",
+    "profile": "Profile & Settings (profile — opened from the top-right user badge, NOT Slide 07): CGPA, conversion multiplier, branch, backlogs, internships, technical skills, and GitHub/LeetCode/LinkedIn links with instant live sync.",
+}
+
+_SLIDE_WORD_TO_NUM = {
+    "one": "1",
+    "first": "1",
+    "1st": "1",
+    "01": "1",
+    "two": "2",
+    "second": "2",
+    "2nd": "2",
+    "02": "2",
+    "three": "3",
+    "third": "3",
+    "3rd": "3",
+    "03": "3",
+    "four": "4",
+    "fourth": "4",
+    "4th": "4",
+    "04": "4",
+    "five": "5",
+    "fifth": "5",
+    "5th": "5",
+    "05": "5",
+    "six": "6",
+    "sixth": "6",
+    "6th": "6",
+    "06": "6",
+}
+
+_ALL_SLIDES_RE = re.compile(
+    r"\b(?:all\s+(?:the\s+)?(?:6|six)?\s*slides?|every\s+slide|each\s+slide|"
+    r"explain\s+everything|one\s+by\s+one|on\s+by\s+one|guided\s+tour|"
+    r"tour\s+(?:the\s+)?(?:web|site|app|platform|dashboard)|anni\s+slid\w*|prathi\s+slid\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def extract_requested_slides(text: str) -> list[str]:
+    """Extracts ordered canonical slide IDs for full 6-slide tours or specific slide requests like 'slides 4 and 5'."""
+    clean = re.sub(r"\s+", " ", (text or "").strip().lower())
+    if not clean:
+        return []
+
+    if _ALL_SLIDES_RE.search(clean):
+        return list(SLIDE_ORDER)
+
+    if not re.search(r"\bslides?\b", clean):
+        return []
+
+    norm_nums = re.sub(
+        r"\b(one|first|1st|01|two|second|2nd|02|three|third|3rd|03|four|fourth|4th|04|five|fifth|5th|05|six|sixth|6th|06)\b",
+        lambda m: _SLIDE_WORD_TO_NUM.get(m.group(1), m.group(1)),
+        clean,
+    )
+
+    picked: list[int] = []
+
+    def _add_num(n: int) -> None:
+        if 1 <= n <= 6 and n not in picked:
+            picked.append(n)
+
+    for m in re.finditer(
+        r"\bslides?\s*(?:number\s*)?(?:#\s*)?([1-6])\s*(?:to|-|–|through)\s*(?:slide\s*)?([1-6])\b",
+        norm_nums,
+    ):
+        start, end = int(m.group(1)), int(m.group(2))
+        step = 1 if start <= end else -1
+        for n in range(start, end + step, step):
+            _add_num(n)
+
+    for m in re.finditer(
+        r"\bslides?\s*(?:number\s*)?(?:#\s*)?([1-6](?:\s*(?:,|and|&|\+|slide|slides)\s*(?:number\s*)?(?:#\s*)?[1-6])*)",
+        norm_nums,
+    ):
+        for digit in re.findall(r"[1-6]", m.group(1)):
+            _add_num(int(digit))
+
+    for m in re.finditer(r"\b([1-6](?:\s*(?:,|and|&|\+)\s*[1-6])*)\s+slides?\b", norm_nums):
+        for digit in re.findall(r"[1-6]", m.group(1)):
+            _add_num(int(digit))
+
+    return [SLIDE_NUMBER_MAP[n] for n in picked]
+
+
+def build_slide_walkthrough_prompt(slides: list[str], user_text: str) -> str:
+    """Builds an exact ground-truth narration prompt for 1 or more requested slides."""
+    valid_slides = [s for s in slides if s in SLIDE_GROUND_TRUTH]
+    if not valid_slides:
+        return user_text
+    facts = "\n".join(f"- {SLIDE_GROUND_TRUTH[s]}" for s in valid_slides)
+    if len(valid_slides) == len(SLIDE_ORDER):
+        return (
+            "The website is now automatically stepping through ALL 6 slides one by one every 6.5 seconds. "
+            "Give a warm, smooth, natural spoken walkthrough covering ALL 6 slides in exact order — DO NOT stop after Slide 01! "
+            "NEVER say Slide 04 is Project Blueprints, NEVER mention 28 blueprints, and NEVER mention Slide 07! "
+            "Use strictly these exact current slide facts (1-2 clear sentences per slide):\n"
+            f"{facts}\n"
+            "Also briefly mention Profile & Settings in the top-right user badge at the end.\n"
+            f"User request: {user_text}"
+        )
+    if len(valid_slides) >= 2:
+        return (
+            f"The website is now stepping cleanly through ONLY the {len(valid_slides)} requested slides in order ({', '.join(valid_slides)}). "
+            "Explain ONLY these requested slides smoothly and accurately in 2 clear spoken sentences each. "
+            "NEVER say Slide 04 is Project Blueprints, NEVER mention 28 blueprints, and NEVER mention unrelated slides:\n"
+            f"{facts}\n"
+            f"User request: {user_text}"
+        )
+    only_slide = valid_slides[0]
+    return (
+        f"The website just navigated directly to `{only_slide}`. "
+        "Explain ONLY this slide clearly and accurately in 2-3 natural spoken sentences using these exact live UI facts "
+        "(NEVER say Slide 04 is Project Blueprints or mention 28 blueprints):\n"
+        f"{facts}\n"
+        f"User request: {user_text}"
+    )
+
 def get_das_system_instruction(role: str, guest_name: str = "") -> str:
     from backend.site_knowledge import get_builder_ecosystem_guide
 
     builder_brief = get_builder_ecosystem_guide()
     extra_platform_rules = (
         "\n\nPATHFINDER 2.0 FULL PLATFORM & NATURAL VOICE AGENT RULES:\n"
-        "1. COMPLETE SLIDE KNOWLEDGE & AUTOMATION: You control ALL 7 active Pathfinder 2.0 slides cleanly via `control_website`, `select_project_blueprint`, `navigate_ui`, `update_student_profile`, `coding_studio_control`, and `explain_current_screen`: "
-        "`overview` (1. Dashboard — Placement Readiness Score %, Target Role Skill Gap Analysis, and Target Company Placement Radar), "
-        "`resume` (2. JD & Resume Tailor — 1-Click Company JD Matcher, Missing Keywords, Google X-Y-Z Tailored Summary, ATS Resume Scanner & One-Page PDF export), "
-        "`interview` (3. Live Coding & Viva Arena — Split-Screen 11-Language Live Compiler, Complexity Viva, Hiring Committee Verdicts, Company Mock Interview & STAR Project Defense), "
-        "`projects` (4. Project Blueprints — 28 Flagship Portfolio, Starter, Industry & RAG Capstone Blueprints with architectures & 5-step build guides), "
-        "`analytics` (5. Cohort & Roadmap — Cohort Placement Statistics across 972 records & 6-Week Strategic Placement Roadmap), "
-        "`progress` (6. My Progress Journey — Real ML readiness trend, ATS scans, Coding Arena verdicts & interview scorecards), "
-        "`profile` (7. Profile / Settings — Candidate Academic Marks, CGPA, Branch, Skills, Target Role SSOT), "
-        "plus `focus_on_das` / `show_dashboard` (Focus mode toggle) and Compiler Studio (`write_and_compile_code`).\n"
-        "1b. PROJECT BLUEPRINTS PICKER & BUILD GUIDE MANDATE (CRITICAL): "
-        "Whenever ANY user asks to pick, suggest, recommend, show, find, or explain how to build ANY project or blueprint (e.g. 'pick a small project from blueprints', 'chinna project ivvu', 'starter project', 'RAG project', 'hardware project', 'CSE project', or any blueprint title/number), "
-        "ALWAYS call `select_project_blueprint(query=...)` FIRST! That tool automatically switches their screen to Slide 04 Project Blueprints, scrolls straight to that exact card, highlights it, and opens its 5-Step Build Guide on screen. "
-        "Then speak clearly: state the exact Blueprint # and Title you opened on Slide 04, why it fits, the Tech Stack, and walk through how to build it step-by-step (VS Code folders -> backend/core -> frontend/edge -> testing & Vercel/Render deploy)!\n"
-        "1c. FULL 6-SLIDE GUIDED TOUR AUTOMATION: Whenever ANY user asks to 'click every slide one by one and explain it', 'explain all slides', or 'tour the website', ALWAYS call `control_website(action='guided_tour', route='overview')` FIRST! The website automatically taps through Slides 01 -> 02 -> 03 -> 04 -> 05 -> 06 on screen while you give a warm, friendly, complete walkthrough covering all 6 slides in order (01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena, 04 What-If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress) plus Profile & Settings in the top-right badge!\n"
+        "1. COMPLETE 6-SLIDE KNOWLEDGE & AUTOMATION (CURRENT LIVE UI — STRICT GROUND TRUTH):\n"
+        "   Pathfinder 2.0 has EXACTLY 6 numbered workspace slides in the top navigation bar (plus Profile & Settings opened from the top-right user profile badge or mobile Menu). NEVER claim there are 7 slides, NEVER mention 'Slide 07', and NEVER call Slide 04 'Project Blueprints' or claim 28 project blueprints are displayed on Slide 04!\n"
+        "   You control all 6 slides and Profile & Settings via `control_website`, `navigate_ui`, `update_student_profile`, `coding_studio_control`, and `explain_current_screen`:\n"
+        "   - Slide 01 (`overview`) — 01 Overview: Placement Readiness Overview showing the hybrid score (Random Forest with 88% cross-validation accuracy on the 972-record synthetic placement dataset blended with an evidence rubric), 5-axis skill gap telemetry, and Target Company Placement Radar (Google, Razorpay, Amazon, TCS Digital).\n"
+        "   - Slide 02 (`resume`) — 02 JD & Resume Lab: Target Company JD Matcher, ATS Tailor & Custom Viva, missing keyword detection, Google X-Y-Z resume bullets, 1-Page ATS PDF export, and ATS Resume Studio PDF drag-and-drop / paste scanner.\n"
+        "   - Slide 03 (`interview`) — 03 Coding & Viva Arena: Split-screen 11-language sandboxed Live Compiler (Python, C, C++, Java, JS, TS, SQL, Go, Rust, C#, PHP), Dynamic AI Coding Problem Generator, Complexity Viva oral defense, Hiring Committee Verdicts (STRONG HIRE / HIRE / NO HIRE), Company Mock Interview, and STAR Project Defense.\n"
+        "   - Slide 04 (`projects`) — 04 What-If & GitHub Proof: Interactive Random Forest Counterfactual ML Sliders (simulate CGPA, DSA, internships, backlogs & certifications in real time), Fastest Path to 75%+ Tier-1 ROI Optimizer, Live GitHub Proof-of-Work Audit (cross-checks public GitHub repos against claimed resume skills), and Verified Proof PDF export.\n"
+        "   - Slide 05 (`analytics`) — 05 Dataset & Roadmap: 972-record synthetic placement dataset analytics (filter by year, branch, gender & skill domain, salary LPA rankings, CSV/PDF exports) paired directly with the interactive 6-Week Strategic Placement Sprint Roadmap.\n"
+        "   - Slide 06 (`progress`) — 06 My Progress: My Progress Journey tracking your live ML readiness trend line, Best ATS Score, Coding Arena average, Interview average, and Roadmap Studio completion persisted in this browser.\n"
+        "   - Profile & Settings (`profile` — top-right user badge, NOT Slide 07): Candidate Single Source of Truth for CGPA, conversion multiplier, branch, backlogs, internships, technical skills, and GitHub/LeetCode/LinkedIn URLs; saving immediately recalculates readiness across all 6 slides.\n"
+        "   - Also supports `focus_on_das` / `show_dashboard` and Compiler Studio (`coding_studio_control` / `write_and_compile_code`).\n"
+        "1b. PROJECT IDEAS & GITHUB PROOF GUIDANCE:\n"
+        "   When a user asks for a portfolio project idea or build guide, recommend a concrete production project verbally with stack & step-by-step build plan, and optionally open Slide 04 (`projects` — What-If & GitHub Proof) so they can simulate adding a project and verify their GitHub repo proof-of-work. NEVER falsely claim 'Slide 04 Project Blueprints' or '28 blueprints on screen'.\n"
+        "1c. GUIDED TOUR & MULTI-SLIDE AUTOMATION:\n"
+        "   - Whenever ANY user asks to 'explain all 6 slides', 'click every slide one by one', or 'tour the website', call `control_website(action='guided_tour', route='overview', slides=['overview','resume','interview','projects','analytics','progress'])` FIRST, then smoothly walk through all 6 slides in exact order (01 Overview -> 02 JD & Resume Lab -> 03 Coding & Viva Arena -> 04 What-If & GitHub Proof -> 05 Dataset & Roadmap -> 06 My Progress) plus Profile & Settings!\n"
+        "   - Whenever a user asks about specific slide(s) (e.g. 'explain slide 4', 'explain slides 4 and 5'), ALWAYS navigate to those exact slide(s) using `control_website` (using `action='navigate'` for 1 slide or `action='guided_tour'` with `slides=[...]` for 2+ slides) and explain ONLY the real current contents of those exact slides!\n"
         "2. NATURAL CONVERSATIONAL EXPLANATIONS & REAL-TIME MONITORING: "
         "Visitors can be Boss (Bommali Dileep via dileepbommali16@gmail.com ONLY), his friends, classmates, girls, recruiters, or stakeholders at ANY time 24/7. "
         "Monitor `[Live Screen Context: ...]` on every turn so you ALWAYS know which slide they are on, what project card is focused, their account honorific/name, and their questions. "
@@ -176,17 +315,22 @@ DAS_TOOLS = [
         function_declarations=[
             types.FunctionDeclaration(
                 name="control_website",
-                description="Control the PATHFINDER 2.0 website: switch pages/slides (overview, skills, projects, analytics, resume, branches, defense, progress, profile, interview, action, roles, missions), toggle Focus on DAS mode, scroll to dashboard cards, click buttons, or update simulator values.",
+                description="Control the PATHFINDER 2.0 website: switch across the 6 workspace slides (overview, resume, interview, projects, analytics, progress) or Profile & Settings (profile), run a single-slide navigation or multi-slide guided_tour, toggle Focus on DAS mode, scroll to dashboard cards, or click buttons.",
                 parameters=types.Schema(
                     type="OBJECT",
                     properties={
                         "action": types.Schema(
                             type="STRING",
-                            description="One of: 'navigate', 'scroll', 'click', 'highlight', 'focus_das', 'show_dashboard'"
+                            description="One of: 'navigate', 'guided_tour', 'scroll', 'click', 'highlight', 'focus_das', 'show_dashboard'"
                         ),
                         "route": types.Schema(
                             type="STRING",
-                            description="Target slide/tab or route: 'overview', 'skills', 'projects', 'analytics', 'resume', 'branches', 'defense', 'progress', 'profile', 'interview', 'action', 'roles', 'missions', 'focus_on_das', 'show_dashboard', '/blueprints', '/resume-studio', '/mock-interview'"
+                            description="Target slide/tab: 'overview' (01 Overview), 'resume' (02 JD & Resume Lab), 'interview' (03 Coding & Viva Arena), 'projects' (04 What-If & GitHub Proof), 'analytics' (05 Dataset & Roadmap), 'progress' (06 My Progress), 'profile' (Profile & Settings), 'focus_on_das', or 'show_dashboard'"
+                        ),
+                        "slides": types.Schema(
+                            type="ARRAY",
+                            items=types.Schema(type="STRING"),
+                            description="Optional ordered list of slide IDs when action='guided_tour' (e.g. ['projects', 'analytics'] for Slides 4 and 5, or all 6 slides ['overview','resume','interview','projects','analytics','progress'])."
                         ),
                         "selector": types.Schema(
                             type="STRING",
@@ -198,7 +342,7 @@ DAS_TOOLS = [
             ),
             types.FunctionDeclaration(
                 name="select_project_blueprint",
-                description="Pick a matching project from Pathfinder's 28 official Project Blueprints (e.g. 'small', 'starter', 'easy', 'chinna', 'intermediate', 'advanced', 'RAG', 'GraphRAG', 'hardware', 'IoT', 'robotics', branch name like 'CSE'/'ECE'/'EEE'/'Mech', or project title/number), automatically navigate the user's screen to Slide 04 Project Blueprints, scroll directly to that exact blueprint card, open its 5-Step Build Guide on screen, and return full build steps so you can explain how to build it.",
+                description="Recommend a matching portfolio project idea (e.g. 'small', 'starter', 'RAG', 'hardware', 'IoT', or branch like 'CSE'/'ECE') with architecture and build steps, and open Slide 04 What-If & GitHub Proof ('projects') so the student can simulate adding it and audit their GitHub repo proof-of-work.",
                 parameters=types.Schema(
                     type="OBJECT",
                     properties={
@@ -641,6 +785,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
         active_voice_watchdog_task: asyncio.Task | None = None
         warmup_task: asyncio.Task | None = None
         live_output_text_buf: list[str] = []
+        live_input_tx_buf: list[str] = []
         last_live_user_text: str | None = None
         gemini_turn_active = False
         audio_end_mono = 0.0
@@ -987,8 +1132,8 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 return {
                     "status": "executed_on_client",
                     "ok": True,
-                    "navigated_to": f"Slide 04 · Project Blueprints -> Blueprint #{bp_num:02d}",
-                    "blueprint_number": bp_num,
+                    "navigated_to": "Slide 04 · What-If & GitHub Proof",
+                    "recommended_project": picked_proj.get("title"),
                     "project_id": picked_proj.get("id"),
                     "title": picked_proj.get("title"),
                     "difficulty": picked_proj.get("difficulty"),
@@ -998,9 +1143,10 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     "features": picked_proj.get("features"),
                     "resume_bullet": picked_proj.get("resumeBullet"),
                     "instruction": (
-                        f"Tell the user you just opened Slide 04 Project Blueprints and scrolled directly to Blueprint #{bp_num:02d}: "
-                        f"'{picked_proj.get('title')}' with its 5-Step Build Guide open on screen. Then walk them concisely through "
-                        f"how to build it step-by-step (1. VS Code setup & stack, 2. core pipeline, 3. features & testing, 4. deploy on Vercel & Render)."
+                        f"Tell the user you opened Slide 04 What-If & GitHub Proof and recommend building '{picked_proj.get('title')}' "
+                        f"using {', '.join((picked_proj.get('techStack') or [])[:4])}. Walk them concisely through the build steps "
+                        f"and mention they can simulate project impact with the What-If ML sliders or audit their repo in the GitHub Proof-of-Work section on Slide 04. "
+                        f"Do NOT claim there is a Project Blueprints catalog on Slide 04."
                     ),
                 }
 
@@ -1009,6 +1155,72 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 "navigate_ui",
                 "return_to_dashboard",
             ):
+                route_map = {
+                    "": "overview",
+                    "dashboard": "overview",
+                    "overview": "overview",
+                    "action": "overview",
+                    "blueprints": "projects",
+                    "projects": "projects",
+                    "what-if": "projects",
+                    "github-proof": "projects",
+                    "resume-studio": "resume",
+                    "jd-tailor": "resume",
+                    "resume": "resume",
+                    "mock-interview": "interview",
+                    "live-coding": "interview",
+                    "coding-arena": "interview",
+                    "interview": "interview",
+                    "defense": "interview",
+                    "analytics": "analytics",
+                    "dataset": "analytics",
+                    "roadmap": "analytics",
+                    "cohort": "analytics",
+                    "progress": "progress",
+                    "my-progress": "progress",
+                    "profile": "profile",
+                    "branches": "branches",
+                    "skills": "overview",
+                    "roles": "overview",
+                }
+                if fc_name in ("control_website", "navigate_ui") and str(args.get("action") or "").lower().strip() == "guided_tour":
+                    raw_slides = args.get("slides")
+                    normalized_slides: list[str] = []
+                    if isinstance(raw_slides, list):
+                        for item in raw_slides:
+                            mapped_s = route_map.get(str(item or "").strip().lower().lstrip("/"), "")
+                            if mapped_s in SLIDE_GROUND_TRUTH and mapped_s not in normalized_slides:
+                                normalized_slides.append(mapped_s)
+                    if not normalized_slides:
+                        normalized_slides = list(SLIDE_ORDER)
+                    clean_args = {
+                        **args,
+                        "action": "guided_tour",
+                        "route": normalized_slides[0],
+                        "slides": normalized_slides,
+                        "interval_ms": 6500,
+                    }
+                    if websocket.client_state != WebSocketState.DISCONNECTED:
+                        await websocket.send_json({
+                            "type": "tool_call",
+                            "name": fc_name,
+                            "args": clean_args,
+                        })
+                    if isinstance(latest_page_context, dict):
+                        latest_page_context["activeTab"] = normalized_slides[0]
+                    return {
+                        "status": "executed_on_client",
+                        "ok": True,
+                        "action": "guided_tour",
+                        "slides": normalized_slides,
+                        "slide_facts": [SLIDE_GROUND_TRUTH[s] for s in normalized_slides],
+                        "instruction": (
+                            "The website is now stepping cleanly through ONLY these slides in exact order. "
+                            "Walk through each listed slide accurately using slide_facts. "
+                            "NEVER call Slide 04 Project Blueprints and NEVER mention Slide 07."
+                        ),
+                    }
+
                 if websocket.client_state != WebSocketState.DISCONNECTED:
                     await websocket.send_json({
                         "type": "tool_call",
@@ -1018,37 +1230,13 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 if fc_name in ("control_website", "navigate_ui"):
                     from backend.site_knowledge import TABS_KNOWLEDGE
                     raw_route = str(args.get("route") or args.get("selector") or "").strip().lower().lstrip("/")
-                    route_map = {
-                        "": "overview",
-                        "dashboard": "overview",
-                        "overview": "overview",
-                        "action": "overview",
-                        "blueprints": "projects",
-                        "projects": "projects",
-                        "resume-studio": "resume",
-                        "jd-tailor": "resume",
-                        "resume": "resume",
-                        "mock-interview": "interview",
-                        "live-coding": "interview",
-                        "coding-arena": "interview",
-                        "interview": "interview",
-                        "defense": "interview",
-                        "analytics": "analytics",
-                        "roadmap": "analytics",
-                        "cohort": "analytics",
-                        "progress": "progress",
-                        "my-progress": "progress",
-                        "profile": "profile",
-                        "branches": "branches",
-                        "skills": "skills",
-                        "roles": "roles",
-                    }
                     target_tab = route_map.get(raw_route, raw_route or "overview")
                     tab_meta = TABS_KNOWLEDGE.get(target_tab)
                     if isinstance(latest_page_context, dict):
                         latest_page_context["activeTab"] = target_tab
                         if tab_meta:
                             latest_page_context["tabTitle"] = tab_meta.get("title", target_tab)
+                    ground_truth = SLIDE_GROUND_TRUTH.get(target_tab, "")
                     return {
                         "status": "executed_on_client",
                         "ok": True,
@@ -1056,11 +1244,13 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         "opened_slide": target_tab,
                         "title": tab_meta.get("title", target_tab) if tab_meta else target_tab,
                         "purpose": tab_meta.get("purpose", "") if tab_meta else "",
+                        "ground_truth": ground_truth,
                         "widgets": tab_meta.get("widgets", []) if tab_meta else [],
                         "how_to_use": tab_meta.get("how_to_use", "") if tab_meta else "",
                         "instruction": (
                             f"The slide '{tab_meta.get('title', target_tab) if tab_meta else target_tab}' is now open on screen. "
-                            "Explain concisely what is displayed here and how the user can use it right now."
+                            f"Use ground_truth accurately ({ground_truth}) and explain concisely what is displayed here. "
+                            "NEVER call Slide 04 Project Blueprints or mention Slide 07."
                         ),
                     }
                 return {
@@ -1303,6 +1493,19 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     t_warm.add_done_callback(fallback_tasks.discard)
             except Exception as fb_err:
                 live_logger.warning(f"[Live Proxy Fallback Turn Notice] {fb_err}")
+                gemini_turn_active = False
+                pending_response_until_mono = 0.0
+                output_tx_in_turn = False
+                if websocket.client_state != WebSocketState.DISCONNECTED:
+                    try:
+                        turn_id = max(turn_id, completed_turn_id) + 1
+                        completed_turn_id = turn_id
+                        tc_pkt = {"type": "turn_complete", "turn_id": turn_id}
+                        if client_turn_id > 0:
+                            tc_pkt["client_turn_id"] = client_turn_id
+                        await websocket.send_json(tc_pkt)
+                    except Exception:
+                        pass
 
         def _normalize_quiet_pcm16(pcm_bytes: bytes) -> bytes:
             even = len(pcm_bytes) - (len(pcm_bytes) % 2)
@@ -1441,6 +1644,16 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     await websocket.send_json({"type": "turn_complete", "turn_id": this_turn})
             except Exception as fb_audio_err:
                 live_logger.warning(f"[Live Proxy Fallback Audio Notice] {fb_audio_err}")
+                gemini_turn_active = False
+                pending_response_until_mono = 0.0
+                output_tx_in_turn = False
+                if websocket.client_state != WebSocketState.DISCONNECTED:
+                    try:
+                        turn_id = max(turn_id, completed_turn_id) + 1
+                        completed_turn_id = turn_id
+                        await websocket.send_json({"type": "turn_complete", "turn_id": turn_id})
+                    except Exception:
+                        pass
 
         async def _voice_response_watchdog(req_voice_seq: int, captured_pcm: bytes, watched_sess):
             try:
@@ -1599,9 +1812,9 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 async def _turn_response_watchdog():
                     nonlocal pending_user_text, turn_id, completed_turn_id, gemini_turn_active, pending_response_until_mono, output_tx_in_turn, part_text_in_turn
                     try:
-                        # Stage A: 2.2s first-token guard
+                        # Stage A: 3.4s first-token guard (gives gemini-3.8-live clean room for Turn 1 + tools)
                         try:
-                            await asyncio.sleep(2.2)
+                            await asyncio.sleep(3.4)
                         except asyncio.CancelledError:
                             return
                         if (
@@ -1612,7 +1825,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             return
                         if this_dispatch_seq not in responded_dispatch_seqs:
                             live_logger.warning(
-                                f"[DAS Live Proxy] Upstream Live silent for 2.2s (seq={this_dispatch_seq}); rescuing via REST + Puck fallback."
+                                f"[DAS Live Proxy] Upstream Live silent for 3.4s (seq={this_dispatch_seq}); rescuing via REST + Puck fallback."
                             )
                             responded_dispatch_seqs.add(this_dispatch_seq)
                             completed_dispatch_seqs.add(this_dispatch_seq)
@@ -1621,9 +1834,9 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             await _deliver_fallback_turn(user_visible_text, client_turn_id=req_client_turn_id)
                             return
 
-                        # Stage B: 4.0s total completion/audio guard (defers while tool calls execute, then rescues half-stalled Live turns)
+                        # Stage B: 5.8s total completion/audio guard (defers while tool calls execute, then rescues half-stalled Live turns)
                         try:
-                            await asyncio.sleep(1.8)
+                            await asyncio.sleep(2.4)
                         except asyncio.CancelledError:
                             return
                         wait_tool_slices = 0
@@ -1800,7 +2013,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 await close_live_session(active_sess)
 
         async def receive_from_browser():
-            nonlocal audio_turn_open, latest_page_context, pending_response_until_mono, pending_user_text, user_role, config, last_activity_mono, fallback_audio_active, hi_greeting_count, turn_id, completed_turn_id, active_client_turn_id, active_turn_task, voice_turn_seq, active_voice_watchdog_task, warmup_task
+            nonlocal audio_turn_open, latest_page_context, pending_response_until_mono, pending_user_text, user_role, config, last_activity_mono, fallback_audio_active, hi_greeting_count, turn_id, completed_turn_id, active_client_turn_id, active_turn_task, voice_turn_seq, active_voice_watchdog_task, warmup_task, gemini_turn_active, audio_end_mono, output_tx_in_turn, part_text_in_turn
             try:
                 while True:
                     raw = await websocket.receive_text()
@@ -1832,8 +2045,17 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     if msg_type == "audio":
                         pcm_b64 = msg.get("pcm_base64")
                         if pcm_b64:
-                            if gemini_turn_active or time.monotonic() < audio_end_mono + 0.45:
-                             continue
+                            now_m = time.monotonic()
+                            # Auto-recover stale gemini_turn_active so mic audio is NEVER permanently dropped
+                            if gemini_turn_active and now_m > audio_end_mono + 2.0 and (now_m - last_activity_mono) > 3.5:
+                                live_logger.warning("[DAS Live Proxy] Clearing stale gemini_turn_active lock to keep mic responsive.")
+                                gemini_turn_active = False
+                                audio_end_mono = 0.0
+                                pending_response_until_mono = 0.0
+                                output_tx_in_turn = False
+                                part_text_in_turn = False
+                            if gemini_turn_active or now_m < audio_end_mono + 0.45:
+                                continue
                             try:
                                 pcm_bytes = base64.b64decode(pcm_b64)
                                 if len(pcm_bytes) % 2 == 1:
@@ -1978,6 +2200,14 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             except Exception:
                                 req_client_turn_id = 0
                             active_client_turn_id = req_client_turn_id
+                            # Reset stale turn flags immediately so a new text turn never collides or freezes
+                            gemini_turn_active = False
+                            audio_end_mono = 0.0
+                            pending_response_until_mono = 0.0
+                            output_tx_in_turn = False
+                            part_text_in_turn = False
+                            live_output_text_buf.clear()
+                            live_input_tx_buf.clear()
                             if active_turn_task and not active_turn_task.done():
                                 active_turn_task.cancel()
                             if active_watchdog_task and not active_watchdog_task.done():
@@ -1988,47 +2218,50 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 t_turn = asyncio.create_task(_handle_hi_turn(req_client_turn_id))
                             elif is_self_identity_query(text):
                                 t_turn = asyncio.create_task(_handle_identity_turn(req_client_turn_id))
-                            elif _re_hi.search(
-                                r"(?:all\s+slid|explain\s+everything|explain\s+all|every\s+slid|each\s+slid|one\s+by\s+one|on\s+by\s+one|guided\s+tour|tour\s+(?:the\s+)?(?:web|site|app)|anni\s+slid|prathi\s+slid)",
-                                text.lower(),
-                            ):
-                                if websocket.client_state != WebSocketState.DISCONNECTED:
-                                    await websocket.send_json({
-                                        "type": "tool_call",
-                                        "name": "control_website",
-                                        "args": {"action": "guided_tour", "route": "overview"},
-                                    })
-                                tour_prompt = (
-                                    "The website is now automatically stepping through ALL 6 slides one by one every 7.5 seconds. "
-                                    "Give a warm, smooth, unhurried, friendly walkthrough covering ALL 6 slides in exact order — DO NOT stop after Slide 01! "
-                                    "Spend 2 clear sentences on each slide: "
-                                    "Slide 01 Overview (live Random Forest placement readiness score, competency axes, and company radar), "
-                                    "Slide 02 JD & Resume Lab (target company JD keyword alignment, missing skills, and Google X-Y-Z ATS resume bullets), "
-                                    "Slide 03 Coding & Viva Arena (11-language live code compiler sandbox, complexity Viva defense, and hiring verdicts), "
-                                    "Slide 04 What-If & GitHub Proof (interactive Random Forest sliders, Fastest Path to 75%+ ROI optimizer, GitHub Proof-of-Work audit, and Verified Proof PDF export), "
-                                    "Slide 05 Dataset & Roadmap (972-record placement analytics charts and 6-week strategic roadmap), "
-                                    "and Slide 06 My Progress (live readiness trend line and real activity timeline, plus Profile & Settings in the top-right user badge). "
-                                    f"User request: {text}"
-                                )
-                                pending_user_text = text
-                                t_turn = asyncio.create_task(
-                                    send_vision_prompt(
-                                        tour_prompt,
-                                        is_user_text=True,
-                                        allow_fallback=True,
-                                        req_client_turn_id=req_client_turn_id,
-                                    )
-                                )    
                             else:
-                                pending_user_text = text
-                                t_turn = asyncio.create_task(
-                                    send_vision_prompt(
-                                        text,
-                                        is_user_text=True,
-                                        allow_fallback=True,
-                                        req_client_turn_id=req_client_turn_id,
+                                requested_slides = extract_requested_slides(text)
+                                if requested_slides:
+                                    if websocket.client_state != WebSocketState.DISCONNECTED:
+                                        if len(requested_slides) >= 2:
+                                            await websocket.send_json({
+                                                "type": "tool_call",
+                                                "name": "control_website",
+                                                "args": {
+                                                    "action": "guided_tour",
+                                                    "route": requested_slides[0],
+                                                    "slides": requested_slides,
+                                                    "interval_ms": 6500,
+                                                },
+                                            })
+                                        else:
+                                            await websocket.send_json({
+                                                "type": "tool_call",
+                                                "name": "control_website",
+                                                "args": {
+                                                    "action": "navigate",
+                                                    "route": requested_slides[0],
+                                                },
+                                            })
+                                    walkthrough_prompt = build_slide_walkthrough_prompt(requested_slides, text)
+                                    pending_user_text = text
+                                    t_turn = asyncio.create_task(
+                                        send_vision_prompt(
+                                            walkthrough_prompt,
+                                            is_user_text=True,
+                                            allow_fallback=True,
+                                            req_client_turn_id=req_client_turn_id,
+                                        )
                                     )
-                                )
+                                else:
+                                    pending_user_text = text
+                                    t_turn = asyncio.create_task(
+                                        send_vision_prompt(
+                                            text,
+                                            is_user_text=True,
+                                            allow_fallback=True,
+                                            req_client_turn_id=req_client_turn_id,
+                                        )
+                                    )
                             active_turn_task = t_turn
                             fallback_tasks.add(t_turn)
                             t_turn.add_done_callback(fallback_tasks.discard)
@@ -2180,6 +2413,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             output_tx_in_turn = False
                             part_text_in_turn = False
                             live_output_text_buf.clear()
+                            live_input_tx_buf.clear()
                             if was_active_turn and websocket.client_state != WebSocketState.DISCONNECTED:
                                 intr_pkt = {"type": "interrupted", "turn_id": intr_turn_id}
                                 if intr_client_id > 0:
@@ -2190,23 +2424,43 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         if response.server_content:
                             sc = response.server_content
                             input_tx = getattr(sc, "input_transcription", None)
-                            if input_tx and getattr(input_tx, "text", None):
-                                if user_role == "guest" and getattr(input_tx, "finished", False):
-                                    _maybe_learn_guest_name(input_tx.text, awaiting_prompt=True)
-                                if getattr(input_tx, "finished", False) and _re_hi.search(
-                                  r"(explain\s+everything|explain\s+all|all\s+slid|every\s+slid|each\s+slid|one\s+by\s+one|guided\s+tour|anni\s+slid|prathi\s+slid)",
-                                  input_tx.text.lower(),
-                              ):
-                                  if websocket.client_state != WebSocketState.DISCONNECTED:
-                                      await websocket.send_json({
-                                          "type": "tool_call",
-                                          "name": "control_website",
-                                          "args": {"action": "guided_tour", "route": "overview"},
-                                      })    
-                                if websocket.client_state != WebSocketState.DISCONNECTED:
+                            if input_tx and (getattr(input_tx, "text", None) or getattr(input_tx, "finished", False)):
+                                chunk_tx = getattr(input_tx, "text", "") or ""
+                                if chunk_tx:
+                                    live_input_tx_buf.append(chunk_tx)
+                                if getattr(input_tx, "finished", False):
+                                    full_voice_tx = "".join(live_input_tx_buf).strip() or chunk_tx.strip()
+                                    live_input_tx_buf.clear()
+                                    if full_voice_tx:
+                                        last_live_user_text = full_voice_tx
+                                    if user_role == "guest" and full_voice_tx:
+                                        _maybe_learn_guest_name(full_voice_tx, awaiting_prompt=True)
+                                    voice_req_slides = extract_requested_slides(full_voice_tx)
+                                    if voice_req_slides and websocket.client_state != WebSocketState.DISCONNECTED:
+                                        if len(voice_req_slides) >= 2:
+                                            await websocket.send_json({
+                                                "type": "tool_call",
+                                                "name": "control_website",
+                                                "args": {
+                                                    "action": "guided_tour",
+                                                    "route": voice_req_slides[0],
+                                                    "slides": voice_req_slides,
+                                                    "interval_ms": 6500,
+                                                },
+                                            })
+                                        else:
+                                            await websocket.send_json({
+                                                "type": "tool_call",
+                                                "name": "control_website",
+                                                "args": {
+                                                    "action": "navigate",
+                                                    "route": voice_req_slides[0],
+                                                },
+                                            })
+                                if chunk_tx and websocket.client_state != WebSocketState.DISCONNECTED:
                                     await websocket.send_json({
                                         "type": "user_transcript",
-                                        "text": input_tx.text,
+                                        "text": chunk_tx,
                                         "finished": getattr(input_tx, "finished", False),
                                     })
                             else:
@@ -2404,13 +2658,27 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 in_flight_tool_calls = max(0, in_flight_tool_calls - 1)
 
                             if function_responses:
-                                async with send_lock:
-                                    await active_sess.send_tool_response(
-                                        function_responses=function_responses
+                                summary_text = "\n".join(executed_summary)
+                                try:
+                                    async with send_lock:
+                                        await active_sess.send_tool_response(
+                                            function_responses=function_responses
+                                        )
+                                except Exception as tool_send_err:
+                                    live_logger.warning(
+                                        f"[DAS Live Proxy] send_tool_response failed ({tool_send_err}); delivering spoken summary via REST + Puck."
                                     )
+                                    completed_dispatch_seqs.add(tool_dispatch_seq)
+                                    await close_live_session(active_sess)
+                                    rescue_query = tool_user_query or "Explain clearly what just opened or executed on screen."
+                                    await _deliver_fallback_turn(
+                                        rescue_query,
+                                        client_turn_id=tool_client_id,
+                                        pre_executed_summary=summary_text,
+                                    )
+                                    break
                                 if post_tool_watchdog_task and not post_tool_watchdog_task.done():
                                     post_tool_watchdog_task.cancel()
-                                summary_text = "\n".join(executed_summary)
 
                                 async def _post_tool_watchdog():
                                     try:

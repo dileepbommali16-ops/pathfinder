@@ -1304,17 +1304,32 @@ class AudioEngine {
     return float32Data;
   }
 
-  public hasCachedPuckTts(rawText: string): boolean {
-    const cleaned = rawText
+  private normalizePuckTtsText(rawText: string): string {
+    const cleaned = (rawText || "")
       .split("|||")[0]
       .replace(/<!--[\s\S]*?-->/g, " ")
       .replace(/```[\s\S]*?```/g, " code snippet shown on screen. ")
+      .replace(/O\(\s*n\s*(?:\*|\s+)?log\s*n\s*\)/gi, "Big O of n log n")
+      .replace(/O\(\s*log\s*n\s*\)/gi, "Big O of log n")
+      .replace(/O\(\s*n\s*(?:²|\^2)\s*\)/gi, "Big O of n squared")
+      .replace(/O\(\s*n\s*\*\s*k\s*\)/gi, "Big O of n times k")
+      .replace(/O\(\s*m\s*\+\s*n\s*\)/gi, "Big O of m plus n")
+      .replace(/O\(\s*n\s*\)/gi, "Big O of n")
+      .replace(/O\(\s*1\s*\)/gi, "Big O of 1")
+      .replace(/O\(\s*k\s*\)/gi, "Big O of k")
+      .replace(/\[([^\[\]]{1,40})\]/g, "$1")
       .replace(/[*_#`>|~]/g, " ")
       .replace(/https?:\/\/\S+/g, " ")
       .replace(/\s+/g, " ")
       .replace(/\b(\w+(?:\s+\w+){0,3})(?:\s+\1\b)+/gi, "$1")
-      .trim()
-      .slice(0, 420);
+      .trim();
+    if (cleaned.length <= 1100) return cleaned;
+    const cutoff = cleaned.lastIndexOf(".", 1100);
+    return cutoff >= 320 ? cleaned.slice(0, cutoff + 1).trim() : cleaned.slice(0, 1100).trim();
+  }
+
+  public hasCachedPuckTts(rawText: string): boolean {
+    const cleaned = this.normalizePuckTtsText(rawText);
     return Boolean(cleaned && this.prefetchedTtsCache.has(cleaned));
   }
 
@@ -1327,7 +1342,7 @@ class AudioEngine {
       "https://pathfinder-backend-sg.onrender.com";
 
     for (const raw of texts) {
-      const cleaned = raw.trim().slice(0, 680);
+      const cleaned = this.normalizePuckTtsText(raw);
       if (!cleaned || this.prefetchedTtsCache.has(cleaned)) continue;
       try {
         const resp = await fetch(`${effectiveApiBase}/api/voice/tts`, {
@@ -1347,7 +1362,8 @@ class AudioEngine {
     }
   }
 
-  // Speak text aloud strictly via Gemini 3.8 Live Puck TTS (/api/voice/tts first -> buzz-free /api/edge-tts fallback -> Live WS)
+  // Speak text aloud strictly via genuine Gemini 3.8 Live Puck voice:
+  // 1) cached Live Puck PCM -> 2) backend /api/voice/tts (gemini-3.8-live Puck) -> 3) Live WS speakVerbatim -> 4) emergency /api/edge-tts fallback
   public async speakTextPuckOrLocal(
     rawText: string,
     apiBase?: string,
@@ -1358,25 +1374,7 @@ class AudioEngine {
         window.speechSynthesis.cancel();
       } catch {}
     }
-    const cleaned = rawText
-      .split("|||")[0]
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/```[\s\S]*?```/g, " code snippet shown on screen. ")
-      .replace(/O\(\s*n\s*(?:\*|\s+)?log\s*n\s*\)/gi, "Big O of n log n")
-      .replace(/O\(\s*log\s*n\s*\)/gi, "Big O of log n")
-      .replace(/O\(\s*n\s*(?:²|\^2)\s*\)/gi, "Big O of n squared")
-      .replace(/O\(\s*n\s*\*\s*k\s*\)/gi, "Big O of n times k")
-      .replace(/O\(\s*m\s*\+\s*n\s*\)/gi, "Big O of m plus n")
-      .replace(/O\(\s*n\s*\)/gi, "Big O of n")
-      .replace(/O\(\s*1\s*\)/gi, "Big O of 1")
-      .replace(/O\(\s*k\s*\)/gi, "Big O of k")
-      .replace(/\[([^\[\]]{1,40})\]/g, "$1")
-      .replace(/[*_#`>|~]/g, " ")
-      .replace(/https?:\/\/\S+/g, " ")
-      .replace(/\s+/g, " ")
-      .replace(/\b(\w+(?:\s+\w+){0,3})(?:\s+\1\b)+/gi, "$1")
-      .trim()
-      .slice(0, 420);
+    const cleaned = this.normalizePuckTtsText(rawText);
     if (!cleaned) return false;
     if (options?.signal?.aborted || (options?.shouldContinue && !options.shouldContinue())) {
       return false;
@@ -1418,21 +1416,13 @@ class AudioEngine {
       typeof window !== "undefined" &&
       Boolean(window.location?.hostname?.endsWith(".vercel.app"));
 
-    // On Vercel, same-origin /api/edge-tts avoids cold-start roundtrips; otherwise call backend /api/voice/tts first
-    const ttsEndpoints = canUseSameOriginEdge
-      ? [
-          { url: "/api/edge-tts", timeoutMs: 6500 },
-          { url: `${effectiveApiBase}/api/voice/tts`, timeoutMs: 8500 },
-        ]
-      : [{ url: `${effectiveApiBase}/api/voice/tts`, timeoutMs: 8500 }];
-
-    for (const ep of ttsEndpoints) {
+    const tryTtsEndpoint = async (url: string, timeoutMs: number): Promise<boolean> => {
       const localAc = new AbortController();
       const onOuterAbort = () => localAc.abort();
       options?.signal?.addEventListener("abort", onOuterAbort, { once: true });
-      const timerId = window.setTimeout(() => localAc.abort(), ep.timeoutMs);
+      const timerId = window.setTimeout(() => localAc.abort(), timeoutMs);
       try {
-        const resp = await fetch(ep.url, {
+        const resp = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: localAc.signal,
@@ -1488,19 +1478,41 @@ class AudioEngine {
         window.clearTimeout(timerId);
         options?.signal?.removeEventListener("abort", onOuterAbort);
       }
+      return false;
+    };
+
+    // Tier 1: Always hit backend /api/voice/tts FIRST so EVERY user hears genuine gemini-3.8-live Puck voice
+    const liveTtsTimeoutMs = Math.max(9500, Math.min(20000, Math.round(cleaned.length * 16 + 5000)));
+    if (await tryTtsEndpoint(`${effectiveApiBase}/api/voice/tts`, liveTtsTimeoutMs)) {
+      return true;
+    }
+
+    if (speakSeq !== this.ttsSpeakSeq || options?.signal?.aborted || (options?.shouldContinue && !options.shouldContinue())) {
+      return false;
+    }
+
+    // Tier 2: Connected Live WebSocket speakVerbatim (still genuine gemini-3.8-live Puck)
+    const liveSock = typeof window !== "undefined" ? (window as any).dasSocket : null;
+    if (liveSock?.isSocketConnected && typeof liveSock.speakVerbatim === "function") {
+      if (this.audioCtx && this.audioCtx.state !== "running") {
+        this.pendingUnlockSpeech = { text: cleaned, apiBase: effectiveApiBase };
+        return false;
+      }
+      options?.onPlaybackStart?.();
+      liveSock.speakVerbatim(cleaned);
+      return true;
+    }
+
+    // Tier 3: Emergency Vercel edge-tts fallback ONLY if Render backend + Live WS are both unreachable
+    if (canUseSameOriginEdge) {
+      if (await tryTtsEndpoint("/api/edge-tts", 7500)) {
+        return true;
+      }
     }
 
     if (this.audioCtx && this.audioCtx.state !== "running") {
       this.pendingUnlockSpeech = { text: cleaned, apiBase: effectiveApiBase };
       return false;
-    }
-    if (speakSeq !== this.ttsSpeakSeq || options?.signal?.aborted || (options?.shouldContinue && !options.shouldContinue())) {
-      return false;
-    }
-    if (typeof window !== "undefined" && (window as any).dasSocket?.speakVerbatim) {
-      options?.onPlaybackStart?.();
-      (window as any).dasSocket.speakVerbatim(cleaned);
-      return true;
     }
     return false;
   }

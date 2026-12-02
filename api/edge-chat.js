@@ -156,7 +156,14 @@ function buildSystemPrompt(honorific, activeTab, profile = {}, pageContext = {},
   const readiness = pageContext?.readinessChance != null ? `Readiness=${cleanShort(pageContext.readinessChance, 10)}%` : "";
   const profileLine = `Active candidate profile: Branch=${branch}, CGPA=${cgpa}, TargetRole=${targetRole}${readiness ? `, ${readiness}` : ""}.`;
   const tabsLine =
-    "Pathfinder 2.0 has 6 main workspace slides (plus Profile & Settings in the top-right user profile badge): 1. Overview (overview), 2. JD & Resume Lab (resume), 3. Coding & Viva Arena (interview), 4. What-If & GitHub Proof — Live Random Forest Counterfactual ML Simulator & GitHub Proof-of-Work Verifier (projects), 5. Dataset & Roadmap (analytics), 6. My Progress (progress), plus Profile & Settings (profile) opened from the top-right user pill.";
+    "EXACT 6 SLIDES (NEVER claim 7 slides, NEVER say 'Slide 07', NEVER call Slide 04 'Project Blueprints' or claim 28 blueprints are on Slide 04): " +
+    "Slide 01 Overview (overview): Hybrid Random Forest (88% CV accuracy on 972-record synthetic dataset) + evidence rubric readiness %, 5-axis skill gap telemetry, Target Company Placement Radar (Google, Razorpay, Amazon, TCS Digital). " +
+    "Slide 02 JD & Resume Lab (resume): Target Company JD Matcher, missing keywords, Google X-Y-Z ATS resume bullets, 1-Page ATS PDF export, and ATS Resume Studio PDF drag-and-drop scanner. " +
+    "Slide 03 Coding & Viva Arena (interview): 11-language sandboxed Live Compiler, Dynamic AI Coding Problem Generator, Complexity Viva oral defense, Hiring Committee Verdicts, Company Mock Interview, and STAR Project Defense. " +
+    "Slide 04 What-If & GitHub Proof (projects): Interactive Random Forest Counterfactual ML Sliders, Fastest Path to 75%+ Tier-1 ROI Optimizer, Live GitHub Proof-of-Work Audit, and Verified Proof PDF export. " +
+    "Slide 05 Dataset & Roadmap (analytics): 972-record synthetic placement analytics (year/branch/gender/domain filters, LPA rankings, CSV/PDF exports) and interactive 6-Week Strategic Placement Sprint Roadmap. " +
+    "Slide 06 My Progress (progress): Live ML readiness trend line, Best ATS Score, Coding Arena Avg, Interview Avg, and Roadmap Studio completion persisted in browser. " +
+    "Profile & Settings (profile — top-right user profile badge or mobile Menu, NOT Slide 07): CGPA, conversion multiplier, branch, backlogs, internships, skills, and GitHub/LeetCode/LinkedIn links with instant sync across all 6 slides.";
   const safeTab = cleanShort(activeTab, 40);
   const safeCard = cleanShort(pageContext.cardContext, 120);
   const tabNote = safeTab ? `Active Pathfinder slide: ${safeTab}.` : "";

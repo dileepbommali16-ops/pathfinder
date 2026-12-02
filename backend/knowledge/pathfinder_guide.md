@@ -4,7 +4,7 @@
 1. Pathfinder is an AI-powered placement readiness workbench designed for undergraduate engineering students.
 2. It solves the problem of generic, one-size-fits-all career guidance by evaluating individual academic and technical metrics.
 3. It helps students understand their placement readiness through transparent machine learning rather than guesswork.
-4. It provides structured 6-week learning roadmaps, portfolio project blueprints, and real-time conversational AI coaching.
+4. It provides 6 focused workspace slides: Overview, JD & Resume Lab, Coding & Viva Arena, What-If & GitHub Proof, Dataset & Roadmap, and My Progress (plus Profile & Settings).
 5. It is built for students and mentors preparing for software and core engineering placements.
 
 ---
@@ -31,10 +31,10 @@
 - **How a student uses it**: Students type or speak their doubts, ask for project plans, request mock interview feedback, or seek honest motivation.
 - **Result they get**: Instant, empathetic, context-aware answers tailored to their active screen, target branch, and actual skill level.
 
-### 5. Project Blueprints (28 Software, RAG & Hardware Architectures)
-- **What it does**: A curated catalog of 28 production-grade portfolio projects (6 flagship architectures + 17 national industry engineering blueprints + 5 Real-World RAG pipelines) with difficulty tiers (Small, Medium, Hard) across software, AI, hardware/IoT, and distributed systems.
-- **How a student uses it**: Students filter by domain/difficulty, review system architecture summaries, recommended tech stacks, key features, and defense talking points.
-- **Result they get**: Real, resume-worthy projects that impress technical recruiters instead of generic cloned tutorial apps.
+### 5. What-If ML Simulator & Live GitHub Proof-of-Work (Slide 04)
+- **What it does**: Interactive Random Forest counterfactual ML sliders (simulate CGPA, DSA, communication, internships, projects, and backlogs in real time), Fastest Path to 75%+ Tier-1 ROI Optimizer, Live GitHub Proof-of-Work Audit, and Verified Proof PDF export.
+- **How a student uses it**: Drag counterfactual sliders to see exact placement probability lift, enter a public GitHub username to verify claimed resume skills against real repos/commits, and export a Verified Proof PDF.
+- **Result they get**: Actionable ROI clarity on what moves readiness fastest plus verifiable proof-of-work for technical recruiters.
 
 ### 6. Placement Dataset Analytics
 - **What it does**: An interactive data explorer displaying distributions across a 972-record synthetic placement dataset, generated to demonstrate the pipeline, across 9 engineering branches and years 2024–2026.
@@ -78,9 +78,9 @@
 - **What the score means**: It indicates a statistical readiness estimate derived from the synthetic dataset.
 - **Its limits**: It is a mathematical estimate based on synthetic training patterns; it cannot account for real-time interview day nerves, company hiring freezes, or niche interpersonal fit.
 
-### Gemini AI Coach (Conversational Mentor)
-- Powered by Google Gemini (`gemini-2.0-flash` / `gemini-2.5-flash`), with automated fallback to OpenRouter when needed.
-- Uses real multi-turn conversation memory (last 12 turns) and is dynamically grounded in this knowledge guide and the 28 project catalog.
+### DAS Live Voice Agent & AI Coach (Conversational Mentor)
+- Powered by Google Gemini (`gemini-3.8-live` locked to the male Puck voice for real-time audio/tools, with `gemini-3.1-flash-lite` / `gemini-3.8-flash` REST fallback).
+- Uses real multi-turn conversation memory (last 12 turns) and is dynamically grounded in Pathfinder's 6 active slides, Profile & Settings, and the 972-record synthetic placement dataset.
 - Evaluates the student's active screen context so answers are tailored directly to what the student is looking at.
 
 ### Unified Data Tools
@@ -125,7 +125,7 @@
 - **Frontend**: React 19, TypeScript, Vite 7, Tailwind CSS v4, Lucide Icons, Recharts, Framer Motion, and ThreeUI WebGL shader canvases.
 - **Backend**: Python 3.11, FastAPI, Uvicorn, and Pydantic v2 with modular API routers.
 - **Database & Cache**: SQLite in Write-Ahead Logging (WAL) mode with connection pooling and in-memory LRU caching.
-- **AI & ML**: Scikit-Learn `RandomForestClassifier`, Google Gemini 2.0 Flash REST API, and OpenRouter fallback.
+- **AI & ML**: Scikit-Learn `RandomForestClassifier`, Google Gemini (`gemini-3.8-live` Puck voice + `gemini-3.1-flash-lite` / `gemini-3.8-flash`).
 - **Hosting**: Vercel for the client Single Page Application (SPA), Render for the backend API web service, and automated GitHub Actions CI.
 
 ---
@@ -150,8 +150,8 @@
 ### Q6: Can a student manipulate their score by entering false numbers?
 **Answer**: While students can adjust their profile values to simulate scenarios (via the What-If Simulator), real hiring processes verify academic transcripts directly. The score is meant as an honest self-assessment diagnostic.
 
-### Q7: Are the 28 project blueprints just standard tutorial clones?
-**Answer**: No. They are comprehensive production-grade architectures (e.g., distributed asynchronous queues, smart IoT healthcare systems, high-scale industry problem statements) complete with system architecture, edge failure modes, and viva defense questions.
+### Q7: How does Slide 04 (What-If & GitHub Proof) help improve my placement odds?
+**Answer**: Slide 04 lets you drag interactive Random Forest sliders (CGPA, Coding, Communication, Internships, Projects, Backlogs) to simulate exact readiness lift, run the Fastest Path to 75%+ Tier-1 ROI Optimizer, audit any live GitHub username or repo for proof-of-work authenticity, and export a Verified Proof PDF.
 
 ### Q8: Does Pathfinder store or leak student passwords?
 **Answer**: No. Pathfinder uses PBKDF2-SHA256 password hashing, secure JWT tokens, session isolation, and strict OWASP security headers. Passwords are never stored in plain text.

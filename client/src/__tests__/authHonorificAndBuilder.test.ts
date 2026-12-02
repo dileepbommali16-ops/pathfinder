@@ -15,7 +15,7 @@ import {
 } from "../lib/auth";
 import { getCareerAgentResponse } from "../lib/careerAgent";
 import { SUPPORTED_LANGUAGES } from "../agent/codingStudioController";
-import { tryExecuteClientAutomationIntent } from "../agent/toolRunner";
+import { tryExecuteClientAutomationIntent, extractRequestedSlides } from "../agent/toolRunner";
 import {
   DEFAULT_STUDENT_PROFILE,
   DEMO_GUEST_PROFILE,
@@ -567,5 +567,47 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
         expect(nodeText).not.toMatch(dupWordRx);
       }
     }
+  });
+
+  it("parses multi-slide tour commands accurately, cancels tours cleanly, and prioritizes genuine Live Puck TTS before edge fallback", () => {
+    expect(extractRequestedSlides("now explain all 6 slides")).toEqual([
+      "overview",
+      "resume",
+      "interview",
+      "projects",
+      "analytics",
+      "progress",
+    ]);
+    expect(extractRequestedSlides("now explain slides 4 and 5")).toEqual(["projects", "analytics"]);
+    expect(extractRequestedSlides("explain slide four and slide five")).toEqual(["projects", "analytics"]);
+    expect(extractRequestedSlides("walk through slides 2 to 4")).toEqual(["resume", "interview", "projects"]);
+    expect(extractRequestedSlides("explain slide 4")).toEqual(["projects"]);
+    expect(extractRequestedSlides("what is 4 plus 5")).toEqual([]);
+
+    const handled45 = tryExecuteClientAutomationIntent("now explain slides 4 and 5");
+    expect(handled45).toBe(true);
+    const dispatchMock = (window as any).dispatchEvent as ReturnType<typeof vi.fn>;
+    const tourEvt = dispatchMock.mock.calls.map((c) => c[0]).find((e) => e?.type === "das-guided-tour");
+    expect(tourEvt).toBeDefined();
+    expect(tourEvt.detail?.slides).toEqual(["projects", "analytics"]);
+
+    const srcRoot = path.resolve(__dirname, "..");
+    const audioSrc = fs.readFileSync(path.join(srcRoot, "agent/audioIO.ts"), "utf-8");
+    const homeSrc = fs.readFileSync(path.join(srcRoot, "pages/Home.tsx"), "utf-8");
+    const layoutSrc = fs.readFileSync(path.join(srcRoot, "agent/AgentLayout.tsx"), "utf-8");
+
+    // Genuine gemini-3.8-live Puck (/api/voice/tts) MUST be tried before /api/edge-tts
+    const speakBody = audioSrc.slice(audioSrc.indexOf("public async speakTextPuckOrLocal("));
+    const voiceTtsIdx = speakBody.indexOf("/api/voice/tts");
+    const edgeTtsIdx = speakBody.indexOf("/api/edge-tts");
+    expect(voiceTtsIdx).toBeGreaterThan(-1);
+    expect(edgeTtsIdx).toBeGreaterThan(voiceTtsIdx);
+
+    // Guided tour listener & cancellation cleanup must both be wired in Home.tsx and AgentLayout.tsx
+    expect(homeSrc).toContain('addEventListener("das-guided-tour"');
+    expect(homeSrc).toContain('removeEventListener("das-guided-tour"');
+    expect(homeSrc).toContain('addEventListener("das-cancel-tour"');
+    expect(homeSrc).toContain('removeEventListener("das-cancel-tour"');
+    expect(layoutSrc).toContain('new CustomEvent("das-cancel-tour")');
   });
 });

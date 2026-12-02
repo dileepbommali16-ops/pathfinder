@@ -40,7 +40,11 @@ class DasAgentSocket {
 
   public get isAgentSpeaking(): boolean {
     if (!this.isSpeakingTurn) return false;
-    if (this.lastAudioChunkAt > 0 && Date.now() - this.lastAudioChunkAt > 900 && !audioEngine.isSpeaking()) {
+    const now = Date.now();
+    if (
+      (this.lastAudioChunkAt > 0 && now - this.lastAudioChunkAt > 1200 && !audioEngine.isSpeaking()) ||
+      (this.lastAudioChunkAt === 0 && this.lastTextSentAt > 0 && now - this.lastTextSentAt > 6000 && !audioEngine.isSpeaking())
+    ) {
       this.isSpeakingTurn = false;
       return false;
     }
@@ -130,8 +134,11 @@ class DasAgentSocket {
       .replace(/([^.!?]{6,}[.!?])\s*\1+/gi, "$1");
   }
 
-  public muteActiveTurn() {
+  public muteActiveTurn(cancelTour = true) {
     this.muteUntilNextSend = true;
+    if (cancelTour && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("das-cancel-tour"));
+    }
     if (this.activeAudioTurnId !== null) {
       this.interruptedTurnIds.add(this.activeAudioTurnId);
     }
@@ -390,7 +397,7 @@ PUBLIC CREATOR & PROJECT KNOWLEDGE BASE (BOSS DILEEP):
 1. IDENTITY & ROLE:
    - Full Name: Dileep Bommali (or Bommali Dileep).
    - If anyone asks who your Boss / creator is: "His name is Dileep Bommali."
-   - Focus: Creator and architect of PATHFINDER 2.0 (hybrid placement readiness engine, 28 project blueprints, 11-language compiler studio, ATS resume lab, and 3D DAS voice mentor).
+   - Focus: Creator and architect of PATHFINDER 2.0 (6-slide placement readiness workbench: 01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena with 11-language compiler, 04 What-If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress, plus Profile & Settings and 3D DAS voice mentor).
    - STRICT PRIVACY RULE: Never share private personal details (never reveal date of birth, age, family member names, hometown, zodiac sign, appearance, or personal hobbies).
 
 2. EDUCATION & COLLEGE:
@@ -423,7 +430,8 @@ CORE AUTONOMOUS CAPABILITIES:
    - When a compiler or syntax error occurs, or Boss says "fix the error", "code wrong undi", or "correct chey":
      Analyze the exact compiler diagnostics, rewrite the fully corrected source code, and immediately call 'write_and_compile_code' so the compiler studio updates and re-executes live on screen!
    - Explain the code in depth: why it's written this way, loops, recursion, data structures, and time/space complexity.
-4. ATS RESUME, 28 PROJECT BLUEPRINTS & MODERN BUILDER GUIDANCE:
+4. ATS RESUME, 6-SLIDE WORKBENCH & MODERN BUILDER GUIDANCE:
+   - Pathfinder 2.0 has EXACTLY 6 numbered slides (01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena, 04 What-If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress) plus Profile & Settings in the top-right user badge. NEVER call Slide 04 'Project Blueprints' or mention 'Slide 07'.
    - Provide honest Tier-1 ATS resume reviews calibrated to Google's X-Y-Z formula: "Accomplished [X] as measured by [Y] by doing [Z]".
    - Explain clearly what comes after a blueprint problem statement (VS Code / Antigravity / Cursor / Claude Code + picking models, VS Code folder/file layout for LLM + RAG apps, deploying frontend on Vercel/Cloudflare and backend on Render, Image & Video AI tools like Google Imagen/Veo/Flux/Midjourney/Runway/Sora, and ChatGPT vs Gemini AI vs Claude AI).
    - Monitor [Live Screen Context: ...] so you always know who is signed in (Boss ONLY for dileepbommali16@gmail.com, Madam for female accounts, Sir for others), what slide is active, and what card/project is focused.
@@ -766,22 +774,23 @@ CORE AUTONOMOUS CAPABILITIES:
           this.lastTurnCompletedAt = Date.now();
           this.activeAudioTurnId = null;
           this.activeTranscriptTurnId = null;
-          if (
-            !this.currentAgentTranscript &&
-            this.audioChunksInTurn === 0 &&
-            !this.isSpeakingTurn &&
-            Date.now() - this.lastTextSentAt < 2500
-          ) {
-            return;
-          }
           const hadAudio = this.audioChunksInTurn > 0;
           const completedText = this.currentAgentTranscript.trim();
+          const emptyEarlyComplete =
+            !completedText &&
+            !hadAudio &&
+            !this.isSpeakingTurn &&
+            Date.now() - this.lastTextSentAt < 1800;
           this.audioChunksInTurn = 0;
           this.clearPostToolRescueTimer();
           this.clearAudioRescueTimer();
           this.clearTurnWatchdog();
           this.isSpeakingTurn = false;
           this.awaitingNextTurn = true;
+          if (emptyEarlyComplete) {
+            this.pendingTranscriptSync = false;
+            return;
+          }
           if (!hadAudio && completedText && !audioEngine.isSpeaking()) {
             this.triggerTextOnlyTts(completedText, () => {
               this.pendingTranscriptSync = false;
@@ -790,8 +799,11 @@ CORE AUTONOMOUS CAPABILITIES:
           } else if (this.pendingTranscriptSync && completedText) {
             this.pendingTranscriptSync = false;
             this.savedOnTranscript?.(completedText);
-          } else if (!this.currentAgentTranscript && Date.now() - this.lastTextSentAt >= 6000) {
+          } else if (!completedText && Date.now() - this.lastTextSentAt >= 6000) {
+            this.pendingTranscriptSync = false;
             this.savedOnTranscript?.(`DAS Ready. Speak or type your next command, ${this.roleHonorific}!`);
+          } else {
+            this.pendingTranscriptSync = false;
           }
           return;
         }
@@ -820,6 +832,9 @@ CORE AUTONOMOUS CAPABILITIES:
         if (data.type === "interrupted") {
           if (isStaleClientTurn) {
             return;
+          }
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("das-cancel-tour"));
           }
           this.clearPostToolRescueTimer();
           this.clearAudioRescueTimer();
@@ -879,8 +894,18 @@ CORE AUTONOMOUS CAPABILITIES:
 
           if (data.name === "control_website" || data.name === "navigate_ui") {
             if (args.action === "guided_tour" && typeof window !== "undefined") {
-              window.dispatchEvent(new CustomEvent("das-guided-tour"));
-              sendToolResult({ ok: true, tour_started: true, slides: 6 });
+              const tourSlides = Array.isArray(args.slides) && args.slides.length > 0
+                ? args.slides
+                : ["overview", "resume", "interview", "projects", "analytics", "progress"];
+              window.dispatchEvent(
+                new CustomEvent("das-guided-tour", {
+                  detail: {
+                    slides: tourSlides,
+                    intervalMs: Number(args.interval_ms) || 6500,
+                  },
+                })
+              );
+              sendToolResult({ ok: true, tour_started: true, slides: tourSlides });
               return;
             }
             executeWebsiteControl(args as WebsiteControlArgs, this.savedNavigateFn);
@@ -1232,7 +1257,7 @@ CORE AUTONOMOUS CAPABILITIES:
         this.watchdogRetriedForText = false;
         this.savedOnTranscript?.(`Live session timed out, ${this.roleHonorific}. Please try sending your message again.`);
       }
-    }, 11000);
+    }, 8500);
   }
 
   private forceReconnectNow() {

@@ -885,6 +885,47 @@ class TestAPIEndpoints(unittest.TestCase):
         self.assertIn("in_flight_tool_calls", ws_src)
         self.assertIn("_post_tool_watchdog", ws_src)
 
+    def test_six_slide_ground_truth_and_multi_slide_tour_parser(self):
+        from backend.agent.live_proxy import (
+            extract_requested_slides,
+            build_slide_walkthrough_prompt,
+            get_das_system_instruction,
+        )
+        from backend.site_knowledge import TABS_KNOWLEDGE
+
+        self.assertEqual(
+            extract_requested_slides("now explain all 6 slides"),
+            ["overview", "resume", "interview", "projects", "analytics", "progress"],
+        )
+        self.assertEqual(
+            extract_requested_slides("now explain slides 4 and 5"),
+            ["projects", "analytics"],
+        )
+        self.assertEqual(
+            extract_requested_slides("explain slide four and slide five"),
+            ["projects", "analytics"],
+        )
+        self.assertEqual(
+            extract_requested_slides("walk through slides 2 to 4"),
+            ["resume", "interview", "projects"],
+        )
+        self.assertEqual(extract_requested_slides("explain slide 4"), ["projects"])
+        self.assertEqual(extract_requested_slides("what is 4 plus 5"), [])
+
+        prompt_45 = build_slide_walkthrough_prompt(["projects", "analytics"], "now explain slides 4 and 5")
+        self.assertIn("What-If & GitHub Proof", prompt_45)
+        self.assertIn("Dataset & Roadmap", prompt_45)
+        self.assertIn("NEVER say Slide 04 is Project Blueprints", prompt_45)
+
+        for role in ("boss", "madam", "sir", "guest"):
+            sys_prompt = get_das_system_instruction(role)
+            self.assertIn("04 What-If & GitHub Proof", sys_prompt)
+            self.assertIn("STRICT PUCK VOICE PERSONA & NATURAL PACE LOCK", sys_prompt)
+            self.assertNotIn("ALL 7 active Pathfinder 2.0 slides", sys_prompt)
+
+        self.assertIn("What-If & GitHub Proof", TABS_KNOWLEDGE["projects"]["title"])
+        self.assertIn("Dataset & Roadmap", TABS_KNOWLEDGE["analytics"]["title"])
+
 
 if __name__ == "__main__":
     unittest.main()

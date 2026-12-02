@@ -117,24 +117,160 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: strin
 }
 
 const TAB_ALIASES: Record<string, string[]> = {
-  overview: ["overview", "dashboard", "home", "readiness", "summary", "action center", "command hub", "next actions"],
-  skills: ["skills", "skill gap", "sprint"],
-  projects: ["projects", "project", "blueprints", "project blueprints", "capstone"],
-  analytics: ["cohort & roadmap", "analytics", "cohort analytics", "cohort", "roadmap", "6-week roadmap", "statistics", "benchmarks", "972"],
-  resume: ["jd & resume tailor", "jd tailor", "jd matcher", "jd", "resume", "ats resume studio", "resume studio", "ats", "cv"],
+  overview: ["01 overview", "overview", "dashboard", "home", "readiness", "summary", "action center", "command hub", "next actions"],
+  skills: ["01 overview", "overview", "skills", "skill gap", "sprint"],
+  projects: ["04 what-if & github proof", "what-if & github proof", "what-if", "what if", "github proof", "github", "simulator", "projects", "project", "blueprints", "capstone"],
+  analytics: ["05 dataset & roadmap", "dataset & roadmap", "dataset", "cohort & roadmap", "analytics", "cohort analytics", "cohort", "roadmap", "6-week roadmap", "statistics", "benchmarks", "972"],
+  resume: ["02 jd & resume lab", "jd & resume lab", "jd & resume tailor", "jd tailor", "jd matcher", "jd", "resume", "ats resume studio", "resume studio", "ats", "cv"],
   branches: ["branches", "branches and courses", "department", "courses"],
-  defense: ["live coding & viva arena", "interview & defense", "project defense", "defense", "viva"],
-  progress: ["my progress", "progress", "progress journey", "my progress journey", "journey", "score history", "timeline", "readiness trend"],
-  profile: ["profile", "settings", "candidate profile", "profile / settings"],
-  interview: ["live coding & viva arena", "live coding", "coding arena", "viva arena", "interview & defense", "mock interview", "interview", "viva interview", "live interview"],
-  action: ["action", "action center", "ai action center", "command hub", "next actions"],
-  roles: ["roles", "target role", "company radar", "companies"],
-  missions: ["cohort & roadmap", "missions", "30-day mission", "mission tracker"],
-  roadmap: ["cohort & roadmap", "roadmap", "6-week roadmap", "sprint"],
-  "skill-gap": ["skill gap", "skills"],
-  "what-if": ["what-if", "what if", "simulator"],
-  cohort: ["cohort & roadmap", "cohort", "analytics"],
+  defense: ["03 coding & viva arena", "coding & viva arena", "live coding & viva arena", "interview & defense", "project defense", "defense", "viva"],
+  progress: ["06 my progress", "my progress", "progress", "progress journey", "my progress journey", "journey", "score history", "timeline", "readiness trend"],
+  profile: ["profile & settings", "profile", "settings", "candidate profile", "profile / settings"],
+  interview: ["03 coding & viva arena", "coding & viva arena", "live coding & viva arena", "live coding", "coding arena", "viva arena", "interview & defense", "mock interview", "interview", "viva interview", "live interview"],
+  action: ["01 overview", "action", "action center", "ai action center", "command hub", "next actions"],
+  roles: ["01 overview", "roles", "target role", "company radar", "companies"],
+  missions: ["05 dataset & roadmap", "cohort & roadmap", "missions", "30-day mission", "mission tracker"],
+  roadmap: ["05 dataset & roadmap", "cohort & roadmap", "roadmap", "6-week roadmap", "sprint"],
+  "skill-gap": ["01 overview", "skill gap", "skills"],
+  "what-if": ["04 what-if & github proof", "what-if", "what if", "simulator"],
+  cohort: ["05 dataset & roadmap", "cohort & roadmap", "cohort", "analytics"],
 };
+
+const CANONICAL_TAB_MAP: Record<string, string> = {
+  overview: "overview",
+  dashboard: "overview",
+  home: "overview",
+  action: "overview",
+  skills: "overview",
+  "skill-gap": "overview",
+  roles: "overview",
+  resume: "resume",
+  "jd-tailor": "resume",
+  "jd-matcher": "resume",
+  "resume-studio": "resume",
+  jd: "resume",
+  ats: "resume",
+  interview: "interview",
+  defense: "interview",
+  viva: "interview",
+  "coding-arena": "interview",
+  "live-coding": "interview",
+  "mock-interview": "interview",
+  projects: "projects",
+  blueprints: "projects",
+  "what-if": "projects",
+  "github-proof": "projects",
+  analytics: "analytics",
+  dataset: "analytics",
+  cohort: "analytics",
+  roadmap: "analytics",
+  missions: "analytics",
+  progress: "progress",
+  "my-progress": "progress",
+  journey: "progress",
+  profile: "profile",
+  settings: "profile",
+  branches: "branches",
+};
+
+export const WORKSPACE_SLIDE_ORDER = [
+  "overview",
+  "resume",
+  "interview",
+  "projects",
+  "analytics",
+  "progress",
+] as const;
+
+const SLIDE_WORD_TO_NUM: Record<string, string> = {
+  one: "1",
+  first: "1",
+  "1st": "1",
+  "01": "1",
+  two: "2",
+  second: "2",
+  "2nd": "2",
+  "02": "2",
+  three: "3",
+  third: "3",
+  "3rd": "3",
+  "03": "3",
+  four: "4",
+  fourth: "4",
+  "4th": "4",
+  "04": "4",
+  five: "5",
+  fifth: "5",
+  "5th": "5",
+  "05": "5",
+  six: "6",
+  sixth: "6",
+  "6th": "6",
+  "06": "6",
+};
+
+export function extractRequestedSlides(rawText: string): string[] {
+  const clean = norm(rawText);
+  if (!clean) return [];
+
+  // 1. Explicit full 6-slide tour requests
+  if (
+    /\b(?:all\s+(?:the\s+)?(?:6|six)?\s*slides?|every\s+slide|each\s+slide|explain\s+everything|one\s+by\s+one|on\s+by\s+one|guided\s+tour|tour\s+(?:the\s+)?(?:web|site|app|platform|dashboard)|anni\s+slid\w*|prathi\s+slid\w*)\b/.test(
+      clean
+    ) ||
+    /\b(?:explain|walk\s+through|show|go\s+through)\s+(?:all\s+)(?:the\s+)?(?:6\s+|six\s+)?slides?\b/.test(
+      clean
+    )
+  ) {
+    return [...WORKSPACE_SLIDE_ORDER];
+  }
+
+  // 2. Specific slide number(s) — ONLY when "slide" / "slides" is explicitly mentioned
+  if (!/\bslides?\b/.test(clean)) return [];
+
+  const normalizedNums = clean.replace(
+    /\b(one|first|1st|01|two|second|2nd|02|three|third|3rd|03|four|fourth|4th|04|five|fifth|5th|05|six|sixth|6th|06)\b/g,
+    (m) => SLIDE_WORD_TO_NUM[m] || m
+  );
+
+  const picked: number[] = [];
+  const pushNum = (n: number) => {
+    if (n >= 1 && n <= 6 && !picked.includes(n)) picked.push(n);
+  };
+
+  // Match ranges like "slides 2 to 5" or "slides 2-5" or "slides 2 through 5"
+  const rangeRx = /\bslides?\s*(?:number\s*)?(?:#\s*)?([1-6])\s*(?:to|-|–|through)\s*(?:slide\s*)?([1-6])\b/g;
+  let rm: RegExpExecArray | null;
+  while ((rm = rangeRx.exec(normalizedNums)) !== null) {
+    const start = Number(rm[1]);
+    const end = Number(rm[2]);
+    if (start <= end) {
+      for (let i = start; i <= end; i++) pushNum(i);
+    } else {
+      for (let i = start; i >= end; i--) pushNum(i);
+    }
+  }
+
+  // Match lists after "slide(s)": "slides 4 and 5", "slide 4, 5", "slide 4 & slide 5"
+  const afterSlideRx =
+    /\bslides?\s*(?:number\s*)?(?:#\s*)?([1-6](?:\s*(?:,|and|&|\+|slide|slides)\s*(?:number\s*)?(?:#\s*)?[1-6])*)/g;
+  let am: RegExpExecArray | null;
+  while ((am = afterSlideRx.exec(normalizedNums)) !== null) {
+    const nums = am[1].match(/[1-6]/g) || [];
+    for (const s of nums) pushNum(Number(s));
+  }
+
+  // Match prefix lists before "slide(s)": "4 and 5 slides", "4th and 5th slides"
+  const beforeSlideRx =
+    /\b([1-6](?:\s*(?:,|and|&|\+)\s*[1-6])*)\s+slides?\b/g;
+  let bm: RegExpExecArray | null;
+  while ((bm = beforeSlideRx.exec(normalizedNums)) !== null) {
+    const nums = bm[1].match(/[1-6]/g) || [];
+    for (const s of nums) pushNum(Number(s));
+  }
+
+  return picked.map((n) => WORKSPACE_SLIDE_ORDER[n - 1]);
+}
 
 function syncLivePageContext(patch: Record<string, any>) {
   if (typeof window === "undefined") return;
@@ -147,28 +283,29 @@ function syncLivePageContext(patch: Record<string, any>) {
 }
 
 function goToTab(tabRaw: string, navigate?: (path: string) => void) {
-  const tab = norm(tabRaw).replace(/\s+/g, "-");
+  const rawSlug = norm(tabRaw).replace(/\s+/g, "-");
+  const tab = CANONICAL_TAB_MAP[rawSlug] || rawSlug;
   const aliasLabel = TAB_ALIASES[tab]?.[0] || tab;
+  emitCustomEvent("das-cancel-tour");
   syncLivePageContext({
     activeTab: tab,
     tabTitle: aliasLabel.replace(/\b\w/g, (c) => c.toUpperCase()),
   });
   emitCustomEvent("pathfinder:agent-action", {
     toolName: "navigate_dashboard_tab",
-    args: { tabName: tab }
+    args: { tabName: rawSlug },
   });
 
   if (navigate) navigate(`/?tab=${encodeURIComponent(tab)}`);
 
-  const words = TAB_ALIASES[tab] || [tab.replace(/-/g, " ")];
-  for (const w of words) {
-    const el = findByLabel(w);
-    if (el) {
-      realClick(el);
-      return { status: "navigated", ok: true, navigated: true, explain: `Switched tab to ${tab}` };
+  // Highlight the exact header tab button (never fuzzy-click unrelated in-page buttons)
+  if (typeof document !== "undefined") {
+    const exactTabBtn = document.getElementById(`tab-${tab}`);
+    if (exactTabBtn && isVisible(exactTabBtn)) {
+      flash(exactTabBtn);
     }
   }
-  return { status: "navigated", ok: true, navigated: true, explain: `Switched to ${tab}` };
+  return { status: "navigated", ok: true, navigated: true, explain: `Switched to ${aliasLabel}` };
 }
 
 const CLIENT_TAB_INTENTS: Array<{ route: string; patterns: RegExp[] }> = [
@@ -177,19 +314,16 @@ const CLIENT_TAB_INTENTS: Array<{ route: string; patterns: RegExp[] }> = [
   {
     route: "projects",
     patterns: [
-      /\b(?:open|go\s+to|show|switch\s+to|navigate(?:\s+to)?)\s+(?:the\s+)?(?:project\s+)?blueprints?\b/,
-      /\b(?:open|go\s+to|show|switch\s+to)\s+(?:the\s+)?projects\b/,
-      /\b(?:project\s+)?blueprints?\s+(?:open\s+chey|open\s+chesi|chupinchu)\b/,
-      /\bslide\s*0?4\b/,
+      /\b(?:open|go\s+to|show|switch\s+to|navigate(?:\s+to)?)\s+(?:the\s+)?(?:what[\s-]?if(?:\s*&\s*github(?:\s+proof)?)?|github\s+proof(?:\s+of\s+work)?|ml\s+simulator|counterfactual|(?:project\s+)?blueprints?|projects?)\b/,
+      /\b(?:what[\s-]?if|github\s+proof|(?:project\s+)?blueprints?)\s+(?:open\s+chey|open\s+chesi|chupinchu)\b/,
     ],
   },
   {
     route: "interview",
     patterns: [
-      /\b(?:open|go\s+to|start|launch|show|switch\s+to)\s+(?:the\s+)?(?:live\s+coding(?:\s*&\s*viva)?(?:\s+arena)?|coding\s+arena|viva\s+arena|mock\s+interview)\b/,
+      /\b(?:open|go\s+to|start|launch|show|switch\s+to)\s+(?:the\s+)?(?:(?:live\s+)?coding(?:\s*&\s*viva)?(?:\s+arena)?|viva\s+arena|mock\s+interview)\b/,
       /\b(?:open|go\s+to|start|show|switch\s+to)\s+(?:the\s+)?(?:project\s+)?defense\b/,
       /\b(?:coding\s+arena|viva\s+arena|mock\s+interview)\s+(?:open\s+chey|open\s+chesi|chupinchu)\b/,
-      /\bslide\s*0?3\b/,
     ],
   },
   {
@@ -197,15 +331,13 @@ const CLIENT_TAB_INTENTS: Array<{ route: string; patterns: RegExp[] }> = [
     patterns: [
       /\b(?:open|go\s+to|show|switch\s+to)\s+(?:the\s+)?(?:1[\s-]?click\s+)?(?:jd(?:\s*&\s*resume)?(?:\s+tailor|\s+matcher|\s+lab)?|(?:ats\s+)?resume(?:\s+studio|\s+tailor|\s+lab)?)\b/,
       /\b(?:resume(?:\s+studio|\s+tailor|\s+lab)?|jd\s*(?:tailor|matcher|lab))\s+(?:open\s+chey|open\s+chesi|chupinchu)\b/,
-      /\bslide\s*0?2\b/,
     ],
   },
   {
     route: "analytics",
     patterns: [
       /\b(?:open|go\s+to|show|switch\s+to)\s+(?:the\s+)?(?:cohort(?:\s*&\s*roadmap|\s+analytics)?|dataset(?:\s*&\s*roadmap)?|(?:6-week\s+)?roadmap)\b/,
-      /\b(?:cohort|roadmap|analytics)\s+(?:open\s+chey|open\s+chesi|chupinchu)\b/,
-      /\bslide\s*0?5\b/,
+      /\b(?:cohort|dataset|roadmap|analytics)\s+(?:open\s+chey|open\s+chesi|chupinchu)\b/,
     ],
   },
   {
@@ -213,7 +345,6 @@ const CLIENT_TAB_INTENTS: Array<{ route: string; patterns: RegExp[] }> = [
     patterns: [
       /\b(?:open|go\s+to|show|switch\s+to)\s+(?:my\s+|the\s+)?progress(?:\s+journey)?\b/,
       /\b(?:my\s+)?progress\s+(?:open\s+chey|open\s+chesi|chupinchu)\b/,
-      /\bslide\s*0?6\b/,
     ],
   },
   {
@@ -233,16 +364,14 @@ const CLIENT_TAB_INTENTS: Array<{ route: string; patterns: RegExp[] }> = [
   {
     route: "profile",
     patterns: [
-      /\b(?:open|go\s+to|show|switch\s+to)\s+(?:my\s+|the\s+)?profile(?:\s+settings)?\b/,
+      /\b(?:open|go\s+to|show|switch\s+to)\s+(?:my\s+|the\s+)?profile(?:\s*(?:&|and)?\s*settings)?\b/,
       /\bprofile\s+(?:open\s+chey|open\s+chesi|chupinchu)\b/,
-      /\bslide\s*0?7\b/,
     ],
   },
   {
     route: "overview",
     patterns: [
       /\b(?:open|go\s+to|return\s+to)\s+(?:the\s+)?(?:overview|dashboard)\b/,
-      /\bslide\s*0?1\b/,
     ],
   },
 ];
@@ -255,7 +384,7 @@ export function navigateToBlueprintOnScreen(
   const steps = buildProjectExecutionSteps(project, index);
   syncLivePageContext({
     activeTab: "projects",
-    tabTitle: "Project Blueprints",
+    tabTitle: "04 What-If & GitHub Proof",
     activeProject: project.title,
     projectTitle: project.title,
   });
@@ -293,7 +422,7 @@ export function navigateToBlueprintOnScreen(
     architectureSummary: project.architectureSummary,
     resumeBullet: project.resumeBullet,
     buildSteps: steps,
-    explain: `Navigated to Slide 04 Project Blueprints -> Blueprint #${String(index).padStart(2, "0")}: ${project.title}`,
+    explain: `Opened Slide 04 What-If & GitHub Proof with recommended project idea: ${project.title}`,
   };
 }
 
@@ -404,17 +533,15 @@ export function tryExecuteClientAutomationIntent(
     return true;
   }
 
-  if (
-    /\b(?:explain|walk\s+through|tour|show|go\s+through)\s+(?:all\s+)?(?:the\s+)?(?:6\s+|six\s+)?slides?(?:\s+one\s+by\s+one)?\b/.test(
-      clean
-    )
-  ) {
-    const tourTabs = ["overview", "resume", "interview", "projects", "analytics", "progress"];
-    tourTabs.forEach((tab, idx) => {
-      window.setTimeout(() => {
-        executeWebsiteControl({ action: "navigate", route: tab }, navigateFn);
-      }, idx * 7500);
-    });
+  // Authoritative slide & multi-slide tour detection (handled strictly via cancellable Home.tsx tour manager)
+  const requestedSlides = extractRequestedSlides(clean);
+  if (requestedSlides.length >= 2) {
+    emitCustomEvent("das-toggle-focus", { focus: false });
+    emitCustomEvent("das-guided-tour", { slides: requestedSlides, intervalMs: 6500 });
+    return true;
+  }
+  if (requestedSlides.length === 1) {
+    executeWebsiteControl({ action: "navigate", route: requestedSlides[0] }, navigateFn);
     return true;
   }
 
@@ -466,7 +593,7 @@ export const PATHFINDER_TOOLS: { functionDeclarations: FunctionDeclaration[] }[]
       {
         name: "select_project_blueprint",
         description:
-          "Picks a matching project from the 28 Project Blueprints (small/starter, intermediate, advanced, software, RAG, hardware, or by branch/topic), navigates to Slide 04 Project Blueprints, scrolls straight to that exact card, and expands its 5-Step Build Guide.",
+          "Recommends a matching portfolio project idea (small/starter, intermediate, advanced, software, RAG, hardware, or by branch/topic) with architecture and build steps, and opens Slide 04 What-If & GitHub Proof so the student can simulate adding it and verify their GitHub repository proof-of-work.",
         parameters: {
           type: Type.OBJECT,
           properties: {

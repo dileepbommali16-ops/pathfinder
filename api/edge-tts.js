@@ -100,8 +100,8 @@ export async function OPTIONS() {
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
-    const rawText = String(body?.text || "").trim().slice(0, 1000);
-    const text = rawText
+    const rawText = String(body?.text || "").trim().slice(0, 1500);
+    const cleanedText = rawText
       .replace(/O\(\s*n\s*(?:\*|\s+)?log\s*n\s*\)/gi, "Big O of n log n")
       .replace(/O\(\s*log\s*n\s*\)/gi, "Big O of log n")
       .replace(/O\(\s*n\s*(?:²|\^2)\s*\)/gi, "Big O of n squared")
@@ -114,8 +114,14 @@ export async function POST(request) {
       .replace(/\s+/g, " ")
       .replace(/\b(\w+(?:\s+\w+){0,4})(?:\s+\1\b)+/gi, "$1")
       .replace(/([^.!?]{6,}[.!?])\s*\1+/gi, "$1")
-      .trim()
-      .slice(0, 420);
+      .trim();
+    const text =
+      cleanedText.length > 1100
+        ? (() => {
+            const cut = cleanedText.lastIndexOf(".", 1100);
+            return cut >= 320 ? cleanedText.slice(0, cut + 1).trim() : cleanedText.slice(0, 1100).trim();
+          })()
+        : cleanedText;
     if (!text) {
       return Response.json({ status: "error", detail: "Text is required." }, { status: 400 });
     }

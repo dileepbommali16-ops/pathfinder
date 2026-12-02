@@ -10,7 +10,7 @@ PLATFORM_ARCHITECTURE = {
     "frontend": "React 19, Vite, Tailwind CSS, Framer Motion, Radix UI, Recharts, Lucide Icons",
     "backend": "FastAPI, Python 3.11, Uvicorn, Scikit-Learn, Pandas",
     "database": "Persistent SQLite in WAL mode (data/pathfinder_production.db) with automatic JSON migrations",
-    "ai_engine": "Google Gemini API (gemini-2.0-flash, gemini-2.5-flash, gemini-3.8-flash, gemini-3.5-flash-lite) with multi-turn history & repeat protection",
+    "ai_engine": "Google Gemini API (gemini-3.8-live locked to male Puck voice for real-time audio/tools, plus gemini-3.1-flash-lite and gemini-3.8-flash REST fallbacks) with multi-turn history & repeat protection",
     "ml_engine": "Hybrid score: RandomForestClassifier (120 estimators, 5 numeric features: cgpa, backlogs, internships, communication_score, coding_score; 88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline — 35% weight) blended with an evidence rubric (65% weight: projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, target role)",
     "authentication": "Google OAuth 2.0, GitHub OAuth 2.0 with cryptographic state validation, signed JWT sessions, and guest instant access",
     "hosting": "Vercel (Frontend Client) + Render (Backend API Web Service)",
@@ -19,17 +19,16 @@ PLATFORM_ARCHITECTURE = {
 
 TABS_KNOWLEDGE: Dict[str, Dict[str, Any]] = {
     "overview": {
-        "title": "Dashboard / Platform Overview",
-        "purpose": "Central command center displaying high-level placement readiness probability, vector gauges, and immediate diagnostic feedback.",
+        "title": "01 Overview — Placement Readiness & Company Radar",
+        "purpose": "Slide 01 central command center displaying the live hybrid placement readiness percentage, 5-axis skill gap telemetry, and Target Company Placement Radar (Google, Razorpay, Amazon, TCS Digital).",
         "widgets": [
             "Hero Metrics: Live Placement Readiness Probability Gauge (0-100%), Readiness Tier Badge, and Quick Stats.",
-            "Vector Breakdown: Academic index (CGPA), Coding/DSA proficiency, Communication confidence, Practical internship experience, and Backlog eligibility penalty.",
-            "Next Immediate Actions Widget: High-impact milestones to boost probability within 7-14 days.",
-            "What-If Scenario Simulator: Interactive sandbox to preview how raising CGPA, coding, or adding an internship affects probability."
+            "5-Axis Skill Gap Telemetry: Academic index (CGPA), Coding/DSA proficiency, Communication confidence, Practical internship experience, and Backlog eligibility status.",
+            "Target Company Placement Radar: Matches readiness against tier cutoffs for Google, Razorpay, Amazon, and TCS Digital."
         ],
         "data_sources": "Hybrid score blending a 5-feature RandomForestClassifier (88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline — 35% weight: cgpa, backlogs, internships, communication_score, coding_score) with an evidence rubric (65% weight: projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, target role). Input values come from the user's active Student Profile.",
-        "how_to_use": "Review your overall readiness gauge. Click 'What-If Simulator' or 'Readiness Command' to see which exact skill lever provides the highest score delta.",
-        "limitations": "The percentage score is a statistical probability estimation based on historical placement distributions, not a contractual employment guarantee."
+        "how_to_use": "Review your overall readiness gauge, 5-axis telemetry, and Target Company Radar. Switch to Slide 04 (What-If & GitHub Proof) to simulate exact score improvements.",
+        "limitations": "The percentage score is a statistical probability estimation based on synthetic dataset distributions and evidence rubric weights, not a contractual employment guarantee."
     },
     "action": {
         "title": "Readiness Command / AI Action Centre",
@@ -68,39 +67,37 @@ TABS_KNOWLEDGE: Dict[str, Dict[str, Any]] = {
         "limitations": "The AI mentor provides guidance and educational mentorship; it does not grade university coursework or guarantee job placement."
     },
     "projects": {
-        "title": "What-If ML Simulator & GitHub Proof Verifier",
-        "purpose": "Curated repository of 28 production architectures (15 Software Systems, 8 Hardware & Embedded, and 5 Real-World RAG Pipelines) spanning all engineering departments (CSE, IT, ECE, EEE, Mech, Civil, AIML, CSD, Cyber Security).",
+        "title": "04 What-If & GitHub Proof",
+        "purpose": "Slide 04 interactive Random Forest Counterfactual ML Simulator and Live GitHub Proof-of-Work Verifier. Lets students drag real-time ML sliders, run the Fastest Path to 75%+ Tier-1 ROI Optimizer, verify public GitHub repositories against claimed resume skills, and export a Verified Proof PDF.",
         "widgets": [
-            "Category Filters: All Architectures (28), Software Systems (15), Hardware & Embedded (8), Real-World RAG (5).",
-            "Full Architectural Pipeline Summaries and Tech Stack / Hardware Components chips.",
-            "Key Implementation Features & Google X-Y-Z Resume Bullets with one-click clipboard copy.",
-            "Discuss Architecture with AI Coach Button: Instant handoff to DAS AI Coach for A-to-Z build roadmaps, VS Code file trees, deployment steps, and viva defense masterclasses."
+            "Interactive Random Forest Counterfactual ML Sliders: Live sliders for CGPA, Coding/DSA, Communication, Internships, Projects, Certifications, and Backlogs showing instant predicted readiness delta.",
+            "Fastest Path to 75%+ Tier-1 ROI Optimizer: Recommends the highest-impact actions to reach Tier-1 readiness fastest.",
+            "Live GitHub Proof-of-Work Audit: Inspects public GitHub repos, commits, languages, and stars to cross-verify claimed resume skills.",
+            "Verified Proof PDF Export: Generates a recruiter-ready verification summary report."
         ],
-        "data_sources": "Curated production engineering architectures across cloud, distributed systems, embedded IoT, robotics, and applied RAG/AI.",
-        "how_to_use": "Select your branch architecture, copy the resume bullet, or click 'Discuss Architecture with AI Coach' for step-by-step guidance.",
-        "limitations": "Prototypes should be customized according to lab availability and team project scope."
+        "data_sources": "Live Random Forest + evidence rubric inference via /api/predict and real-time public GitHub API inspection via /api/github/verify.",
+        "how_to_use": "Drag the counterfactual sliders to test what lifts your readiness score most, enter a GitHub username to audit real proof-of-work, and export your Verified Proof PDF.",
+        "limitations": "GitHub audit inspects public repositories only; private repositories require public mirrors or README summaries to be evaluated."
     },
     "analytics": {
-        "title": "Placement Dataset Analytics & Benchmarks",
-        "purpose": "Analytics dashboard exploring placement rates, salary packages, and academic correlations across a 972-record synthetic placement dataset, generated to demonstrate the pipeline.",
+        "title": "05 Dataset & Roadmap",
+        "purpose": "Slide 05 combining the 972-record synthetic placement dataset analytics explorer with the interactive 6-Week Strategic Placement Sprint Roadmap.",
         "widgets": [
-            "Department Filter & Dataset Year Selector (All Years, 2024, 2025, 2026).",
-            "Placement Distribution Charts: Placed vs Unplaced ratios per branch.",
-            "Salary Package Rankings: Highest and average LPA across departments (CSM highest at 44.9 LPA, AIML at 44.6 LPA, CSE at 44.0 LPA).",
-            "CGPA vs Placement Correlation Scatter: Demonstrates that CGPA >= 7.5 combined with practical internships maximizes clearance probability."
+            "Dataset Filters: Filter across 972 synthetic records by Year (2024–2026), Branch (9 engineering disciplines), Gender, and Skill Domain.",
+            "Placement & Salary Rankings: Highest and average LPA across departments (CSM highest at 44.9 LPA, AIML at 44.6 LPA, CSE at 44.0 LPA) with CSV and PDF exports.",
+            "Interactive 6-Week Strategic Placement Sprint Roadmap: Week-by-week checklist covering DSA patterns, Core CS, System Design, Projects, Resume, and Mock Interviews."
         ],
-        "data_sources": "972-record synthetic placement dataset, generated to demonstrate the pipeline (data/placement_records.csv).",
-        "how_to_use": "Compare your branch and CGPA bracket to the synthetic dataset distributions to set realistic targets and identify benchmark percentiles.",
+        "data_sources": "972-record synthetic placement dataset, generated to demonstrate the pipeline (data/placement_records.csv), paired with role-calibrated 6-week roadmap milestones.",
+        "how_to_use": "Filter your branch and graduation year to compare salary and placement distributions, then check off weekly tasks in the 6-Week Sprint Roadmap.",
         "limitations": "Synthetic dataset trends provide statistical pipeline baselines and do not represent private institutional placement records."
     },
     "resume": {
-        "title": "ATS Resume Studio",
-        "purpose": "AI-powered resume evaluation engine that parses candidate CVs, scores them against ATS criteria, and provides line-by-line optimization tips.",
+        "title": "02 JD & Resume Lab",
+        "purpose": "Slide 02 combining the Target Company JD Matcher, ATS Tailor & Custom Viva, Google X-Y-Z bullet optimizer, 1-Page ATS PDF export, and ATS Resume Studio PDF drag-and-drop scanner.",
         "widgets": [
-            "PDF Upload & Text Paste Area.",
-            "ATS Score Meter (0-100) with Strengths & Weaknesses breakdown.",
-            "Keyword Gap Matcher: Identifies high-frequency industry keywords missing from the resume.",
-            "Formatting & Layout Diagnostic: Highlights formatting traps (tables, graphics, unselectable fonts) that fail automated scanners."
+            "Target Company JD Matcher & Missing Keyword Detector: Compares your resume against any pasted job description.",
+            "Google X-Y-Z Tailored Bullet Generator & 1-Page ATS PDF Export.",
+            "ATS Resume Studio PDF Drag-and-Drop / Paste Scanner with 0-100 score meter and formatting diagnostics."
         ],
         "data_sources": "Gemini structured JSON analysis and regex keyword matching against reference job descriptions for software engineering roles.",
         "how_to_use": "Upload your resume in PDF format. Review the keyword gaps and formatting tips. Update your bullet points with measurable impact metrics.",
@@ -720,16 +717,15 @@ def get_site_knowledge_context(active_tab: Optional[str] = None, page_context: O
                 ctx_parts.append(f"- {k}: {v}")
         ctx_parts.append("")
 
-    # Concise registry of all other tabs
-    ctx_parts.append("ALL WEBSITE TABS & MODULES OVERVIEW (Cite accurately if asked to explain the site):")
-    for tab_id, info in TABS_KNOWLEDGE.items():
-        ctx_parts.append(f"• [{info['title']}] (id: {tab_id}): {info['purpose']}")
-
-    # 28 Project Architectures + Modern Builder Ecosystem Reference
-    ctx_parts.append("")
-    ctx_parts.append("================================================================================")
-    ctx_parts.append("28 PRODUCTION ENGINEERING ARCHITECTURES AVAILABLE (15 Software + 8 Hardware + 5 Real-World RAG)")
-    ctx_parts.append("================================================================================")
+    # Exact 6 active workspace slides + Profile & Settings (SSOT)
+    ctx_parts.append("EXACT 6 ACTIVE WORKSPACE SLIDES (NEVER say Slide 07 or call Slide 04 'Project Blueprints'):")
+    ctx_parts.append("• Slide 01 [01 Overview] (id: overview): Hybrid Random Forest + evidence rubric readiness %, 5-axis skill gap telemetry, and Target Company Placement Radar.")
+    ctx_parts.append("• Slide 02 [02 JD & Resume Lab] (id: resume): Target Company JD Matcher, missing keywords, Google X-Y-Z ATS bullets, 1-Page ATS PDF export, and ATS Resume Studio PDF drag-and-drop scanner.")
+    ctx_parts.append("• Slide 03 [03 Coding & Viva Arena] (id: interview): 11-language sandboxed Live Compiler, Dynamic AI Coding Generator, Complexity Viva, Hiring Committee Verdicts, Company Mock Interview, and STAR Project Defense.")
+    ctx_parts.append("• Slide 04 [04 What-If & GitHub Proof] (id: projects): Interactive Random Forest Counterfactual ML Sliders, Fastest Path to 75%+ Tier-1 ROI Optimizer, Live GitHub Proof-of-Work Audit, and Verified Proof PDF export.")
+    ctx_parts.append("• Slide 05 [05 Dataset & Roadmap] (id: analytics): 972-record synthetic placement dataset analytics (filters, LPA rankings, CSV/PDF exports) and interactive 6-Week Strategic Placement Sprint Roadmap.")
+    ctx_parts.append("• Slide 06 [06 My Progress] (id: progress): Live ML readiness trend line, Best ATS Score, Coding Arena average, Interview average, and Roadmap Studio completion persisted in browser.")
+    ctx_parts.append("• Profile & Settings (id: profile — top-right user profile badge, NOT Slide 07): CGPA, conversion multiplier, branch, backlogs, internships, skills, and GitHub/LeetCode/LinkedIn links.")
     ctx_parts.append("")
     ctx_parts.append(get_builder_ecosystem_guide())
     return "\n".join(ctx_parts)

@@ -252,8 +252,22 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       }, 250);
     };
 
+    let tourTimers: number[] = [];
+    let lastTourSignature = "";
+    let lastTourStartedAt = 0;
+
+    const cancelGuidedTour = () => {
+      if (tourTimers.length > 0) {
+        tourTimers.forEach((id) => window.clearTimeout(id));
+        tourTimers = [];
+      }
+      lastTourSignature = "";
+      toast.dismiss("das-tour-toast");
+    };
+
     const handleDASNavigate = (e: any) => {
       if (e.detail && e.detail.tab) {
+        cancelGuidedTour();
         const rawNormalized = String(e.detail.tab).toLowerCase().trim();
         if (rawNormalized === "defense" || rawNormalized === "viva" || rawNormalized === "project-defense") {
           setInterviewMode("defense");
@@ -369,6 +383,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
       // 1. Automatic Tab Switching
       if (toolName === "navigate_dashboard_tab" && args?.tabName) {
+        cancelGuidedTour();
         const mapped = mapToValidTab(String(args.tabName));
         setActiveTab(mapped.tab);
         setFocusOnDas(false);
@@ -390,11 +405,12 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         }
       }
 
-      // 2. Automatic Blueprint Open (1 to 23)
+      // 2. Automatic Slide 04 What-If & GitHub Proof Open
       if (toolName === "open_blueprint" && args?.blueprintNumber) {
+        cancelGuidedTour();
         setActiveTab("projects");
         setFocusOnDas(false);
-        toast.success(`Opening Capstone Blueprint #${args.blueprintNumber}`);
+        toast.success(`Opening Slide 04 What-If & GitHub Proof`);
         setTimeout(() => {
           window.dispatchEvent(
             new CustomEvent("das-open-blueprint", {
@@ -433,30 +449,65 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       }
     };
 
-    let tourTimers: number[] = [];
-    const handleGuidedTour = () => {
-      tourTimers.forEach((id) => window.clearTimeout(id));
-      tourTimers = [];
-      const slides: { id: TabId; label: string }[] = [
-        { id: "overview", label: "01 Overview" },
-        { id: "resume", label: "02 JD & Resume Lab" },
-        { id: "interview", label: "03 Coding & Viva Arena" },
-        { id: "projects", label: "04 What-If & GitHub Proof" },
-        { id: "analytics", label: "05 Dataset & Roadmap" },
-        { id: "progress", label: "06 My Progress" },
-      ];
+    const ALL_TOUR_SLIDES: Record<string, { id: TabId; label: string }> = {
+      overview: { id: "overview", label: "01 Overview" },
+      resume: { id: "resume", label: "02 JD & Resume Lab" },
+      interview: { id: "interview", label: "03 Coding & Viva Arena" },
+      projects: { id: "projects", label: "04 What-If & GitHub Proof" },
+      analytics: { id: "analytics", label: "05 Dataset & Roadmap" },
+      progress: { id: "progress", label: "06 My Progress" },
+      profile: { id: "profile", label: "Profile & Settings" },
+    };
+    const DEFAULT_TOUR_ORDER: TabId[] = [
+      "overview",
+      "resume",
+      "interview",
+      "projects",
+      "analytics",
+      "progress",
+    ];
+
+    const handleGuidedTour = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail || {};
+      const requestedRaw = Array.isArray(detail.slides) ? detail.slides : [];
+      const resolvedIds: TabId[] = [];
+      for (const rawItem of requestedRaw) {
+        const mapped = mapToValidTab(String(rawItem || "")).tab;
+        if (ALL_TOUR_SLIDES[mapped] && !resolvedIds.includes(mapped)) {
+          resolvedIds.push(mapped);
+        }
+      }
+      const targetIds = resolvedIds.length > 0 ? resolvedIds : DEFAULT_TOUR_ORDER;
+      const intervalMs = Math.max(3500, Math.min(12000, Number(detail.intervalMs) || 6500));
+      const sig = targetIds.join(",");
+      const now = Date.now();
+      if (sig === lastTourSignature && now - lastTourStartedAt < 2200) {
+        return;
+      }
+
+      cancelGuidedTour();
+      lastTourSignature = sig;
+      lastTourStartedAt = now;
       setFocusOnDas(false);
-      slides.forEach((s, i) => {
-        const t = window.setTimeout(() => {
-          setActiveTab(s.id);
+
+      targetIds.forEach((slideId, i) => {
+        const meta = ALL_TOUR_SLIDES[slideId] || { id: slideId, label: slideId };
+        const applySlide = () => {
+          setActiveTab(meta.id);
           window.scrollTo({ top: 0, behavior: "smooth" });
-          toast.info(`Guided Tour · ${s.label}`, { id: "das-tour-toast" });
-        }, i * 7500);
-        tourTimers.push(t);
+          toast.info(`Guided Tour · ${meta.label}`, { id: "das-tour-toast" });
+        };
+        if (i === 0) {
+          applySlide();
+        } else {
+          const t = window.setTimeout(applySlide, i * intervalMs);
+          tourTimers.push(t);
+        }
       });
     };
-    window.addEventListener("das-guided-tour", handleGuidedTour);
 
+    window.addEventListener("das-guided-tour", handleGuidedTour);
+    window.addEventListener("das-cancel-tour", cancelGuidedTour);
     window.addEventListener("das-navigate", handleDASNavigate);
     window.addEventListener("das-navigate-tab", handleDASNavigate);
     window.addEventListener("das-open-resume-builder", handleDASResume);
@@ -467,6 +518,9 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     window.addEventListener("pathfinder:agent-action", handleAgentAction);
 
     return () => {
+      cancelGuidedTour();
+      window.removeEventListener("das-guided-tour", handleGuidedTour);
+      window.removeEventListener("das-cancel-tour", cancelGuidedTour);
       window.removeEventListener("das-navigate", handleDASNavigate);
       window.removeEventListener("das-navigate-tab", handleDASNavigate);
       window.removeEventListener("das-open-resume-builder", handleDASResume);
@@ -2323,6 +2377,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       <DashboardHeader
         activeTab={activeTab}
         setActiveTab={(tab) => {
+          window.dispatchEvent(new CustomEvent("das-cancel-tour"));
           setFocusOnDas(false);
           setActiveTab(tab);
         }}
@@ -2804,13 +2859,26 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
           }}
         />
 
-        {/* 7-Slide Workspace Switcher Pager */}
+        {/* 6-Slide Workspace Switcher Pager */}
         {!focusOnDas && WORKSPACE_SLIDES.some((s) => s.id === activeTab) && (
-          <SlideTransitionBar activeSlideId={activeTab} onSelectSlide={setActiveTab} />
+          <SlideTransitionBar
+            activeSlideId={activeTab}
+            onSelectSlide={(tab) => {
+              window.dispatchEvent(new CustomEvent("das-cancel-tour"));
+              setActiveTab(tab);
+            }}
+          />
         )}
 
         {/* Global Footer */}
-        {!focusOnDas && <Footer onNavigateTab={setActiveTab} />}
+        {!focusOnDas && (
+          <Footer
+            onNavigateTab={(tab) => {
+              window.dispatchEvent(new CustomEvent("das-cancel-tour"));
+              setActiveTab(tab);
+            }}
+          />
+        )}
       </main>
     </div>
   );

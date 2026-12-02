@@ -250,6 +250,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       restTtsAbortRef.current = null;
       speaker.stop();
       audioEngine.clearAudioQueue();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("das-cancel-tour"));
+      }
       setUserTranscript("");
       setInputText("");
       setCodeTask(null);
@@ -274,6 +277,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           dasSocket.reconnectForAccountSwitch(nextKey);
         } else if (prev !== nextKey) {
           if (!forceReset) setTranscript(getInitialGreeting(nextKey));
+          void audioEngine.prefetchPuckTts(
+            [getExactHiReply(nextKey, 0), getExactHiReply(nextKey, 1)],
+            API_BASE
+          );
           if (dasSocket.isConnected) {
             dasSocket.switchRole(nextKey);
           }
@@ -514,6 +521,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     audioEngine.unlockAudio();
     audioEngine.clearAudioQueue();
     speaker.stop();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("das-cancel-tour"));
+    }
 
     ensureSocketConnectedRef.current();
 
@@ -632,11 +642,13 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
             return;
           }
           cleanup();
+          dasSocket.muteActiveTurn(false);
           deliverSyncedReply(exactHi, () => askCoachNonceRef.current === nonce);
-        }, 1100);
+        }, 2800);
         return;
       }
       cleanup();
+      dasSocket.muteActiveTurn(false);
       deliverSyncedReply(exactHi, () => askCoachNonceRef.current === nonce);
       return;
     }
@@ -650,6 +662,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         cleanReply
       ) {
         cleanup();
+        dasSocket.muteActiveTurn(false);
         deliverSyncedReply(cleanReply, () => askCoachNonceRef.current === nonce);
       }
     };
@@ -673,7 +686,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       dasSocket.sendTextCommand(queryText);
     }
-    const fallbackDelayMs = wasSocketReady ? 900 : 150;
+    // Wait long enough for genuine gemini-3.8-live Puck WebSocket + tools on Turn 1 instead of racing to edge-tts at 900ms
+    const fallbackDelayMs = wasSocketReady ? 6500 : 1200;
     timerId = window.setTimeout(() => {
       if (
         settled ||
@@ -818,6 +832,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       rawMode: false,
       shouldSuppressEcho: () => audioEngine.isSpeaking() || dasSocket.isAgentSpeaking,
       onSpeechStart: () => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("das-cancel-tour"));
+        }
         if (!dasSocket.isAgentSpeaking && !audioEngine.isSpeaking()) {
           setTranscript("Hearing you...");
         }
