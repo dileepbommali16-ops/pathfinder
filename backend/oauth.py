@@ -223,6 +223,8 @@ def _is_allowed_origin(url: Optional[str]) -> bool:
                 pass
         # Verified exact Pathfinder production deployments (no wildcard prefix match to prevent OAuth open redirects)
         if scheme == "https" and hostname in (
+            "pathfinderdas.me",
+            "www.pathfinderdas.me",
             "pathfinder-client-fzom.vercel.app",
             "pathfinder-backend-sg.onrender.com",
         ):

@@ -1,7 +1,7 @@
 const keyCooldownUntil = new Map();
 let preferredKey = "";
 
-function markKeyRateLimited(apiKey, cooldownMs = 600000) {
+function markKeyRateLimited(apiKey, cooldownMs = 45000) {
   if (!apiKey) return;
   const until = Date.now() + cooldownMs;
   if (until > (keyCooldownUntil.get(apiKey) || 0)) {

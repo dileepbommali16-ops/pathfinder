@@ -236,6 +236,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=list({
         *settings.allowed_origins,
+        "https://pathfinderdas.me",
+        "https://www.pathfinderdas.me",
         "https://pathfinder-client-fzom.vercel.app",
         "https://pathfinder-backend-sg.onrender.com",
     }),

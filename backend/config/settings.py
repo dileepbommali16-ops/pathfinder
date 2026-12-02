@@ -62,6 +62,8 @@ class Settings:
         # CORS Origins (Vercel Frontend + Render Cloud Service)
         frontend_env = os.getenv("FRONTEND_URL", "").strip()
         origins = [
+            "https://pathfinderdas.me",
+            "https://www.pathfinderdas.me",
             "https://pathfinder-client-fzom.vercel.app",
         ]
         if frontend_env:
