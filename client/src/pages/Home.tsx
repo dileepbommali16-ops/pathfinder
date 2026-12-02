@@ -10,7 +10,6 @@ import { CohortExplorer, CohortAnalyticsData } from "@/components/dashboard/Coho
 import { ResumeStudio, ResumeFeedbackData } from "@/components/dashboard/ResumeStudio";
 import { SignInPage } from "@/components/auth/SignInPage";
 import { ComputeLandingPage } from "@/components/landing/ComputeLandingPage";
-import { ProjectRecommender } from "@/components/dashboard/ProjectRecommender";
 import { RoleIntelligence } from "@/components/dashboard/RoleIntelligence";
 import { BranchIntelligence } from "@/components/dashboard/BranchIntelligence";
 import { SkillIntelligence } from "@/components/dashboard/SkillIntelligence";
@@ -32,11 +31,18 @@ import {
 } from "@/types/profile";
 import { SectionHeader } from "@/components/dashboard/SectionHeader";
 import { FALLBACK_COHORT_ANALYTICS } from "@/lib/fallbackData";
-import { recordProgressEvent } from "@/lib/progressTracker";
+import { recordProgressEvent, PROGRESS_UPDATED_EVENT } from "@/lib/progressTracker";
+import {
+  startSessionMonitor,
+  recordSlideVisit,
+  clearSessionMonitor,
+  getActivitySnapshot,
+} from "@/lib/activityMonitor";
 import { MyProgressJourney } from "@/components/dashboard/MyProgressJourney";
 import { getCareerAgentResponse, buildRagGeminiSystemPrompt } from "@/lib/careerAgent";
 import { geminiLive } from "@/agent/geminiLive";
 import { audioEngine } from "@/agent/audioIO";
+import { presenterEngine, PresenterState } from "@/agent/presenterEngine";
 import {
   handleAuthLoginDetected,
   initAuthMode,
@@ -45,22 +51,7 @@ import {
   getRememberedGuestName,
   clearRememberedGuestName,
 } from "@/lib/auth";
-import {
-  Sparkles,
-  ArrowRight,
-  CheckCircle2,
-  Compass,
-  Lightbulb,
-  TrendingUp,
-  FileText,
-  GraduationCap,
-  User,
-  Target,
-  Loader2,
-  Mic,
-  Building2,
-  LayoutDashboard,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { getApiBase, API_BASE, fetchWithTimeout, api, getSessionId } from "@/lib/apiClient";
 import { getTabKnowledge } from "@/lib/siteKnowledge";
 import { Footer } from "@/components/dashboard/Footer";
@@ -127,6 +118,9 @@ function isDemoSampleProfile(p: StudentProfileState | null | undefined): boolean
 }
 
 export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
+  const [presenterState, setPresenterState] = useState<PresenterState>(() => presenterEngine.getState());
+  useEffect(() => presenterEngine.subscribe(setPresenterState), []);
+
   const [activeTab, setActiveTab] = useState<TabId>(() => {
     if (initialTab) return initialTab;
     if (typeof window !== "undefined") {
@@ -212,8 +206,9 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         roles: { tab: "roles" },
         "role-intelligence": { tab: "roles" },
         "company-radar": { tab: "overview", scrollId: "career-company-radar" },
-        "what-if": { tab: "overview", scrollId: "what-if-simulator" },
-        whatif: { tab: "overview", scrollId: "what-if-simulator" },
+        "what-if": { tab: "projects" },
+        whatif: { tab: "projects" },
+        "github-proof": { tab: "projects" },
         skills: { tab: "skills" },
         roadmap: { tab: "analytics", scrollId: "sprint-roadmap" },
         projects: { tab: "projects" },
@@ -262,12 +257,22 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         tourTimers = [];
       }
       lastTourSignature = "";
+      presenterEngine.stop();
       toast.dismiss("das-tour-toast");
+    };
+
+    const handlePresenterSubtab = (ev: Event) => {
+      const ws = (ev as CustomEvent)?.detail?.workspace;
+      if (ws === "coding" || ws === "mock") {
+        setInterviewWorkspace(ws);
+      }
     };
 
     const handleDASNavigate = (e: any) => {
       if (e.detail && e.detail.tab) {
-        cancelGuidedTour();
+        if (!e.detail.fromPresenter) {
+          cancelGuidedTour();
+        }
         const rawNormalized = String(e.detail.tab).toLowerCase().trim();
         if (rawNormalized === "defense" || rawNormalized === "viva" || rawNormalized === "project-defense") {
           setInterviewMode("defense");
@@ -281,7 +286,11 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         const mapped = mapToValidTab(e.detail.tab);
         setActiveTab(mapped.tab);
         setFocusOnDas(false);
-        scrollToElement(e.detail.scrollTarget || e.detail.targetId || mapped.scrollId);
+        if (e.detail.fromPresenter) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          scrollToElement(e.detail.scrollTarget || e.detail.targetId || mapped.scrollId);
+        }
       }
     };
 
@@ -384,6 +393,16 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       // 1. Automatic Tab Switching
       if (toolName === "navigate_dashboard_tab" && args?.tabName) {
         cancelGuidedTour();
+        const rawNormalized = String(args.tabName).toLowerCase().trim();
+        if (rawNormalized === "defense" || rawNormalized === "viva" || rawNormalized === "project-defense") {
+          setInterviewMode("defense");
+          setInterviewWorkspace("mock");
+        } else if (rawNormalized === "mock-interview" || rawNormalized === "mock_interview") {
+          setInterviewMode("company");
+          setInterviewWorkspace("mock");
+        } else if (rawNormalized === "interview" || rawNormalized === "coding-arena" || rawNormalized === "live-coding") {
+          setInterviewWorkspace("coding");
+        }
         const mapped = mapToValidTab(String(args.tabName));
         setActiveTab(mapped.tab);
         setFocusOnDas(false);
@@ -489,25 +508,13 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       lastTourSignature = sig;
       lastTourStartedAt = now;
       setFocusOnDas(false);
-
-      targetIds.forEach((slideId, i) => {
-        const meta = ALL_TOUR_SLIDES[slideId] || { id: slideId, label: slideId };
-        const applySlide = () => {
-          setActiveTab(meta.id);
-          window.scrollTo({ top: 0, behavior: "smooth" });
-          toast.info(`Guided Tour · ${meta.label}`, { id: "das-tour-toast" });
-        };
-        if (i === 0) {
-          applySlide();
-        } else {
-          const t = window.setTimeout(applySlide, i * intervalMs);
-          tourTimers.push(t);
-        }
-      });
+      // Live PPT Presenter Mode: starts on Slide 1 and advances/spotlights IN SYNC as DAS speaks
+      presenterEngine.startPresentation(targetIds, Math.max(7000, intervalMs));
     };
 
     window.addEventListener("das-guided-tour", handleGuidedTour);
     window.addEventListener("das-cancel-tour", cancelGuidedTour);
+    window.addEventListener("das-presenter-subtab", handlePresenterSubtab);
     window.addEventListener("das-navigate", handleDASNavigate);
     window.addEventListener("das-navigate-tab", handleDASNavigate);
     window.addEventListener("das-open-resume-builder", handleDASResume);
@@ -521,6 +528,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       cancelGuidedTour();
       window.removeEventListener("das-guided-tour", handleGuidedTour);
       window.removeEventListener("das-cancel-tour", cancelGuidedTour);
+      window.removeEventListener("das-presenter-subtab", handlePresenterSubtab);
       window.removeEventListener("das-navigate", handleDASNavigate);
       window.removeEventListener("das-navigate-tab", handleDASNavigate);
       window.removeEventListener("das-open-resume-builder", handleDASResume);
@@ -1017,33 +1025,71 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     };
   }, []);
 
-  // Continuously broadcast active slide & user profile context to the persistent 24/7 DAS Co-Pilot
+  // Continuously broadcast live login-to-logout activity, active slide & profile telemetry to DAS (MERGING — never wiping compiler/click state!)
   useEffect(() => {
     const knowledge = getTabKnowledge(activeTab);
-    const liveContext = {
-      activeTab,
-      tabTitle: knowledge?.title || activeTab,
-      purpose: knowledge?.purpose || "",
-      howToExplain: knowledge?.howToUse || "",
-      widgetsShown: knowledge?.widgets || [],
-      focusOnDas,
-      isAuthenticated,
-      honorific: getUserRole(),
-      userName: username,
-      userEmail: email,
-      readinessChance: prediction.chance,
-      tone: prediction.tone,
-      branch: profile.branch,
-      cgpa: profile.cgpa,
-      backlogs: profile.backlogs,
-      internships: profile.internships,
-      projectsCount: profile.projectsCount,
-      targetRole: profile.targetRole,
-      skillsSample: (profile.technicalSkills || []).slice(0, 8),
-      timestamp: Date.now(),
+    if (isAuthenticated) {
+      startSessionMonitor({
+        userEmail: email,
+        userName: username,
+        role: getUserRole(),
+      });
+      recordSlideVisit(activeTab, knowledge?.title);
+    }
+
+    const publishContext = () => {
+      const prev =
+        typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__
+          ? (window as any).__DAS_PAGE_CONTEXT__
+          : {};
+      const act = getActivitySnapshot();
+      const liveContext = {
+        ...prev,
+        activeTab,
+        tabTitle: knowledge?.title || activeTab,
+        purpose: knowledge?.purpose || "",
+        howToExplain: knowledge?.howToUse || "",
+        widgetsShown: knowledge?.widgets || [],
+        focusOnDas,
+        isAuthenticated,
+        honorific: getUserRole(),
+        userName: username,
+        userEmail: email,
+        readinessChance: prediction.chance,
+        tone: prediction.tone,
+        strengths: (prediction.strengths || []).slice(0, 4),
+        priorities: (prediction.priorities || []).slice(0, 4),
+        branch: profile.branch,
+        cgpa: profile.cgpa,
+        backlogs: profile.backlogs,
+        internships: profile.internships,
+        coding: profile.coding,
+        communication: profile.communication,
+        projectsCount: profile.projectsCount,
+        certificationsCount: (profile.certifications || []).length,
+        githubVerifiedScore: profile.githubVerifiedScore ?? null,
+        targetRole: profile.targetRole,
+        skillsSample: (profile.technicalSkills || []).slice(0, 10),
+        sessionMinutes: act.sessionMinutes,
+        visitedSlides: act.visitedSlides,
+        recentActions: act.recentActions,
+        bestAts: act.bestAts,
+        arenaAvg: act.arenaAvg,
+        arenaCount: act.arenaCount,
+        interviewAvg: act.interviewAvg,
+        interviewCount: act.interviewCount,
+        roadmapWeeksDone: act.roadmapWeeksDone,
+        timestamp: Date.now(),
+      };
+      (window as any).__DAS_PAGE_CONTEXT__ = liveContext;
+      window.dispatchEvent(new CustomEvent("das:page-context", { detail: liveContext }));
     };
-    (window as any).__DAS_PAGE_CONTEXT__ = liveContext;
-    window.dispatchEvent(new CustomEvent("das:page-context", { detail: liveContext }));
+
+    publishContext();
+    window.addEventListener(PROGRESS_UPDATED_EVENT, publishContext);
+    return () => {
+      window.removeEventListener(PROGRESS_UPDATED_EVENT, publishContext);
+    };
   }, [
     activeTab,
     focusOnDas,
@@ -1052,11 +1098,17 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     email,
     prediction.chance,
     prediction.tone,
+    prediction.strengths,
+    prediction.priorities,
     profile.branch,
     profile.cgpa,
     profile.backlogs,
     profile.internships,
+    profile.coding,
+    profile.communication,
     profile.projectsCount,
+    profile.certifications,
+    profile.githubVerifiedScore,
     profile.targetRole,
     profile.technicalSkills,
   ]);
@@ -1186,7 +1238,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
             ? getRememberedGuestName()
               ? `Hi ${getRememberedGuestName()}! How can I help you today?`
               : "Hi! Welcome to Pathfinder! May I know your name?"
-            : `Hi ${role}! What's up?`,
+            : `Hi ${role}! What can I do for you?`,
       },
     ]);
     if (typeof window !== "undefined") {
@@ -2266,6 +2318,14 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     localStorage.removeItem("das_mode");
     localStorage.removeItem("das_honorific_override");
     clearRememberedGuestName();
+    clearSessionMonitor();
+    if (typeof window !== "undefined") {
+      (window as any).__DAS_PAGE_CONTEXT__ = {
+        isAuthenticated: false,
+        activeTab: "login",
+        timestamp: Date.now(),
+      };
+    }
     setIsAuthenticated(false);
     setAuthView("landing");
     setActiveTab("profile");
@@ -2335,7 +2395,6 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     return (
       <div className="flex min-h-screen w-full items-center justify-center bg-transparent text-[#f8fafc]">
         <p className="animate-pulse text-sm font-medium tracking-wide">Signing you in...</p>
-        ${focusOnDas || isDasSpeaking ? "opacity-100" : "opacity-0 pointer-events-none"}
       </div>
     );
   }
@@ -2366,10 +2425,10 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   // 2. MAIN DASHBOARD & PLATFORM NAVIGATION
   return (
     <div className="pathfinder-dashboard relative min-h-screen bg-transparent text-[#f8fafc] selection:bg-[#ffffff]/35 selection:text-[#f8fafc] font-sans overflow-x-hidden">
-      {isGlobalServerWakingUp && (
+      {(isGlobalServerWakingUp || isServerWakingUp) && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 rounded-full border border-[#242429] bg-[#000000]/95 px-4 py-2 text-xs font-medium text-[#f8fafc] shadow-[0_4px_24px_rgba(0,0,0,0.8)] backdrop-blur-xl animate-in fade-in slide-in-from-top-2 duration-300">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-[#ffffff]" />
-          <span>Waking up the server, this can take up to a minute...</span>
+          <span>Connecting to backend — predictions will load automatically...</span>
         </div>
       )}
 
@@ -2387,26 +2446,39 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         userRole={userRole}
       />
 
-      {isServerWakingUp && (
-        <div className="relative z-40 border-b border-[#242429] bg-[#000000] px-4 py-2 text-center text-xs font-medium text-[#f8fafc] backdrop-blur-md">
-          <div className="mx-auto flex max-w-7xl items-center justify-center gap-2">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75"></span>
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-white"></span>
+      {/* Live PPT Presenter Pill (shown while DAS actively presents & spotlights sections in sync with speech) */}
+      {presenterState.active && !focusOnDas && (
+        <div
+          data-das-ignore="true"
+          className="fixed top-[72px] left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5 rounded-full border border-[#5BC0DE]/40 bg-[#09090B]/95 px-4 py-1.5 text-xs text-[#FAFAFA] shadow-[0_8px_32px_rgba(0,0,0,0.65)] backdrop-blur-md"
+        >
+          <span className="h-2 w-2 rounded-full bg-[#5BC0DE] animate-pulse shrink-0" />
+          <span className="font-semibold tracking-tight">DAS Presenting</span>
+          <span className="text-[#8A8A92]">·</span>
+          <span className="font-mono text-[11px] text-[#D4D4D8] truncate max-w-[200px] sm:max-w-xs">
+            {presenterState.slideLabel}
+            {presenterState.sectionLabel ? ` — ${presenterState.sectionLabel}` : ""}
+          </span>
+          {presenterState.totalSteps > 1 && (
+            <span className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-[10px] text-[#A1A1AA] tabular-nums">
+              {presenterState.stepIndex}/{presenterState.totalSteps}
             </span>
-            <span>
-              Connecting to cloud backend... (free-tier servers take ~15-20s on first load). All
-              predictions will populate automatically.
-            </span>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent("das-cancel-tour"))}
+            className="ml-1 rounded-full border border-white/[0.14] bg-[#141419] px-2.5 py-0.5 text-[10px] font-medium text-[#FAFAFA] hover:bg-[#1E1E26] transition-colors cursor-pointer"
+          >
+            Stop
+          </button>
         </div>
       )}
 
       {/* Main Container (reserves right stage width only in docked mode on xl: 1280px+) */}
       <main
-        className={`relative z-10 mx-auto px-5 pt-8 pb-24 sm:px-8 lg:pt-10 transition-[padding] duration-200 ${dasLayoutMode === "docked" && isStageDockedOpen && !focusOnDas
-          ? "max-w-[1680px] xl:pr-[396px] 2xl:pr-[436px]"
-          : "max-w-[1400px] sm:px-10"
+        className={`relative z-10 mx-auto w-full px-4 pt-7 pb-16 sm:px-6 lg:px-8 lg:pt-9 transition-[padding] duration-200 ${dasLayoutMode === "docked" && isStageDockedOpen && !focusOnDas
+          ? "max-w-[1920px] xl:pr-[396px] 2xl:pr-[436px]"
+          : "max-w-[1760px]"
           }`}
       >
         {!focusOnDas && (
@@ -2451,7 +2523,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
           </div>
         )}
         <div
-          className={`transition-all duration-300 ${focusOnDas
+          className={`transition-[opacity,filter] duration-300 ${focusOnDas
             ? "opacity-[0.12] blur-[2px] pointer-events-none select-none"
             : dasLayoutMode === "background" && isDasSpeaking
               ? "opacity-70 pointer-events-auto"
@@ -2585,21 +2657,25 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 </div>
 
                 {interviewWorkspace === "coding" ? (
-                  <LiveCodingInterviewArena
-                    profile={profile}
-                    apiBase={API_BASE}
-                    customChallenge={arenaCustomChallenge}
-                    onAskCoach={(q) => handleAskCoach(q, "interview", "Live Coding & Voice Viva Arena")}
-                  />
+                  <div id="coding-arena-panel">
+                    <LiveCodingInterviewArena
+                      profile={profile}
+                      apiBase={API_BASE}
+                      customChallenge={arenaCustomChallenge}
+                      onAskCoach={(q) => handleAskCoach(q, "interview", "Live Coding & Voice Viva Arena")}
+                    />
+                  </div>
                 ) : (
-                  <MockInterviewConsole
-                    profile={profile}
-                    initialCompany={interviewCompany}
-                    initialRole={interviewRole}
-                    initialMode={interviewMode}
-                    onNavigateTab={(tab) => setActiveTab(tab as TabId)}
-                    onAskCoach={handleAskCoach}
-                  />
+                  <div id="mock-interview-panel">
+                    <MockInterviewConsole
+                      profile={profile}
+                      initialCompany={interviewCompany}
+                      initialRole={interviewRole}
+                      initialMode={interviewMode}
+                      onNavigateTab={(tab) => setActiveTab(tab as TabId)}
+                      onAskCoach={handleAskCoach}
+                    />
+                  </div>
                 )}
               </motion.div>
             )}
@@ -2655,7 +2731,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               </motion.div>
             )}
 
-            {/* TAB 5: ANALYTICS (Cohort Analytics + 6-Week Roadmap + Branch Trends) */}
+            {/* SLIDE 05: DATASET & ROADMAP (Personal 6-Week Sprint FIRST -> 972-Record Synthetic Dataset Explorer) */}
             {activeTab === "analytics" && (
               <motion.div
                 key="analytics"
@@ -2667,30 +2743,44 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 transition={{ duration: 0.12 }}
                 className="space-y-16 sm:space-y-20"
               >
-                <CohortExplorer
-                  analytics={cohortAnalytics}
-                  filters={cohortFilters}
-                  onFilterChange={(newFilters) => {
-                    setCohortFilters(newFilters);
-                    fetchCohortAnalytics(newFilters);
-                  }}
-                  onSummarizeAI={handleSummarizeCohort}
-                  isSummarizing={isSummarizingCohort}
-                  aiInsight={cohortInsight}
-                  onDownloadCSV={handleDownloadCSV}
-                  onDownloadPDF={handleDownloadPDF}
-                />
-                <div id="sprint-roadmap">
+                <section id="sprint-roadmap" data-das-section="sprint-roadmap" className="space-y-6">
+                  <SectionHeader
+                    title="6-Week Strategic Placement Roadmap"
+                    description="Actionable weekly milestones tailored to your branch, skills, and target role."
+                    badge="1 of 2 · Sprint Plan"
+                    accent="cyan"
+                  />
                   <RoadmapVisualizer
                     roadmap={roadmap}
                     isLoading={isRoadmapLoading}
                     onRegenerate={fetchRoadmap}
                   />
-                </div>
+                </section>
+                <section id="cohort-explorer" data-das-section="dataset-analytics" className="space-y-6">
+                  <SectionHeader
+                    title="972-Record Synthetic Placement Dataset"
+                    description="Explore branch placement rates, LPA salary bands, and skill correlations across 9 engineering disciplines."
+                    badge="2 of 2 · Dataset Benchmarks"
+                    accent="purple"
+                  />
+                  <CohortExplorer
+                    analytics={cohortAnalytics}
+                    filters={cohortFilters}
+                    onFilterChange={(newFilters) => {
+                      setCohortFilters(newFilters);
+                      fetchCohortAnalytics(newFilters);
+                    }}
+                    onSummarizeAI={handleSummarizeCohort}
+                    isSummarizing={isSummarizingCohort}
+                    aiInsight={cohortInsight}
+                    onDownloadCSV={handleDownloadCSV}
+                    onDownloadPDF={handleDownloadPDF}
+                  />
+                </section>
               </motion.div>
             )}
 
-            {/* TAB 6: MY PROGRESS JOURNEY (real user activity only) */}
+            {/* SLIDE 06: MY PROGRESS JOURNEY (real user activity only) */}
             {activeTab === "progress" && (
               <motion.div
                 key="progress"
@@ -2706,7 +2796,13 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                   currentChance={prediction.chance}
                   currentLabel={prediction.label}
                   onNavigateTab={(tab) => {
-                    setActiveTab(tab as TabId);
+                    if (tab === "mock-interview" || tab === "defense") {
+                      setInterviewMode(tab === "defense" ? "defense" : "company");
+                      setInterviewWorkspace("mock");
+                      setActiveTab("interview");
+                    } else {
+                      setActiveTab(tab as TabId);
+                    }
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
                   onAskCoach={(q) => handleAskCoach(q, "progress", "My Progress Journey")}
@@ -2714,7 +2810,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               </motion.div>
             )}
 
-            {/* TAB 7: PROFILE */}
+            {/* PROFILE & SETTINGS (Top-right user profile badge — not Slide 07) */}
             {activeTab === "profile" && (
               <motion.div
                 key="profile"
@@ -2755,61 +2851,77 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               </motion.div>
             )}
 
-            {/* RESUME STUDIO (2. JD & Resume Tailor) */}
+            {/* SLIDE 02: JD & RESUME LAB (Audit actual Resume FIRST -> Tailor to Target JD SECOND) */}
             {activeTab === "resume" && (
               <motion.div
                 key="resume"
                 data-slide-theme="dashboard-black-plum"
+                data-das-id="resume-lab"
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.12 }}
                 className="space-y-16 sm:space-y-20"
               >
-                <JDCustomTailor
-                  profile={profile}
-                  apiBase={API_BASE}
-                  onAskCoach={(q) => handleAskCoach(q, "resume", "1-Click JD to Custom Prep & Resume Tailor")}
-                  onAddSkillsToProfile={(newSkills) => {
-                    const updatedSkills = Array.from(
-                      new Set([...(profile.technicalSkills || []), ...newSkills])
-                    );
-                    const merged = { ...profile, technicalSkills: updatedSkills, skills: updatedSkills };
-                    setProfile(merged);
-                    handleSaveProfile(merged);
-                    fetchPrediction(merged);
-                  }}
-                  onOpenOnePageResume={() => setShowOnePageResume(true)}
-                  onLaunchInCodingArena={(challenge) => {
-                    setArenaCustomChallenge(challenge);
-                    setInterviewWorkspace("coding");
-                    setActiveTab("interview");
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                />
-                <ResumeStudio
-                  feedback={resumeFeedback}
-                  onAnalyze={handleAnalyzeResume}
-                  isLoading={isAnalyzingResume}
-                  onDownloadFeedbackPDF={handleDownloadResumePDF}
-                  onApplyResumeSkills={(skills) => {
-                    const updatedSkills = Array.from(
-                      new Set([...(profile.technicalSkills || []), ...skills])
-                    );
-                    const merged = { ...profile, technicalSkills: updatedSkills, skills: updatedSkills };
-                    setProfile(merged);
-                    handleSaveProfile(merged);
-                    fetchPrediction(merged);
-                  }}
-                />
+                <section id="ats-resume-studio" data-das-section="ats-resume-studio" className="space-y-6">
+                  <SectionHeader
+                    title="ATS Resume Audit & Score"
+                    description="Upload your PDF or paste resume text first to measure ATS compatibility, keyword gaps, and X-Y-Z impact rewrites."
+                    badge="1 of 2 · Resume Scan"
+                    accent="cyan"
+                  />
+                  <ResumeStudio
+                    feedback={resumeFeedback}
+                    onAnalyze={handleAnalyzeResume}
+                    isLoading={isAnalyzingResume}
+                    onDownloadFeedbackPDF={handleDownloadResumePDF}
+                    onApplyResumeSkills={(skills) => {
+                      const updatedSkills = Array.from(
+                        new Set([...(profile.technicalSkills || []), ...skills])
+                      );
+                      const merged = { ...profile, technicalSkills: updatedSkills, skills: updatedSkills };
+                      setProfile(merged);
+                      void handleSaveProfile(merged);
+                    }}
+                  />
+                </section>
+                <section id="jd-custom-tailor" data-das-section="jd-custom-tailor" className="space-y-6">
+                  <SectionHeader
+                    title="Target Company JD Matcher & 1-Page Export"
+                    description="Paste any job description to inspect matched vs missing keywords, craft Google X-Y-Z bullets, or export your 1-page ATS resume."
+                    badge="2 of 2 · JD Tailor"
+                    accent="purple"
+                  />
+                  <JDCustomTailor
+                    profile={profile}
+                    apiBase={API_BASE}
+                    onAskCoach={(q) => handleAskCoach(q, "resume", "JD & Resume Lab")}
+                    onAddSkillsToProfile={(newSkills) => {
+                      const updatedSkills = Array.from(
+                        new Set([...(profile.technicalSkills || []), ...newSkills])
+                      );
+                      const merged = { ...profile, technicalSkills: updatedSkills, skills: updatedSkills };
+                      setProfile(merged);
+                      void handleSaveProfile(merged);
+                    }}
+                    onOpenOnePageResume={() => setShowOnePageResume(true)}
+                    onLaunchInCodingArena={(challenge) => {
+                      setArenaCustomChallenge(challenge);
+                      setInterviewWorkspace("coding");
+                      setActiveTab("interview");
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  />
+                </section>
               </motion.div>
             )}
 
-            {/* PROJECTS */}
+            {/* SLIDE 04: WHAT-IF & GITHUB PROOF */}
             {activeTab === "projects" && (
               <motion.div
                 key="projects"
                 data-slide-theme="dashboard-black-plum"
+                data-das-id="what-if-github"
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
@@ -2818,8 +2930,18 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               >
                 <WhatIfGitHubSimulator
                   profile={profile}
+                  baselineChance={prediction.chance ?? undefined}
                   apiBase={API_BASE}
-                  onAskCoach={handleAskCoach}
+                  onAskCoach={(q) => handleAskCoach(q, "projects", "What-If & GitHub Proof")}
+                  onGitHubVerified={(gh) => {
+                    const merged = {
+                      ...profile,
+                      githubUrl: gh.repoUrl || (gh.username ? `https://github.com/${gh.username}` : profile.githubUrl),
+                      githubVerifiedScore: gh.authenticityScore,
+                    };
+                    setProfile(merged);
+                    void handleSaveProfile(merged);
+                  }}
                 />
               </motion.div>
             )}
@@ -2869,17 +2991,17 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
             }}
           />
         )}
-
-        {/* Global Footer */}
-        {!focusOnDas && (
-          <Footer
-            onNavigateTab={(tab) => {
-              window.dispatchEvent(new CustomEvent("das-cancel-tour"));
-              setActiveTab(tab);
-            }}
-          />
-        )}
       </main>
+
+      {/* Global Footer (full-bleed border, edge-aligned with header & workspace) */}
+      {!focusOnDas && (
+        <Footer
+          onNavigateTab={(tab) => {
+            window.dispatchEvent(new CustomEvent("das-cancel-tour"));
+            setActiveTab(tab);
+          }}
+        />
+      )}
     </div>
   );
 }

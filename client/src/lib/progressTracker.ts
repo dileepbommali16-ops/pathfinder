@@ -36,8 +36,11 @@ export const getProgressStorageKey = (): string => `pathfinder_progress_log_v1_$
 export const getRoadmapCompletedCount = (): number => {
   if (typeof window === "undefined") return 0;
   try {
-    const email = (localStorage.getItem("userEmail") || "guest").trim().toLowerCase() || "guest";
-    const saved = localStorage.getItem(`pathfinder_roadmap_completed_v1_${email}`);
+    const id = getIdentity();
+    const rawEmail = (localStorage.getItem("userEmail") || "").trim().toLowerCase();
+    const saved =
+      localStorage.getItem(`pathfinder_roadmap_completed_v1_${id}`) ||
+      (rawEmail ? localStorage.getItem(`pathfinder_roadmap_completed_v1_${rawEmail}`) : null);
     if (!saved) return 0;
     const parsed = JSON.parse(saved) as Record<string, boolean>;
     return Object.values(parsed).filter(Boolean).length;

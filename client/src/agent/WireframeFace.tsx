@@ -14,10 +14,36 @@ import {
 export interface WireframeFaceProps {
   scale?: [number, number, number];
   position?: [number, number, number];
+  state?: "idle" | "listening" | "thinking" | "speaking";
+  isListening?: boolean;
 }
 
 const DEFAULT_SCALE: [number, number, number] = [1.22, 1.22, 1.22];
 const DEFAULT_POSITION: [number, number, number] = [0, 0.08, 0];
+const FACECAP_MODEL_URL = "/models/facecap.glb";
+
+let cachedFacecapBufferPromise: Promise<ArrayBuffer> | null = null;
+
+/**
+ * Pre-fetches facecap.glb and initializes MeshoptDecoder ahead of dashboard entry
+ * so the full 3D head + eyes + shoulders hologram appears all at once with zero half-load flash.
+ */
+export function preloadFacecapModel(): Promise<ArrayBuffer> | null {
+  if (typeof window === "undefined" || typeof fetch === "undefined") return null;
+  if (!cachedFacecapBufferPromise) {
+    void Promise.resolve(MeshoptDecoder.ready).catch(() => { });
+    cachedFacecapBufferPromise = fetch(FACECAP_MODEL_URL, { cache: "force-cache" })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .catch((err) => {
+        cachedFacecapBufferPromise = null;
+        throw err;
+      });
+  }
+  return cachedFacecapBufferPromise;
+}
 
 /**
  * Computes true neutral rest-pose world bounds from mesh vertex buffers (ignoring morph target inflation)
@@ -53,6 +79,10 @@ function computeRestPoseBox(root: THREE.Object3D): THREE.Box3 {
 export const WireframeFace: React.FC<WireframeFaceProps> = React.memo((props: WireframeFaceProps) => {
   const scale: [number, number, number] = props.scale ?? DEFAULT_SCALE;
   const position: [number, number, number] = props.position ?? DEFAULT_POSITION;
+  const stateRef = useRef<"idle" | "listening" | "thinking" | "speaking">(props.state ?? "idle");
+  const isListeningRef = useRef<boolean>(Boolean(props.isListening));
+  stateRef.current = props.state ?? "idle";
+  isListeningRef.current = Boolean(props.isListening);
 
   const rootGroupRef = useRef<THREE.Group>(null);
   const headPivotRef = useRef<THREE.Group>(null);
@@ -78,6 +108,9 @@ export const WireframeFace: React.FC<WireframeFaceProps> = React.memo((props: Wi
   const pendingDoubleBlink = useRef<boolean>(false);
   const wasSpeakingRef = useRef<boolean>(false);
   const elapsedRef = useRef<number>(0);
+  const gazeTimerRef = useRef<number>(1.4);
+  const gazeTargetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const gazeCurrentRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const materials = useMemo(() => {
     const headMat = createHologramScanMaterial(sharedUniforms.current, { isHead: true });
@@ -92,133 +125,153 @@ export const WireframeFace: React.FC<WireframeFaceProps> = React.memo((props: Wi
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
 
-    loader.load(
-      "/models/facecap.glb",
-      (gltf) => {
-        if (cancelled) return;
-        const scene = gltf.scene;
+    const processLoadedGltf = (gltf: any) => {
+      if (cancelled) return;
+      const scene = gltf.scene;
 
-        // Normalize rest-pose head height cleanly to 1.12 world units seated flush on anatomical neck (+0.18 center -> -0.38 chin)
-        const rawBox = computeRestPoseBox(scene);
-        const rawSize = rawBox.getSize(new THREE.Vector3());
-        const targetHeight = 1.12;
-        const normScale = rawSize.y > 0.001 ? targetHeight / rawSize.y : 1;
-        scene.scale.multiplyScalar(normScale);
+      // Normalize rest-pose head height cleanly to 1.12 world units seated flush on anatomical neck (+0.18 center -> -0.38 chin)
+      const rawBox = computeRestPoseBox(scene);
+      const rawSize = rawBox.getSize(new THREE.Vector3());
+      const targetHeight = 1.12;
+      const normScale = rawSize.y > 0.001 ? targetHeight / rawSize.y : 1;
+      scene.scale.multiplyScalar(normScale);
 
-        const normBox = computeRestPoseBox(scene);
-        const normCenter = normBox.getCenter(new THREE.Vector3());
-        scene.position.x -= normCenter.x;
-        scene.position.z -= normCenter.z;
-        scene.position.y += 0.18 - normCenter.y;
-        scene.updateMatrixWorld(true);
+      const normBox = computeRestPoseBox(scene);
+      const normCenter = normBox.getCenter(new THREE.Vector3());
+      scene.position.x -= normCenter.x;
+      scene.position.z -= normCenter.z;
+      scene.position.y += 0.18 - normCenter.y;
+      scene.updateMatrixWorld(true);
 
-        const worldVert = new THREE.Vector3();
+      const worldVert = new THREE.Vector3();
 
-        let teethMinY = -0.175;
-        let teethMaxY = -0.055;
-        let teethMidY = -0.115;
-        let teethMaxZ = 0.44;
-        scene.traverse((obj) => {
-          if ((obj as THREE.Mesh).isMesh) {
-            const m = obj as THREE.Mesh;
-            const full = `${(m.parent?.name || "").toLowerCase()}:${(m.name || "").toLowerCase()}`;
-            if (full.includes("teeth") && m.geometry?.attributes?.position) {
-              const tPos = m.geometry.attributes.position;
-              const tBox = new THREE.Box3();
-              for (let i = 0; i < tPos.count; i++) {
-                worldVert.fromBufferAttribute(tPos, i).applyMatrix4(m.matrixWorld);
-                tBox.expandByPoint(worldVert);
-              }
-              if (!tBox.isEmpty()) {
-                teethMinY = tBox.min.y;
-                teethMaxY = tBox.max.y;
-                teethMidY = (teethMinY + teethMaxY) * 0.5;
-                teethMaxZ = tBox.max.z;
-              }
+      let teethMinY = -0.175;
+      let teethMaxY = -0.055;
+      let teethMidY = -0.115;
+      let teethMaxZ = 0.44;
+      scene.traverse((obj: THREE.Object3D) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const m = obj as THREE.Mesh;
+          const full = `${(m.parent?.name || "").toLowerCase()}:${(m.name || "").toLowerCase()}`;
+          if (full.includes("teeth") && m.geometry?.attributes?.position) {
+            const tPos = m.geometry.attributes.position;
+            const tBox = new THREE.Box3();
+            for (let i = 0; i < tPos.count; i++) {
+              worldVert.fromBufferAttribute(tPos, i).applyMatrix4(m.matrixWorld);
+              tBox.expandByPoint(worldVert);
+            }
+            if (!tBox.isEmpty()) {
+              teethMinY = tBox.min.y;
+              teethMaxY = tBox.max.y;
+              teethMidY = (teethMinY + teethMaxY) * 0.5;
+              teethMaxZ = tBox.max.z;
             }
           }
-        });
+        }
+      });
 
-        scene.traverse((obj) => {
-          if ((obj as THREE.Mesh).isMesh) {
-            const mesh = obj as THREE.Mesh;
-            const nodeName = (mesh.name || "").toLowerCase();
-            const parentName = (mesh.parent?.name || "").toLowerCase();
-            const fullName = `${parentName}:${nodeName}`;
-            const posAttr = mesh.geometry?.attributes?.position;
+      scene.traverse((obj: THREE.Object3D) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          const nodeName = (mesh.name || "").toLowerCase();
+          const parentName = (mesh.parent?.name || "").toLowerCase();
+          const fullName = `${parentName}:${nodeName}`;
+          const posAttr = mesh.geometry?.attributes?.position;
 
-            if (fullName.includes("eye")) {
-              mesh.material = materials.redEyeMat;
-            } else if (fullName.includes("teeth")) {
-              if (posAttr) {
-                const lowerFlags = new Float32Array(posAttr.count);
-                for (let i = 0; i < posAttr.count; i++) {
-                  worldVert.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
-                  lowerFlags[i] = worldVert.y < teethMidY ? 1.0 : 0.0;
-                }
-                mesh.geometry.setAttribute("aLowerTooth", new THREE.BufferAttribute(lowerFlags, 1));
+          if (fullName.includes("eye")) {
+            mesh.material = materials.redEyeMat;
+          } else if (fullName.includes("teeth")) {
+            if (posAttr) {
+              const lowerFlags = new Float32Array(posAttr.count);
+              for (let i = 0; i < posAttr.count; i++) {
+                worldVert.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+                lowerFlags[i] = worldVert.y < teethMidY ? 1.0 : 0.0;
               }
-              mesh.material = materials.teethMat;
-              mesh.visible = false;
-            } else {
-              if (posAttr) {
-                const uvAttr = mesh.geometry?.attributes?.uv;
-                let uvMax = 1.0;
-                if (uvAttr) {
-                  for (let i = 0; i < uvAttr.count; i++) {
-                    const ux = uvAttr.getX(i);
-                    const vy = uvAttr.getY(i);
-                    if (ux > uvMax) uvMax = ux;
-                    if (vy > uvMax) uvMax = vy;
-                  }
-                }
-                const uvScale = uvMax > 2.0 ? 4096.0 : 1.0;
-                const cavityMask = new Float32Array(posAttr.count);
-                const lipRim = new Float32Array(posAttr.count);
-                for (let i = 0; i < posAttr.count; i++) {
-                  worldVert.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
-                  const uNorm = uvAttr ? uvAttr.getX(i) / uvScale : 1.0;
-                  const vNorm = uvAttr ? uvAttr.getY(i) / uvScale : 1.0;
-                  const inInnerUvIsland = uNorm < 0.43 && vNorm < 0.65;
-                  const inDeepCavity =
-                    inInnerUvIsland &&
-                    Math.abs(worldVert.x) < 0.14 &&
-                    worldVert.y > teethMinY - 0.08 &&
-                    worldVert.y < teethMaxY + 0.08 &&
-                    worldVert.z < teethMaxZ + 0.01;
-                  if (inDeepCavity) {
-                    cavityMask[i] = THREE.MathUtils.clamp((teethMaxZ + 0.015 - worldVert.z) / 0.065, 0.3, 1.0);
-                  } else if (
-                    !inInnerUvIsland &&
-                    Math.abs(worldVert.x) < 0.135 &&
-                    worldVert.y > teethMinY - 0.06 &&
-                    worldVert.y < teethMaxY + 0.06 &&
-                    worldVert.z >= teethMaxZ - 0.015
-                  ) {
-                    lipRim[i] =
-                      Math.exp(-Math.pow((worldVert.y - teethMidY) / 0.042, 2)) *
-                      Math.exp(-Math.pow(worldVert.x / 0.125, 2));
-                  }
-                }
-                mesh.geometry.setAttribute("aMouthCavity", new THREE.BufferAttribute(cavityMask, 1));
-                mesh.geometry.setAttribute("aLipRim", new THREE.BufferAttribute(lipRim, 1));
-              }
-              mesh.material = materials.headMat;
-              if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
-                headMorphMeshRef.current = mesh;
-              }
+              mesh.geometry.setAttribute("aLowerTooth", new THREE.BufferAttribute(lowerFlags, 1));
             }
-            mesh.frustumCulled = false;
+            mesh.material = materials.teethMat;
+            mesh.visible = false;
+          } else {
+            if (posAttr) {
+              const uvAttr = mesh.geometry?.attributes?.uv;
+              let uvMax = 1.0;
+              if (uvAttr) {
+                for (let i = 0; i < uvAttr.count; i++) {
+                  const ux = uvAttr.getX(i);
+                  const vy = uvAttr.getY(i);
+                  if (ux > uvMax) uvMax = ux;
+                  if (vy > uvMax) uvMax = vy;
+                }
+              }
+              const uvScale = uvMax > 2.0 ? 4096.0 : 1.0;
+              const cavityMask = new Float32Array(posAttr.count);
+              const lipRim = new Float32Array(posAttr.count);
+              for (let i = 0; i < posAttr.count; i++) {
+                worldVert.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+                const uNorm = uvAttr ? uvAttr.getX(i) / uvScale : 1.0;
+                const vNorm = uvAttr ? uvAttr.getY(i) / uvScale : 1.0;
+                const inInnerUvIsland = uNorm < 0.43 && vNorm < 0.65;
+                const inDeepCavity =
+                  inInnerUvIsland &&
+                  Math.abs(worldVert.x) < 0.14 &&
+                  worldVert.y > teethMinY - 0.08 &&
+                  worldVert.y < teethMaxY + 0.08 &&
+                  worldVert.z < teethMaxZ + 0.01;
+                if (inDeepCavity) {
+                  cavityMask[i] = THREE.MathUtils.clamp((teethMaxZ + 0.015 - worldVert.z) / 0.065, 0.3, 1.0);
+                } else if (
+                  !inInnerUvIsland &&
+                  Math.abs(worldVert.x) < 0.135 &&
+                  worldVert.y > teethMinY - 0.06 &&
+                  worldVert.y < teethMaxY + 0.06 &&
+                  worldVert.z >= teethMaxZ - 0.015
+                ) {
+                  lipRim[i] =
+                    Math.exp(-Math.pow((worldVert.y - teethMidY) / 0.042, 2)) *
+                    Math.exp(-Math.pow(worldVert.x / 0.125, 2));
+                }
+              }
+              mesh.geometry.setAttribute("aMouthCavity", new THREE.BufferAttribute(cavityMask, 1));
+              mesh.geometry.setAttribute("aLipRim", new THREE.BufferAttribute(lipRim, 1));
+            }
+            mesh.material = materials.headMat;
+            if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
+              headMorphMeshRef.current = mesh;
+            }
           }
-        });
+          mesh.frustumCulled = false;
+        }
+      });
 
-        setLoadedModel(scene);
-      },
-      undefined,
-      (err) => {
-        console.error("[WireframeFace] Failed to load /models/facecap.glb:", err);
-      }
-    );
+      setLoadedModel(scene);
+    };
+
+    const loadViaUrlFallback = () => {
+      loader.load(
+        FACECAP_MODEL_URL,
+        processLoadedGltf,
+        undefined,
+        (err) => {
+          console.error("[WireframeFace] Failed to load /models/facecap.glb:", err);
+        }
+      );
+    };
+
+    const preloaded = preloadFacecapModel();
+    if (preloaded) {
+      Promise.all([preloaded, Promise.resolve(MeshoptDecoder.ready)])
+        .then(([buffer]) => {
+          if (cancelled) return;
+          loader.parse(buffer.slice(0), "/models/", processLoadedGltf, () => {
+            if (!cancelled) loadViaUrlFallback();
+          });
+        })
+        .catch(() => {
+          if (!cancelled) loadViaUrlFallback();
+        });
+    } else {
+      loadViaUrlFallback();
+    }
 
     return () => {
       cancelled = true;
@@ -257,37 +310,58 @@ export const WireframeFace: React.FC<WireframeFaceProps> = React.memo((props: Wi
     fastEnv.current += (volume - fastEnv.current) * fastLerp;
     const v = THREE.MathUtils.clamp(fastEnv.current, 0, 1);
 
-    if (isSpeaking && volume > 0.012) {
-      speechHoldRef.current = Math.min(1, speechHoldRef.current + delta * 12);
-      const avgRate = 1 - Math.exp(-4.2 * delta);
+    if (isSpeaking && volume > 0.01) {
+      speechHoldRef.current = Math.min(1, speechHoldRef.current + delta * 15);
+      const avgRate = 1 - Math.exp(-4.5 * delta);
       localSyllableAvg.current += (volume - localSyllableAvg.current) * avgRate;
     } else {
-      speechHoldRef.current = Math.max(0, speechHoldRef.current - delta * 4.5);
-      localSyllableAvg.current *= Math.exp(-8 * delta);
+      speechHoldRef.current = Math.max(0, speechHoldRef.current - delta * 7.5);
+      localSyllableAvg.current *= Math.exp(-9 * delta);
     }
 
     const speechBlend = speechHoldRef.current;
     const activeSpeech = speechBlend > 0.05;
-    const energyAmp = activeSpeech ? THREE.MathUtils.clamp(fastEnv.current * 1.05, 0, 1) : 0;
+    const curState = activeSpeech ? "speaking" : stateRef.current;
+    const listeningNow = !activeSpeech && (curState === "listening" || isListeningRef.current);
+    const thinkingNow = !activeSpeech && curState === "thinking";
+    const energyAmp = activeSpeech ? THREE.MathUtils.clamp(fastEnv.current * 1.12, 0, 1) : 0;
 
-    // 1. Subtle 3D Hologram Float + Head/Shoulders Counter-Rotation (100% steady during speech — zero head bob/shake)
-    const floatY = Math.sin(t * 1.05) * 0.028;
+    // 1. Subtle 3D Hologram Float + State-Aware Attentive Head Posture (steady during speech — zero bob/shake)
+    const floatY = Math.sin(t * 1.05) * 0.026;
     if (rootGroupRef.current) {
       rootGroupRef.current.position.y = position[1] + floatY;
     }
+    const postureYaw = thinkingNow
+      ? Math.sin(t * 0.5) * 0.05 + 0.06
+      : listeningNow
+        ? Math.sin(t * 0.35) * 0.045
+        : Math.sin(t * 0.42) * 0.12;
+    const posturePitch = thinkingNow
+      ? -0.045 + Math.sin(t * 0.4) * 0.015
+      : listeningNow
+        ? 0.032 + Math.sin(t * 0.32) * 0.016
+        : Math.sin(t * 0.30) * 0.036;
+    const postureRoll = thinkingNow
+      ? 0.045
+      : listeningNow
+        ? -0.025 + Math.cos(t * 0.28) * 0.012
+        : Math.cos(t * 0.26) * 0.018;
+    const headLerp = 1 - Math.exp(-5.0 * delta);
     if (headPivotRef.current) {
-      headPivotRef.current.rotation.y = Math.sin(t * 0.42) * 0.13;
-      headPivotRef.current.rotation.x = Math.sin(t * 0.30) * 0.038;
-      headPivotRef.current.rotation.z = Math.cos(t * 0.26) * 0.02;
+      headPivotRef.current.rotation.y += (postureYaw - headPivotRef.current.rotation.y) * headLerp;
+      headPivotRef.current.rotation.x += (posturePitch - headPivotRef.current.rotation.x) * headLerp;
+      headPivotRef.current.rotation.z += (postureRoll - headPivotRef.current.rotation.z) * headLerp;
     }
     if (shouldersRef.current) {
-      shouldersRef.current.rotation.y = Math.sin(t * 0.42) * 0.048;
-      shouldersRef.current.rotation.z = Math.cos(t * 0.26) * 0.008;
+      const shYaw = postureYaw * 0.36;
+      const shRoll = postureRoll * 0.32;
+      shouldersRef.current.rotation.y += (shYaw - shouldersRef.current.rotation.y) * headLerp;
+      shouldersRef.current.rotation.z += (shRoll - shouldersRef.current.rotation.z) * headLerp;
     }
 
-    // 2. Smooth Natural Eyelid Blink (~260ms snap-close, crisp hold, smooth open + phrase-end & double blinks)
+    // 2. Crisp Natural Human Eyelid Blink (~215ms snap-close, ~26ms hold, smooth open + phrase-end & occasional double blinks)
     if (wasSpeakingRef.current && !activeSpeech && !isBlinking.current && nextBlink.current > 0.35) {
-      nextBlink.current = 0.12;
+      nextBlink.current = 0.14;
     }
     wasSpeakingRef.current = activeSpeech;
 
@@ -295,30 +369,32 @@ export const WireframeFace: React.FC<WireframeFaceProps> = React.memo((props: Wi
     if (nextBlink.current <= 0 && !isBlinking.current) {
       isBlinking.current = true;
       blinkProg.current = 0;
-      if (!pendingDoubleBlink.current && Math.random() < 0.22) {
+      if (!pendingDoubleBlink.current && Math.random() < 0.18) {
         pendingDoubleBlink.current = true;
       }
     }
 
     let blinkVal = 0;
     if (isBlinking.current) {
-      blinkProg.current += delta * 3.1;
+      blinkProg.current += delta * 4.6;
       const p = Math.min(1, blinkProg.current);
-      if (p < 0.28) {
-        blinkVal = Math.sin((p / 0.28) * (Math.PI * 0.5));
-      } else if (p < 0.54) {
+      if (p < 0.26) {
+        blinkVal = Math.sin((p / 0.26) * (Math.PI * 0.5));
+      } else if (p < 0.38) {
         blinkVal = 1.0;
       } else {
-        blinkVal = 0.5 * (1 + Math.cos(((p - 0.54) / 0.46) * Math.PI));
+        blinkVal = 0.5 * (1 + Math.cos(((p - 0.38) / 0.62) * Math.PI));
       }
       if (blinkProg.current >= 1) {
         isBlinking.current = false;
         blinkVal = 0;
         if (pendingDoubleBlink.current) {
           pendingDoubleBlink.current = false;
-          nextBlink.current = 0.14;
+          nextBlink.current = 0.16;
         } else {
-          nextBlink.current = 1.8 + Math.random() * 1.9;
+          nextBlink.current = listeningNow
+            ? 2.8 + Math.random() * 2.8
+            : 2.3 + Math.random() * 3.1;
         }
       }
     }
@@ -398,35 +474,35 @@ export const WireframeFace: React.FC<WireframeFaceProps> = React.memo((props: Wi
       if (activeSpeech) {
         const openGate = 1.0 - valleyClose * 0.62;
         const baseAcJaw = THREE.MathUtils.clamp(
-          energyAmp * 0.36 * (1 - isSibilant * 0.55) * (1 - roundW * 0.20),
-          0.03,
-          0.36
+          energyAmp * 0.44 * (1 - isSibilant * 0.52) * (1 - roundW * 0.18),
+          0.035,
+          0.44
         );
         const acJaw = baseAcJaw * openGate;
-        const acClose = valleyClose * 0.42;
-        const acPress = valleyClose * 0.30;
-        const acPucker = roundW * 0.46 * openGate;
-        const acFunnel = (roundW * 0.28 + isSibilant * 0.18) * openGate;
-        const acStretch = spreadW * 0.44 * (1 - valleyClose * 0.50);
-        const acUpperUp = (0.04 + spreadW * 0.14 + isSibilant * 0.12 + energyAmp * 0.10) * openGate;
-        const acLowerDown = energyAmp * 0.22 * (1 - isSibilant * 0.40) * openGate;
-        const acRollLower = isSibilant > 0.55 && energyAmp < 0.36 ? 0.22 : 0;
-        const acSmile = 0.05 + spreadW * 0.12;
+        const acClose = valleyClose * 0.48;
+        const acPress = valleyClose * 0.34;
+        const acPucker = roundW * 0.52 * openGate;
+        const acFunnel = (roundW * 0.32 + isSibilant * 0.20) * openGate;
+        const acStretch = spreadW * 0.48 * (1 - valleyClose * 0.48);
+        const acUpperUp = (0.045 + spreadW * 0.16 + isSibilant * 0.14 + energyAmp * 0.12) * openGate;
+        const acLowerDown = energyAmp * 0.28 * (1 - isSibilant * 0.38) * openGate;
+        const acRollLower = isSibilant > 0.55 && energyAmp < 0.36 ? 0.24 : 0;
+        const acSmile = 0.05 + spreadW * 0.13;
 
         if (viseme) {
           const isClosure = viseme.close > 0.28;
-          const ampGain = isClosure ? 1.0 : THREE.MathUtils.clamp(0.45 + fastEnv.current * 0.65, 0.35, 0.95);
-          const vMix = isClosure ? 0.65 : 0.48;
+          const ampGain = isClosure ? 1.0 : THREE.MathUtils.clamp(0.48 + fastEnv.current * 0.70, 0.38, 1.05);
+          const vMix = isClosure ? 0.68 : 0.52;
           const aMix = 1.0 - vMix;
-          spJaw = isClosure ? 0 : Math.min(0.38, viseme.jawOpen * ampGain) * vMix + acJaw * aMix;
-          spClose = Math.min(0.55, viseme.close) * vMix + acClose * aMix;
-          spPress = Math.min(0.42, viseme.press) * vMix + acPress * aMix;
-          spPucker = isClosure ? 0 : Math.min(0.55, viseme.pucker * ampGain) * vMix + acPucker * aMix;
-          spFunnel = isClosure ? 0 : Math.min(0.45, viseme.funnel * ampGain) * vMix + acFunnel * aMix;
-          spStretch = isClosure ? 0 : Math.min(0.52, viseme.stretch * ampGain) * vMix + acStretch * aMix;
-          spUpperUp = isClosure ? 0 : Math.min(0.32, viseme.upperUp * ampGain) * vMix + acUpperUp * aMix;
-          spLowerDown = isClosure ? 0 : Math.min(0.34, viseme.lowerDown * ampGain) * vMix + acLowerDown * aMix;
-          spRollLower = Math.min(0.32, viseme.rollLower) * vMix + acRollLower * aMix;
+          spJaw = isClosure ? 0 : Math.min(0.46, viseme.jawOpen * ampGain) * vMix + acJaw * aMix;
+          spClose = Math.min(0.58, viseme.close) * vMix + acClose * aMix;
+          spPress = Math.min(0.46, viseme.press) * vMix + acPress * aMix;
+          spPucker = isClosure ? 0 : Math.min(0.58, viseme.pucker * ampGain) * vMix + acPucker * aMix;
+          spFunnel = isClosure ? 0 : Math.min(0.48, viseme.funnel * ampGain) * vMix + acFunnel * aMix;
+          spStretch = isClosure ? 0 : Math.min(0.56, viseme.stretch * ampGain) * vMix + acStretch * aMix;
+          spUpperUp = isClosure ? 0 : Math.min(0.36, viseme.upperUp * ampGain) * vMix + acUpperUp * aMix;
+          spLowerDown = isClosure ? 0 : Math.min(0.38, viseme.lowerDown * ampGain) * vMix + acLowerDown * aMix;
+          spRollLower = Math.min(0.34, viseme.rollLower) * vMix + acRollLower * aMix;
           spSmile = viseme.smile * vMix + acSmile * aMix;
         } else {
           spJaw = acJaw;
@@ -451,22 +527,26 @@ export const WireframeFace: React.FC<WireframeFaceProps> = React.memo((props: Wi
       const upperUpTarget = spUpperUp * speechBlend;
       const lowerDownTarget = spLowerDown * speechBlend;
       const rollLowerTarget = spRollLower * speechBlend;
-      const smileTarget = THREE.MathUtils.lerp(restSmile, spSmile, speechBlend);
+      const smileTarget = THREE.MathUtils.lerp(
+        listeningNow ? restSmile + 0.04 : restSmile,
+        spSmile,
+        speechBlend
+      );
 
-      setMorph("jawOpen", jawTarget, 22);
-      setMorph("jawForward", 0, 20);
-      setMorph("mouthClose", closeTarget, 24);
-      setMorph("mouthPress_L", pressTarget, 22);
-      setMorph("mouthPress_R", pressTarget, 22);
-      setMorph("mouthPucker", puckerTarget, 20);
-      setMorph("mouthFunnel", funnelTarget, 20);
-      setMorph("mouthStretch_L", stretchTarget, 20);
-      setMorph("mouthStretch_R", stretchTarget, 20);
-      setMorph("mouthLowerDown_L", lowerDownTarget, 22);
-      setMorph("mouthLowerDown_R", lowerDownTarget, 22);
-      setMorph("mouthUpperUp_L", upperUpTarget, 22);
-      setMorph("mouthUpperUp_R", upperUpTarget, 22);
-      setMorph("mouthRollLower", rollLowerTarget, 20);
+      setMorph("jawOpen", jawTarget, 28);
+      setMorph("jawForward", 0, 22);
+      setMorph("mouthClose", closeTarget, 30);
+      setMorph("mouthPress_L", pressTarget, 26);
+      setMorph("mouthPress_R", pressTarget, 26);
+      setMorph("mouthPucker", puckerTarget, 24);
+      setMorph("mouthFunnel", funnelTarget, 24);
+      setMorph("mouthStretch_L", stretchTarget, 24);
+      setMorph("mouthStretch_R", stretchTarget, 24);
+      setMorph("mouthLowerDown_L", lowerDownTarget, 26);
+      setMorph("mouthLowerDown_R", lowerDownTarget, 26);
+      setMorph("mouthUpperUp_L", upperUpTarget, 26);
+      setMorph("mouthUpperUp_R", upperUpTarget, 26);
+      setMorph("mouthRollLower", rollLowerTarget, 24);
       setMorph("mouthRollUpper", 0, 20);
       setMorph("mouthShrugLower", 0, 20);
       setMorph("mouthShrugUpper", 0, 20);
@@ -484,30 +564,60 @@ export const WireframeFace: React.FC<WireframeFaceProps> = React.memo((props: Wi
         sharedUniforms.current.uJawOpen.value = Math.max(0, inf[jawIdx]);
       }
 
-      // Calm idle brow posture + micro gaze saccades (decoupled from voice volume so upper face never shakes)
-      setMorph("browInnerUp", 0.04 + Math.sin(t * 0.9) * 0.02, 8);
-      setMorph("browOuterUp_L", 0, 8);
-      setMorph("browOuterUp_R", 0, 8);
+      // State-aware brow posture + natural human fixate-then-saccade micro-gaze
+      const browInnerTarget = listeningNow
+        ? 0.14 + Math.sin(t * 1.1) * 0.02
+        : thinkingNow
+          ? 0.08
+          : 0.04 + Math.sin(t * 0.9) * 0.02;
+      const browOuterTarget = listeningNow ? 0.08 : 0;
+      const browThinkDown = thinkingNow ? 0.12 : 0;
+      setMorph("browInnerUp", browInnerTarget, 7);
+      setMorph("browOuterUp_L", browOuterTarget, 7);
+      setMorph("browOuterUp_R", browOuterTarget, 7);
 
-      const lookX = Math.sin(t * 0.55) * 0.08;
-      const lookY = Math.sin(t * 0.37) * 0.05;
-      setMorph("eyeLookOut_L", Math.max(0, lookX), 10);
-      setMorph("eyeLookIn_L", Math.max(0, -lookX), 10);
-      setMorph("eyeLookIn_R", Math.max(0, lookX), 10);
-      setMorph("eyeLookOut_R", Math.max(0, -lookX), 10);
-      setMorph("eyeLookUp_L", Math.max(0, lookY), 10);
-      setMorph("eyeLookUp_R", Math.max(0, lookY), 10);
-      setMorph("eyeLookDown_L", Math.max(0, -lookY), 10);
-      setMorph("eyeLookDown_R", Math.max(0, -lookY), 10);
+      gazeTimerRef.current -= delta;
+      if (gazeTimerRef.current <= 0) {
+        if (thinkingNow) {
+          gazeTargetRef.current = { x: (Math.random() > 0.5 ? 1 : -1) * 0.14, y: 0.10 };
+          gazeTimerRef.current = 1.2 + Math.random() * 1.1;
+        } else if (listeningNow || activeSpeech) {
+          // Focused direct eye contact with tiny realistic micro-shifts
+          gazeTargetRef.current = {
+            x: (Math.random() - 0.5) * 0.055,
+            y: (Math.random() - 0.5) * 0.035,
+          };
+          gazeTimerRef.current = 1.8 + Math.random() * 1.8;
+        } else {
+          gazeTargetRef.current = {
+            x: (Math.random() - 0.5) * 0.15,
+            y: (Math.random() - 0.5) * 0.08,
+          };
+          gazeTimerRef.current = 1.6 + Math.random() * 2.0;
+        }
+      }
+      const gazeRate = 1 - Math.exp(-16 * delta);
+      gazeCurrentRef.current.x += (gazeTargetRef.current.x - gazeCurrentRef.current.x) * gazeRate;
+      gazeCurrentRef.current.y += (gazeTargetRef.current.y - gazeCurrentRef.current.y) * gazeRate;
+      const lookX = gazeCurrentRef.current.x;
+      const lookY = gazeCurrentRef.current.y;
+      setMorph("eyeLookOut_L", Math.max(0, lookX), 24);
+      setMorph("eyeLookIn_L", Math.max(0, -lookX), 24);
+      setMorph("eyeLookIn_R", Math.max(0, lookX), 24);
+      setMorph("eyeLookOut_R", Math.max(0, -lookX), 24);
+      setMorph("eyeLookUp_L", Math.max(0, lookY), 24);
+      setMorph("eyeLookUp_R", Math.max(0, lookY), 24);
+      setMorph("eyeLookDown_L", Math.max(0, -lookY), 24);
+      setMorph("eyeLookDown_R", Math.max(0, -lookY), 24);
 
       // Bilateral blinks closing upper & lower eyelids cleanly over molten crimson eyes
       const fullBlink = Math.min(1.15, blinkVal * 1.15);
-      setMorph("eyeBlink_L", fullBlink, 160);
-      setMorph("eyeBlink_R", fullBlink, 160);
-      setMorph("eyeSquint_L", blinkVal * 0.45, 110);
-      setMorph("eyeSquint_R", blinkVal * 0.45, 110);
-      setMorph("browDown_L", blinkVal * 0.16, 95);
-      setMorph("browDown_R", blinkVal * 0.16, 95);
+      setMorph("eyeBlink_L", fullBlink, 180);
+      setMorph("eyeBlink_R", fullBlink, 180);
+      setMorph("eyeSquint_L", blinkVal * 0.45 + (listeningNow ? 0.06 : 0), 120);
+      setMorph("eyeSquint_R", blinkVal * 0.45 + (listeningNow ? 0.06 : 0), 120);
+      setMorph("browDown_L", Math.max(blinkVal * 0.16, browThinkDown), 95);
+      setMorph("browDown_R", Math.max(blinkVal * 0.16, browThinkDown), 95);
       const blinkLIdx = dict["eyeBlink_L"];
       if (blinkLIdx !== undefined) {
         sharedUniforms.current.uBlink.value = Math.max(blinkVal, inf[blinkLIdx]);
@@ -515,10 +625,15 @@ export const WireframeFace: React.FC<WireframeFaceProps> = React.memo((props: Wi
     }
   });
 
+  // Never render headless shoulders before facecap.glb is ready — render full head + eyes + shoulders atomically all at once
+  if (!loadedModel) return null;
+
   return (
     <group ref={rootGroupRef} scale={scale} position={position}>
       {/* Realistic 3D Male Head (head + teeth in cyan scanline, eyeLeft & eyeRight in molten ruby-crimson) */}
-      <group ref={headPivotRef}>{loadedModel && <primitive object={loadedModel} />}</group>
+      <group ref={headPivotRef}>
+        <primitive object={loadedModel} />
+      </group>
 
       {/* Seamless Cyan Horizontal-Scanline Neck & Clavicle/Shoulders Bust */}
       <group ref={shouldersRef}>

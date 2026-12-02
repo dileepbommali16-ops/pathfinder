@@ -165,19 +165,41 @@ const SKILL_EXTRACT_PATTERNS: Array<[RegExp, string]> = [
   [/\bpython\b/i, "Python"],
   [/\bjava\b/i, "Java"],
   [/\bc\+\+|\bcpp\b/i, "C++"],
+  [/\bc\s+programming\b|\bansi\s+c\b|\bgcc\b/i, "C"],
+  [/\bc#\b|\bcsharp\b|\.net\b/i, "C#"],
   [/\btypescript\b/i, "TypeScript"],
   [/\bjavascript\b|\bjs\b/i, "JavaScript"],
-  [/\breact\b/i, "React"],
+  [/\breact(?:\.?js)?\b/i, "React"],
+  [/\bnext\.?js\b/i, "Next.js"],
+  [/\bangular\b/i, "Angular"],
+  [/\bvue(?:\.?js)?\b/i, "Vue"],
+  [/\bnode\.?js\b|\bexpress(?:\.?js)?\b/i, "Node.js"],
   [/\bfastapi\b/i, "FastAPI"],
-  [/\bsql\b/i, "SQL"],
+  [/\bdjango\b/i, "Django"],
+  [/\bspring\s*boot\b|\bspring\b/i, "Spring Boot"],
+  [/\bgo(?:lang)?\b/i, "Go"],
+  [/\brust\b/i, "Rust"],
+  [/\bsql\b|\bmysql\b|\bsqlite\b/i, "SQL"],
   [/\bpostgres(?:ql)?\b/i, "PostgreSQL"],
+  [/\bmongodb\b|\bnosql\b/i, "MongoDB"],
   [/\bredis\b/i, "Redis"],
-  [/\bdocker\b/i, "Docker"],
+  [/\bkafka\b|\brabbitmq\b/i, "Kafka"],
+  [/\bgraphql\b/i, "GraphQL"],
+  [/\bdocker\b|\bcontainers?\b/i, "Docker"],
+  [/\bkubernetes\b|\bk8s\b/i, "Kubernetes"],
   [/\baws\b|\bamazon web services\b/i, "AWS"],
-  [/\bci\/?cd\b|\bgithub actions\b/i, "CI/CD"],
+  [/\bgcp\b|\bgoogle cloud\b/i, "GCP"],
+  [/\bazure\b/i, "Azure"],
+  [/\bterraform\b/i, "Terraform"],
+  [/\blinux\b|\bunix\b|\bbash\b/i, "Linux"],
+  [/\bci\/?cd\b|\bgithub actions\b|\bjenkins\b/i, "CI/CD"],
+  [/\bpytorch\b/i, "PyTorch"],
+  [/\btensorflow\b/i, "TensorFlow"],
+  [/\bmachine learning\b|\bscikit-?learn\b|\bml\b/i, "Machine Learning"],
+  [/\bllm\b|\brag\b|\blangchain\b|\bgenai\b/i, "GenAI / RAG"],
   [/\bdata structures\b|\bdsa\b|\balgorithms\b/i, "Data Structures"],
-  [/\bsystem design\b|\bmicroservices\b/i, "System Design"],
-  [/\brest\s*apis?\b/i, "REST APIs"],
+  [/\bsystem design\b|\bmicroservices\b|\bdistributed systems?\b/i, "System Design"],
+  [/\brest\s*apis?\b|\bhttp\b/i, "REST APIs"],
   [/\bgit\b|\bgithub\b/i, "Git"],
 ];
 
@@ -533,7 +555,7 @@ export const JDCustomTailor: React.FC<JDCustomTailorProps> = ({
                       }}
                       className="text-[11px] font-medium text-[#FAFAFA] underline underline-offset-4 hover:text-[#D4D4D8] cursor-pointer"
                     >
-                      Add to my skills
+                      I already know these — add to profile
                     </button>
                   </div>
                   <div className="mt-2.5 flex flex-wrap gap-2">
@@ -590,7 +612,7 @@ export const JDCustomTailor: React.FC<JDCustomTailorProps> = ({
           <div className="pf-subpanel space-y-5 rounded-2xl p-6 sm:p-7">
             <div className="flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
               <span className="text-xs font-semibold text-[#FAFAFA] sm:text-sm">
-                3 Custom Technical Rounds from {customCompany} JD
+                3 Technical Practice Rounds ({customCompany || activePreset.company} Reference Pack)
               </span>
               <span className="font-mono text-[11px] text-[#8A8A92]">
                 Open in Live Coding Arena

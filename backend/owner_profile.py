@@ -48,11 +48,25 @@ OWNER_PUBLIC_BIO = (
 
 
 PRIMARY_OWNER_EMAIL = "dileepbommali16@gmail.com"
+OWNER_GITHUB_HANDLE = "dileepbommali16-ops"
+OWNER_KNOWN_EMAILS = (
+    PRIMARY_OWNER_EMAIL,
+    f"{OWNER_GITHUB_HANDLE}@users.noreply.github.com",
+    f"{OWNER_GITHUB_HANDLE}@github.local",
+    "dileepbommali16@users.noreply.github.com",
+)
+OWNER_EXACT_NAMES = {
+    "dileepbommali16-ops",
+    "dileepbommali16",
+    "dileep bommali",
+    "bommali dileep",
+    "dileep das",
+}
 
 
 def get_owner_emails() -> list[str]:
-    """Strictly returns Dileep's verified primary Gmail owner account (plus explicit OWNER_EMAIL env if set)."""
-    owners = [PRIMARY_OWNER_EMAIL]
+    """Returns Dileep's verified owner accounts (primary Gmail, GitHub noreply/handle, plus OWNER_EMAIL env)."""
+    owners = list(OWNER_KNOWN_EMAILS)
     env_owner = os.getenv("OWNER_EMAIL", "").strip().lower()
     if env_owner and env_owner not in owners:
         owners.append(env_owner)
@@ -61,28 +75,54 @@ def get_owner_emails() -> list[str]:
 
 def is_owner_user(user: Optional[Any] = None, email: Optional[str] = None, username: Optional[str] = None) -> bool:
     """
-    Strict server-side check: ONLY verified email dileepbommali16@gmail.com (or explicit OWNER_EMAIL) is Boss.
-    Never matches username substrings or email prefixes so friends/guests/girls cannot spoof Boss mode.
+    Server-side Boss check supporting Dileep's primary Gmail (dileepbommali16@gmail.com),
+    GitHub handle/noreply email (dileepbommali16-ops), and full owner name (Dileep Bommali / Bommali Dileep / Dileep Das),
+    while blocking guest sessions and unrelated friend accounts.
     """
     owner_emails = set(get_owner_emails())
 
-    check_emails = []
+    check_emails: list[str] = []
+    check_names: list[str] = []
     if email:
         for part in str(email).split(","):
             clean_p = part.strip().lower()
             if clean_p:
                 check_emails.append(clean_p)
+    if username:
+        clean_u = " ".join(str(username).strip().lower().split())
+        if clean_u:
+            check_names.append(clean_u)
 
     if user:
         if isinstance(user, dict):
             if user.get("email"):
                 check_emails.append(str(user["email"]).strip().lower())
+            for k in ("username", "full_name", "name", "github_username"):
+                if user.get(k):
+                    check_names.append(" ".join(str(user[k]).strip().lower().split()))
         else:
             if hasattr(user, "email") and user.email:
                 check_emails.append(str(user.email).strip().lower())
+            for k in ("username", "full_name", "name"):
+                val = getattr(user, k, None)
+                if val:
+                    check_names.append(" ".join(str(val).strip().lower().split()))
 
     for val in check_emails:
-        if val in owner_emails:
+        if val in owner_emails or "dileepbommali16" in val:
+            return True
+
+    # Never escalate guest accounts via username
+    if any(e == "guest@pathfinder.ai" or e.startswith("guest@") or e.endswith("@guest.local") for e in check_emails):
+        return False
+
+    for nm in check_names:
+        if nm in OWNER_EXACT_NAMES or "dileepbommali16" in nm:
+            return True
+        if nm == "dileep" and (
+            not check_emails
+            or any("dileep" in e or e.endswith("@github.local") or e.endswith("@users.noreply.github.com") for e in check_emails)
+        ):
             return True
 
     return False

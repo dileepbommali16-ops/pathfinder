@@ -140,11 +140,11 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onLogin, initialError, o
   };
 
   return (
-    <div className="relative flex min-h-dvh w-full flex-col justify-between overflow-x-clip bg-[#050507] px-5 py-6 text-[#FAFAFA] antialiased selection:bg-[#FAFAFA] selection:text-[#09090B] sm:px-10">
+    <div className="relative flex min-h-dvh w-full flex-col justify-between overflow-x-clip bg-[#050507] px-4 py-6 text-[#FAFAFA] antialiased selection:bg-[#FAFAFA] selection:text-[#09090B] sm:px-6 lg:px-8">
       <ShaderBackdrop />
 
       {/* Top Navigation Chrome */}
-      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between">
+      <header className="relative z-10 mx-auto flex w-full max-w-[1640px] items-center justify-between">
         {onBack ? (
           <button
             id="btn-back-landing"
@@ -160,9 +160,9 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onLogin, initialError, o
       </header>
 
       {/* Spacious Two-Column Titanium Studio Auth Layout */}
-      <main className="relative z-10 mx-auto my-auto grid w-full max-w-5xl items-center gap-12 py-10 lg:grid-cols-12 lg:gap-16">
+      <main className="relative z-10 mx-auto my-auto grid w-full max-w-[1640px] items-center gap-10 py-8 lg:grid-cols-12 lg:gap-14 xl:gap-20">
         {/* Left Pitch Column (Desktop) */}
-        <div className="hidden flex-col space-y-8 lg:col-span-6 lg:flex">
+        <div className="hidden flex-col space-y-8 lg:col-span-7 lg:flex">
           <div className="flex items-center gap-3.5">
             <PathfinderLogo size={42} variant="monochrome" />
             <div>
@@ -176,24 +176,24 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onLogin, initialError, o
           </div>
 
           <h2
-            className="text-3xl font-semibold leading-[1.12] tracking-[-0.035em] text-[#FAFAFA] xl:text-4xl"
+            className="max-w-2xl text-3xl font-semibold leading-[1.1] tracking-[-0.035em] text-[#FAFAFA] xl:text-[44px]"
             style={{ textWrap: "balance" }}
           >
             From structured preparation to engineering offers.
           </h2>
 
-          <div className="space-y-4">
+          <div className="max-w-3xl space-y-4">
             {STUDIO_HIGHLIGHTS.map((item) => (
               <div
                 key={item.index}
-                className="pf-subpanel flex items-start gap-4 rounded-xl p-4 sm:p-5"
+                className="pf-subpanel flex items-start gap-4 rounded-xl p-5 sm:p-6"
               >
                 <span className="mt-0.5 font-mono text-xs text-[#8A8A92] tabular-nums">
                   {item.index}
                 </span>
                 <div>
                   <div className="text-sm font-medium text-[#FAFAFA]">{item.title}</div>
-                  <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">{item.detail}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA] sm:text-[13px]">{item.detail}</p>
                 </div>
               </div>
             ))}
@@ -205,7 +205,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onLogin, initialError, o
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-          className="mx-auto w-full max-w-[440px] lg:col-span-6"
+          className="mx-auto w-full max-w-[520px] lg:col-span-5 lg:ml-auto lg:mr-0"
         >
           <SpotlightSurface className="rounded-2xl p-7 sm:p-10">
             <div>

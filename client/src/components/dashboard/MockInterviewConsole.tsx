@@ -369,7 +369,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
     try {
       const recognition = new SpeechRecognition();
       recognition.continuous = true;
-      recognition.interimResults = true;
+      recognition.interimResults = false;
       recognition.lang = "en-US";
 
       recognition.onstart = () => {
@@ -378,13 +378,17 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
       };
 
       recognition.onresult = (event: any) => {
-        let transcript = "";
+        let finalized = "";
         for (let i = event.resultIndex; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
+          if (event.results[i]?.isFinal) {
+            finalized += event.results[i][0].transcript;
+          }
         }
+        const cleanChunk = finalized.trim();
+        if (!cleanChunk) return;
         setUserAnswer((prev) => {
           const separator = prev && !prev.endsWith(" ") ? " " : "";
-          return prev + separator + transcript;
+          return prev + separator + cleanChunk;
         });
       };
 
@@ -411,12 +415,6 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
       speechRecognitionRef.current = null;
     }
     setIsRecording(false);
-  };
-
-  // 1-Click Benchmark Auto-fill for live evaluation demo
-  const handleFillBenchmark = () => {
-    setUserAnswer(currentQ.benchmarkAnswer);
-    setTimerActive(false);
   };
 
   // Real-time AI evaluation engine
@@ -455,9 +453,9 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
         modelCritique: result.modelCritique,
         evaluationSource: result.evaluationSource,
       });
-      if (!result.isNonAnswer || result.overallScore >= 0) {
+      if (!result.isNonAnswer && result.overallScore > 0) {
         recordProgressEvent(
-          "interview",
+          selectedTrack === "defense" ? "defense" : "interview",
           result.overallScore,
           `${currentQ.company} · ${currentQ.roundType}`,
           result.evaluationSource
@@ -645,16 +643,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
                 ? "Loading answer..."
                 : isSpeaking
                   ? "Stop agent audio"
-                  : "See answer from agent"}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleFillBenchmark}
-              className="pf-btn-secondary inline-flex h-10 items-center rounded-xl px-4 text-xs font-medium cursor-pointer"
-              title="Fills a senior engineer answer for quick interview evaluation"
-            >
-              Fill benchmark answer
+                  : "Hear senior model answer"}
             </button>
           </div>
         </div>

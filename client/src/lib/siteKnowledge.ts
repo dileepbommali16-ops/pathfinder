@@ -17,31 +17,29 @@ export interface TabKnowledge {
 export const SITE_KNOWLEDGE: Record<string, TabKnowledge> = {
   overview: {
     id: "overview",
-    title: "Dashboard / Platform Overview",
-    purpose: "Central command center displaying high-level placement readiness probability, vector gauges, and immediate diagnostic feedback.",
+    title: "01 Overview — Placement Readiness & Company Radar",
+    purpose: "Shows where you genuinely stand before campus drives begin: your live hybrid ML placement readiness score, 5-axis skill gap telemetry, and Target Company Placement Radar.",
     widgets: [
       "Hero Metrics: Live Placement Readiness Probability Gauge (0-100%), Readiness Tier Badge, and Quick Stats.",
-      "Vector Breakdown: Academic index (CGPA), Coding/DSA proficiency, Communication confidence, Practical internship experience, and Backlog eligibility penalty.",
-      "Next Immediate Actions Widget: High-impact milestones to boost probability within 7-14 days.",
-      "What-If Scenario Simulator: Interactive sandbox to preview how raising CGPA, coding, or adding an internship affects probability."
+      "5-Axis Skill Gap Telemetry: Academic index (CGPA), Coding/DSA proficiency, Communication confidence, Practical internship experience, and Backlog eligibility penalty.",
+      "Target Company Placement Radar: Benchmarks your eligibility against Google, Razorpay, Amazon, TCS Digital, and Salesforce."
     ],
-    dataSource: "Hybrid score: Random Forest (88% cross-validation accuracy on a 972-record synthetic placement dataset, generated to demonstrate the pipeline; 5 features: cgpa, backlogs, internships, communication_score, coding_score) blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS). Input values come from the user's active Student Profile.",
-    howToUse: "Review your overall readiness gauge. Click 'What-If Simulator' or 'Readiness Command' to see which exact skill lever provides the highest score delta.",
-    limitations: "The percentage score is a statistical probability estimation based on historical placement distributions, not a contractual employment guarantee."
+    dataSource: "Hybrid score: Random Forest (88% cross-validation accuracy on a 972-record synthetic placement dataset, generated to demonstrate the pipeline; 5 features: cgpa, backlogs, internships, communication_score, coding_score — 35% weight) blended with an evidence rubric (65% weight: projects, skills, GitHub, LeetCode, certifications, ATS). Input values come from your active Student Profile.",
+    howToUse: "Inspect your readiness gauge, check which axis holds you back, and see which target company cutoffs you currently clear or miss.",
+    limitations: "The percentage score is a statistical probability estimation based on synthetic dataset distributions and evidence rubric weights, not a job guarantee."
   },
   interview: {
     id: "interview",
-    title: "3. Live Coding & Viva Arena (Mock Interview & Project Defense)",
-    purpose: "Split-screen 11-language live coding compiler, voice complexity defense, Hiring Committee verdict engine, and Company Mock Interview / STAR Project Defense simulator.",
+    title: "03 Coding & Viva Arena",
+    purpose: "Simulates real technical hiring rounds where passing code alone isn't enough — you write & compile code in 11 languages AND verbally defend time/space complexity and system trade-offs.",
     widgets: [
-      "Split-Screen Live Coding & Voice Viva Arena: Have 3D DAS read problems aloud, run real code in 11 languages, defend time/space complexity via voice or text, and earn STRONG HIRE / HIRE verdicts.",
-      "Track Switcher: Switch seamlessly between Company Hiring Rounds (Razorpay, Google, TCS, Amazon) and Project Defense & Viva (Architecture, Database & Scale, Security, Failure Modes).",
-      "Audio & Timer Controls: Listen to questions aloud via Puck TTS, speak answers via microphone, and track response speed.",
-      "Multi-Vector AI Scorecard: Overall %, Technical Depth, Communication & Clarity, Problem Solving, Keyword Coverage, and Critical Feedback."
+      "Split-Screen 11-Language Live Coding & Voice Viva Arena: Write and run real code (C, C++, Python, Java, JS, TS, SQL, Go, Rust, C#, PHP), defend complexity via voice or text, and earn strict Hiring Committee verdicts.",
+      "Company Mock Interview & STAR Project Defense: Practice Razorpay, Google, TCS, Amazon, and architecture trade-off rounds.",
+      "Multi-Vector Honest Scorecard: Overall %, Technical Depth, Communication, Problem Solving, Keyword Coverage, and Critical Feedback (empty or non-answers always score 0)."
     ],
-    dataSource: "Real-world engineering coding problems, architecture defense prompts, and 11-language compiler execution graded live by Gemini AI.",
-    howToUse: "Click 'Run Code', explain complexity aloud or in text, and click 'Submit Code + Viva for Verdict', or practice Company Rounds & Project Defense below.",
-    limitations: "Focuses on high-frequency coding, hiring & architecture defense rounds; combine with deep project walkthroughs."
+    dataSource: "Live sandboxed 11-language compiler execution paired with strict zero-fake Gemini technical evaluation.",
+    howToUse: "Run your working solution in the compiler, explain time/space complexity in your own words, and submit for an honest hiring verdict.",
+    limitations: "Empty starter templates, compile errors, or wrong outputs never pass."
   },
   action: {
     id: "action",
@@ -97,30 +95,28 @@ export const SITE_KNOWLEDGE: Record<string, TabKnowledge> = {
   },
   analytics: {
     id: "analytics",
-    title: "5. Dataset & Roadmap (972-Record Synthetic Dataset + 6-Week Sprint)",
-    purpose: "Placement analytics across a 972-record synthetic placement dataset, generated to demonstrate the pipeline, paired directly with your personalized 6-Week Strategic Placement Roadmap.",
+    title: "05 Dataset & Roadmap",
+    purpose: "Replaces aimless studying with a checkable 6-Week Strategic Placement Sprint Roadmap first, backed by the 972-record synthetic placement dataset benchmark explorer.",
     widgets: [
-      "Department Filter & Dataset Year Selector (All Years, 2024, 2025, 2026).",
-      "Placement Distribution & Salary Package Rankings: Highest and average LPA computed across dataset branches (peak 44.9 LPA in CSM, 44.6 LPA in AIML, 44.0 LPA in CSE).",
-      "6-Week Strategic Placement Roadmap: Week-by-week interactive sprint deliverables covering DSA patterns, system design, core CS, and mock interviews."
+      "6-Week Strategic Placement Sprint Roadmap: Interactive week-by-week checklist covering DSA patterns, Core CS, System Design, Projects, Resume, and Mock Interviews.",
+      "Dataset Filters & Salary Rankings: Filter across 972 synthetic records by Year (2024–2026), Branch, Gender, and Skill Domain with CSV and PDF exports."
     ],
-    dataSource: "972-record synthetic placement dataset, generated to demonstrate the pipeline, paired with live personalized roadmap generation.",
-    howToUse: "Compare your branch and CGPA bracket to the synthetic dataset distributions, then execute your 6-week roadmap milestones right below.",
-    limitations: "Synthetic dataset trends provide statistical pipeline baselines; combine benchmark analysis with weekly roadmap execution."
+    dataSource: "Personalized 6-week roadmap generation paired with the 972-record synthetic placement dataset, generated to demonstrate the pipeline.",
+    howToUse: "Check off your active weekly roadmap tasks first, then filter your branch and graduation year below to benchmark salary and placement distributions.",
+    limitations: "Synthetic dataset trends provide statistical pipeline baselines, not institutional placement records."
   },
   resume: {
     id: "resume",
-    title: "2. JD & Resume Tailor (1-Click JD Matcher + ATS Scanner)",
-    purpose: "1-Click Job Description alignment engine that computes exact skill match %, adds missing keywords, generates Google X-Y-Z tailored bullets, exports 1-page ATS resumes, and audits uploaded PDF CVs.",
+    title: "02 JD & Resume Lab",
+    purpose: "Fixes the #1 reason student resumes get filtered out before human review: scan your PDF or resume text for real ATS score diagnostics first, then tailor bullets to any target company JD.",
     widgets: [
-      "1-Click Company JD Matcher: Compare Amazon, Deloitte, Google, or custom pasted JDs against your live profile for % match and missing skills.",
-      "Auto-Tailored Google X-Y-Z Resume Copy & 1-Page ATS PDF Export.",
-      "3 Custom Technical Rounds Extracted from JD: One-click launch straight into Live Coding & Viva Arena.",
-      "PDF Upload & ATS Diagnostic Scanner: Identifies formatting traps and keyword gaps."
+      "ATS Resume Studio PDF Scanner: Drag-and-drop PDF or paste text for an honest 0-100 ATS diagnostic, strengths, critical fixes, and missing keywords.",
+      "Target Company JD Matcher & Tailor: Compare Amazon, Deloitte, Google, or custom JDs against your profile, generate Google X-Y-Z bullets, and export a 1-page ATS PDF.",
+      "Reference Technical Practice Rounds: Launch curated practice prompts straight into Slide 03 Coding & Viva Arena."
     ],
-    dataSource: "Real-time skill extraction & match computation paired with Gemini structured ATS JSON analysis.",
-    howToUse: "Select or paste a target company JD, click 'Add to my skills' or 'Ask DAS', export your 1-page tailored resume, or scan your PDF below.",
-    limitations: "ATS scoring evaluates keyword and formatting hygiene; human interviewers evaluate technical depth during live rounds."
+    dataSource: "Gemini structured ATS JSON analysis paired with real-time 40-technology JD keyword matching.",
+    howToUse: "Scan your current resume first to uncover formatting and impact gaps, then match against a target company JD and export your tailored 1-page ATS PDF.",
+    limitations: "ATS scoring evaluates keyword and formatting hygiene; human interviewers evaluate live technical depth."
   },
   branches: {
     id: "branches",

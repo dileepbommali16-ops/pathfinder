@@ -210,9 +210,9 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
         onboardingCompleted: true,
       };
       await onSaveProfile(updated);
-      setSuccessMsg("Profile saved. Recalculating dashboard predictions...");
+      setSuccessMsg("Profile saved. Recalculating live placement predictions...");
       if (onGoToDashboard) {
-        setTimeout(() => onGoToDashboard(), 350);
+        setTimeout(() => onGoToDashboard(), 1300);
       } else {
         setTimeout(() => setSuccessMsg(null), 4000);
       }
@@ -222,7 +222,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
+    <div className="mx-auto w-full max-w-[1480px] space-y-8">
       <form
         onSubmit={handleSave}
         className="pf-titanium-card space-y-8 rounded-2xl p-8 sm:p-12"

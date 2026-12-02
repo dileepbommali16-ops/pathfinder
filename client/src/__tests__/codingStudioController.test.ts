@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   normalizeLanguage,
+  normalizeCodingAction,
+  getAdjacentLanguage,
   applyCodeEdit,
   applyCodeDelete,
   formatNumberedCode,
@@ -11,6 +13,7 @@ import {
 describe("codingStudioController & multi-language code automation", () => {
   beforeEach(() => {
     codingStudioController.registerHandler(null);
+    codingStudioController.registerArenaHandler(null);
   });
 
   it("normalizes language aliases across all 11 supported languages", () => {
@@ -72,5 +75,37 @@ describe("codingStudioController & multi-language code automation", () => {
     const stopRes = await codingStudioController.execute({ action: "stop_code", language: "c" });
     expect(stopRes.stopped).toBe(true);
     expect(calls).toEqual(["write_code", "stop_code"]);
+  });
+
+  it("normalizes voice language aliases, action synonyms, language cycling, and routes to active Slide 03 Arena", async () => {
+    expect(normalizeLanguage("c language")).toBe("c");
+    expect(normalizeLanguage("c plus plus")).toBe("cpp");
+    expect(normalizeLanguage("c sharp")).toBe("csharp");
+    expect(normalizeLanguage("nodejs")).toBe("javascript");
+    expect(normalizeLanguage("mysql")).toBe("sql");
+
+    expect(normalizeCodingAction("edit_code")).toBe("write_code");
+    expect(normalizeCodingAction("fix_code")).toBe("write_code");
+    expect(normalizeCodingAction("clear_code")).toBe("delete_code");
+    expect(normalizeCodingAction("execute")).toBe("run_code");
+    expect(normalizeCodingAction("explain_code")).toBe("explain_code");
+    expect(getAdjacentLanguage("c", 1).id).toBe("cpp");
+    expect(getAdjacentLanguage("c", -1).id).toBe("php");
+
+    const routedTo: string[] = [];
+    codingStudioController.registerHandler(async (args) => {
+      routedTo.push(`drawer:${args.action}`);
+      return { ok: true, surface: "drawer" };
+    });
+    codingStudioController.registerArenaHandler(async (args) => {
+      routedTo.push(`arena:${args.action}`);
+      return { ok: true, surface: "slide_03_coding_arena" };
+    });
+
+    const editRes = await codingStudioController.execute({ action: "edit_code", language: "c", source_code: "int main(){return 0;}" });
+    expect(editRes.surface).toBe("slide_03_coding_arena");
+    const closeRes = await codingStudioController.execute({ action: "close" });
+    expect(closeRes.surface).toBe("drawer");
+    expect(routedTo).toEqual(["arena:write_code", "drawer:close"]);
   });
 });

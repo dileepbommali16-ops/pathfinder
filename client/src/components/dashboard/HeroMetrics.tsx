@@ -22,6 +22,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
   username,
   chance,
   label,
+  layoutMode = "background",
   onNavigateTab,
   onAskCoach,
 }) => {
@@ -49,19 +50,15 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
           : activeRole;
 
   return (
-    <SpotlightSurface className="rounded-2xl p-8 sm:p-12">
-      <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-14">
+    <SpotlightSurface className="rounded-2xl p-7 sm:p-10 lg:p-12">
+      <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
         {/* Left: Candidate Positioning & Spacious Actions */}
-        <div className="space-y-6 lg:col-span-7">
+        <div
+          className={`space-y-6 ${layoutMode === "background" ? "lg:col-span-6 xl:col-span-5" : "lg:col-span-7"}`}
+        >
           <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-2 rounded-md border border-white/[0.12] bg-[#141419] px-3 py-1 text-xs font-medium text-[#FAFAFA]">
-              {isSampleLoading && (
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-300 animate-pulse" />
-              )}
-              <span>{isConfigured ? label : waitingLabel}</span>
-            </span>
             <span className="inline-flex items-center gap-2 rounded-md border border-white/[0.08] bg-[#0D0D11] px-3 py-1 font-mono text-[11px] text-[#A1A1AA] tabular-nums">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#FAFAFA]" />
+              <span className={`h-1.5 w-1.5 rounded-full ${isSampleLoading ? "bg-amber-300 animate-pulse" : "bg-[#FAFAFA]"}`} />
               <span>Hybrid Score · Random Forest + Evidence Rubric</span>
             </span>
           </div>
@@ -103,8 +100,14 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
           </div>
         </div>
 
-        {/* Right: Machined Telemetry Subpanel */}
-        <div className="lg:col-span-5">
+        {/* Right: Machined Telemetry Subpanel (frames centered 3D DAS head in background mode) */}
+        <div
+          className={
+            layoutMode === "background"
+              ? "lg:col-span-6 xl:col-span-5 xl:col-start-8"
+              : "lg:col-span-5"
+          }
+        >
           <div className="pf-subpanel rounded-2xl p-7 sm:p-8">
             <div className="flex items-center justify-between border-b border-white/[0.07] pb-4">
               <span className="text-xs font-medium text-[#D4D4D8]">Placement probability</span>
@@ -114,7 +117,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
             </div>
 
             <div className="my-7 flex items-baseline justify-between gap-4">
-              <span className="font-mono text-5xl font-semibold tracking-[-0.04em] text-[#FAFAFA] sm:text-6xl">
+              <span className="font-mono text-5xl font-semibold tracking-[-0.04em] text-[#FAFAFA] tabular-nums sm:text-6xl">
                 {isConfigured ? (
                   isSampleLoading ? (
                     <span className="animate-pulse text-2xl text-[#8A8A92] sm:text-3xl">Calculating...</span>

@@ -1,18 +1,22 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Avatar3D } from "./Avatar3D";
+import { preloadFacecapModel } from "./WireframeFace";
 import { dasSocket, UserHonorificRole } from "./agentSocket";
 import {
   codingStudioController,
   SUPPORTED_LANGUAGES,
   normalizeLanguage,
   getLanguageSpec,
+  getAdjacentLanguage,
+  normalizeCodingAction,
   applyCodeEdit,
   applyCodeDelete,
   formatNumberedCode,
   CodingStudioActionArgs,
 } from "./codingStudioController";
 import { audioEngine, speaker } from "./audioIO";
+import { presenterEngine } from "./presenterEngine";
 import {
   CodeTaskPayload,
   tryExecuteClientAutomationIntent,
@@ -21,6 +25,7 @@ import {
 import { API_BASE, getSessionId } from "@/lib/apiClient";
 import { runCodeWithParallelFallback } from "@/lib/compileRace";
 import { getCareerAgentResponse } from "@/lib/careerAgent";
+import { recordUserActivity, getActivitySnapshot } from "@/lib/activityMonitor";
 import {
   getUserRole,
   getHonorificKey,
@@ -57,7 +62,7 @@ function getInitialGreeting(roleKey: HonorificKey): string {
 }
 
 function isPureHiGreeting(text: string): boolean {
-  return /^\s*(hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?[\s!.,?]*$/i.test(
+  return /^\s*(?:(?:hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?|das(?:\s+ai)?)[\s!.,?]*$/i.test(
     (text || "").trim()
   );
 }
@@ -82,6 +87,24 @@ function cleanHudReplyText(raw: string): string {
               detail: { field: parsed.field, value: parsed.value },
             })
           );
+        } else if (parsed?.type === "SCROLL_TO" && parsed?.target) {
+          const targetStr = String(parsed.target).trim();
+          const el =
+            document.getElementById(targetStr.replace(/^#/, "")) ||
+            (() => {
+              try {
+                return document.querySelector(targetStr);
+              } catch {
+                return null;
+              }
+            })();
+          el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        } else if (parsed?.type === "SET_FILTER" && parsed?.target) {
+          window.dispatchEvent(
+            new CustomEvent("das-set-filter", {
+              detail: { target: parsed.target, value: parsed.value },
+            })
+          );
         }
       } catch {
         // Ignore malformed action tag
@@ -91,6 +114,7 @@ function cleanHudReplyText(raw: string): string {
   return raw
     .split("|||")[0]
     .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ")
     .replace(/[*_`~#>]/g, " ")
     .replace(/\s+/g, " ")
     .replace(/\b([A-Za-z]{2,})(?:\s+\1\b)+/gi, "$1")
@@ -98,22 +122,50 @@ function cleanHudReplyText(raw: string): string {
     .trim();
 }
 
+function isAgentNameQuery(text: string): boolean {
+  return /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)[\s!.,?]*$/i.test(
+    (text || "").trim()
+  );
+}
+
+function isCapabilitiesQuery(text: string): boolean {
+  return /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what\s+(?:all\s+)?(?:can\s+you|do\s+you|you|will\s+you|you\s+will)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+you\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$/i.test(
+    (text || "").trim()
+  );
+}
+
+function getExactCapabilitiesReply(roleKey: HonorificKey): string {
+  const addr =
+    roleKey === "boss"
+      ? "Boss"
+      : roleKey === "madam"
+        ? "Madam"
+        : roleKey === "sir"
+          ? "Sir"
+          : getRememberedGuestName() || "there";
+  return (
+    `I can handle the entire Pathfinder 2.0 platform hands-free for you, ${addr}. ` +
+    `I can present and explain all 6 slides live like a PPT while switching slides, scrolling, and spotlighting each section — from 01 Overview readiness and company radar, 02 ATS Resume Scanner and JD Tailor with Google X-Y-Z bullets, 03 Coding and Viva Arena with Company Mock Interviews and STAR Project Defense, 04 What-If ML Sliders and live GitHub Proof-of-Work audit, 05 6-Week Strategic Roadmap and 972-record dataset benchmarks, to 06 My Progress and Profile Settings. ` +
+    `I can also click any button, scroll, type, update your CGPA or profile live, run our 11-language online compiler to open, write, edit, fix, delete, compile, and explain code in C, C++, Python, Java, JavaScript, TypeScript, SQL, Go, Rust, C#, and PHP, track your live session progress from login to logout, and answer real-world questions honestly without fake answers.`
+  );
+}
+
 function getExactHiReply(roleKey: HonorificKey, greetCount: number): string {
   if (roleKey === "guest") {
     const savedName = getRememberedGuestName();
     if (savedName) {
       return greetCount <= 0
-        ? `Hi ${savedName}! How can I help you today?`
+        ? `Hi ${savedName}! What can I do for you?`
         : `Hi ${savedName}, I'm right here!`;
     }
     return greetCount <= 0
-      ? "Hi! Welcome to Pathfinder! May I know your name?"
-      : "Hi there! Tell me your name once and I'll remember it throughout your session!";
+      ? "Hi! What can I do for you? May I know your name?"
+      : "Hi there! What can I do for you? Tell me your name once and I'll remember it!";
   }
   if (greetCount <= 0) {
-    if (roleKey === "madam") return "Hi Madam! What's up?";
-    if (roleKey === "sir") return "Hi Sir! What's up?";
-    return "Hi Boss! What's up?";
+    if (roleKey === "madam") return "Hi Madam! What can I do for you?";
+    if (roleKey === "sir") return "Hi Sir! What can I do for you?";
+    return "Hi Boss! What can I do for you?";
   }
   if (roleKey === "madam") return "Hi Madam, I'm here!";
   if (roleKey === "sir") return "Hi Sir, I'm here!";
@@ -148,6 +200,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const [connected, setConnected] = useState(false);
   const [micActive, setMicActive] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isExecutingTool, setIsExecutingTool] = useState(false);
   const speakingOffTimerRef = useRef<number | null>(null);
   const [activeTab, setActiveTab] = useState<string>(() => {
     if (typeof window !== "undefined") {
@@ -156,9 +209,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     return "overview";
   });
   const [hudCollapsed, setHudCollapsed] = useState<boolean>(() => {
-    if (typeof window === "undefined") return true;
+    if (typeof window === "undefined") return false;
     if (resolveInitialDasLayout() === "docked") return window.innerWidth < 1280;
-    return true;
+    return false;
   });
   const prevActiveTabRef = useRef<string>(activeTab);
   const [focusMode, setFocusMode] = useState(false);
@@ -212,6 +265,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const editableCodeRef = useRef<string>("");
   const stdinInputRef = useRef<string>("");
   const compileOutputRef = useRef<string>("");
+  const compileErrorRef = useRef<string>("");
   const isRunningCodeRef = useRef<boolean>(false);
   useEffect(() => {
     codeTaskRef.current = codeTask;
@@ -225,6 +279,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     compileOutputRef.current = compileOutput;
   }, [compileOutput]);
+  useEffect(() => {
+    compileErrorRef.current = compileError;
+  }, [compileError]);
   useEffect(() => {
     isRunningCodeRef.current = isRunningCode;
     if (!isRunningCode) {
@@ -240,6 +297,11 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       window.clearInterval(id);
     };
   }, [isRunningCode]);
+
+  // Preload facecap.glb + MeshoptDecoder while on Landing/Sign-In so the full 3D hologram appears instantly on dashboard entry
+  useEffect(() => {
+    void preloadFacecapModel()?.catch(() => { });
+  }, []);
 
   // Listen for login / logout & honorific changes across Pathfinder
   useEffect(() => {
@@ -372,11 +434,21 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       if (now - lastClickSyncAt < 800) return;
       const target = (e.target as HTMLElement | null)?.closest("button, a, [role='tab']");
       if (!target) return;
+      if (target.closest("[data-das-ignore]")) return;
       const label = (target.getAttribute("aria-label") || target.textContent || "").trim().replace(/\s+/g, " ").slice(0, 60);
       if (!label) return;
       lastClickSyncAt = now;
+      recordUserActivity("click", label);
       const cur = (window as any).__DAS_PAGE_CONTEXT__ || {};
-      dasSocket.sendPageContext({ ...cur, lastClicked: label });
+      const act = getActivitySnapshot();
+      const merged = {
+        ...cur,
+        lastClicked: label,
+        recentActions: act.recentActions,
+        sessionMinutes: act.sessionMinutes,
+      };
+      (window as any).__DAS_PAGE_CONTEXT__ = merged;
+      dasSocket.sendPageContext(merged);
     };
 
     window.addEventListener("das:page-context", onPageContext);
@@ -477,10 +549,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     const activeRole = getHonorificKey();
     setRole(activeRole);
     setTranscript((prev) =>
-      prev === "Hi Sir! What's up?" ||
-        prev === "Hi Madam! What's up?" ||
-        prev === "Hi Boss! What's up?" ||
-        prev === "Hi! Welcome to Pathfinder! May I know your name?"
+      prev === "Hi Sir! What can I do for you?" ||
+        prev === "Hi Madam! What can I do for you?" ||
+        prev === "Hi Boss! What can I do for you?" ||
+        prev === "Hi! What can I do for you? May I know your name?"
         ? getInitialGreeting(activeRole)
         : prev
     );
@@ -570,21 +642,30 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     ].slice(-12);
 
     const deliverSyncedReply = (replyText: string, shouldContinueFn: () => boolean) => {
+      const cleanText = cleanHudReplyText(replyText) || replyText;
       let textRevealed = false;
+      let revealCapId: number | null = null;
       const revealTextOnce = () => {
+        if (revealCapId !== null) {
+          window.clearTimeout(revealCapId);
+          revealCapId = null;
+        }
         if (textRevealed || !shouldContinueFn()) return;
         textRevealed = true;
-        setTranscript(replyText);
+        setTranscript(cleanText);
+        presenterEngine.startTimedNarration(cleanText, () => audioEngine.getPlaybackProgressFraction());
       };
+      // Never leave the user stuck on "Thinking & Executing..." while waiting for remote TTS
+      revealCapId = window.setTimeout(revealTextOnce, 1200);
       chatHistoryRef.current = [
         ...chatHistoryRef.current,
-        { role: "assistant" as const, content: replyText },
+        { role: "assistant" as const, content: cleanText },
       ].slice(-12);
       restTtsAbortRef.current?.abort();
       const ttsAc = new AbortController();
       restTtsAbortRef.current = ttsAc;
       void audioEngine
-        .speakTextPuckOrLocal(replyText, API_BASE, {
+        .speakTextPuckOrLocal(cleanText, API_BASE, {
           signal: ttsAc.signal,
           shouldContinue: shouldContinueFn,
           onPlaybackStart: revealTextOnce,
@@ -616,6 +697,24 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         }
       }
+    }
+
+    // Strict deterministic "What is your name?" & "What can you do?" replies (instant, exact across all roles)
+    if (mode === "chat" && isAgentNameQuery(queryText)) {
+      cleanup();
+      dasSocket.muteActiveTurn(false);
+      deliverSyncedReply("I'm DAS, your assistant.", () => askCoachNonceRef.current === nonce);
+      return;
+    }
+
+    if (mode === "chat" && isCapabilitiesQuery(queryText)) {
+      cleanup();
+      dasSocket.muteActiveTurn(false);
+      deliverSyncedReply(
+        getExactCapabilitiesReply(getHonorificKey()),
+        () => askCoachNonceRef.current === nonce
+      );
+      return;
     }
 
     // Strict deterministic "Hi" rule across roles (0ms cached Puck playback -> pre-warmed WS -> REST Puck)
@@ -686,8 +785,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       dasSocket.sendTextCommand(queryText);
     }
-    // Wait long enough for genuine gemini-3.8-live Puck WebSocket + tools on Turn 1 instead of racing to edge-tts at 900ms
-    const fallbackDelayMs = wasSocketReady ? 6500 : 1200;
+    // Wait long enough for genuine gemini-3.8-live Puck WebSocket + tools without hanging on slow turns
+    const fallbackDelayMs = wasSocketReady ? 4200 : 900;
     timerId = window.setTimeout(() => {
       if (
         settled ||
@@ -830,19 +929,25 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     await audioEngine.startMicCapture((b64) => dasSocket.sendAudioChunk(b64), {
       deviceId: deviceId || undefined,
       rawMode: false,
-      shouldSuppressEcho: () => audioEngine.isSpeaking() || dasSocket.isAgentSpeaking,
+      // Strict Listen ONLY -> Execute Task FIRST -> Then Speak gate:
+      // suppress mic capture while DAS is executing tools, awaiting response, or speaking
+      shouldSuppressEcho: () =>
+        audioEngine.isSpeaking() ||
+        dasSocket.isAgentSpeaking ||
+        dasSocket.isExecutingTool ||
+        dasSocket.isAwaitingResponse,
       onSpeechStart: () => {
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("das-cancel-tour"));
         }
-        if (!dasSocket.isAgentSpeaking && !audioEngine.isSpeaking()) {
-          setTranscript("Hearing you...");
+        if (!dasSocket.isAgentSpeaking && !audioEngine.isSpeaking() && !dasSocket.isExecutingTool) {
+          setTranscript("Listening...");
         }
       },
       onSpeechIdle: () => {
         dasSocket.sendAudioStreamEnd();
         if (!dasSocket.isAgentSpeaking && !audioEngine.isSpeaking()) {
-          setTranscript("Processing voice...");
+          setTranscript("Executing request...");
         }
       },
       onAutoDeviceSwitch: (newDev) => {
@@ -904,6 +1009,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const startParallelSpeechRec = () => {
     stopParallelSpeechRec();
     if (typeof window === "undefined") return;
+    // ONLY run browser SpeechRecognition as an offline fallback when Live WS is NOT connected.
+    // When Live WS is active, Gemini Live owns the single audio stream so commands NEVER fire mid-sentence or double-speak!
+    if (dasSocket.isSocketConnected) return;
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) return;
     try {
@@ -912,7 +1020,18 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       rec.continuous = true;
       rec.interimResults = true;
       rec.onresult = (ev: any) => {
-        if (audioEngine.isSpeaking() || dasSocket.isAgentSpeaking) return;
+        if (dasSocket.isSocketConnected) {
+          stopParallelSpeechRec();
+          return;
+        }
+        if (
+          audioEngine.isSpeaking() ||
+          dasSocket.isAgentSpeaking ||
+          dasSocket.isExecutingTool ||
+          dasSocket.isAwaitingResponse
+        ) {
+          return;
+        }
         let interim = "";
         let finalized = "";
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -941,16 +1060,14 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           const curCtx =
             (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__) || {};
           const nonceBefore = askCoachNonceRef.current;
-          const delayMs = !dasSocket.isSocketConnected
-            ? isPureHiGreeting(cleanSpoken)
-              ? 0
-              : 350
-            : 3400;
+          const delayMs = isPureHiGreeting(cleanSpoken) ? 0 : 250;
           window.setTimeout(() => {
             if (
+              !dasSocket.isSocketConnected &&
               lastAgentActivityAtRef.current < spokenAt &&
               askCoachNonceRef.current === nonceBefore &&
               !dasSocket.isAgentSpeaking &&
+              !dasSocket.isExecutingTool &&
               !dasSocket.isAwaitingResponse &&
               !audioEngine.isSpeaking()
             ) {
@@ -961,7 +1078,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       rec.onerror = () => { };
       rec.onend = () => {
-        if (speechRecRef.current === rec) {
+        if (speechRecRef.current === rec && !dasSocket.isSocketConnected) {
           try {
             rec.start();
           } catch { }
@@ -989,13 +1106,12 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         audioEngine.clearAudioQueue();
         try {
           await beginMicStream(selectedMicIdRef.current);
-          const isMobileBrowser =
-            typeof navigator !== "undefined" &&
-            /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-          if (!dasSocket.isSocketConnected || !isMobileBrowser) {
+          if (!dasSocket.isSocketConnected) {
             startParallelSpeechRec();
+          } else {
+            stopParallelSpeechRec();
           }
-          setTranscript("Listening... Speak cleanly through headphones, earphones, buds, or laptop mic!");
+          setTranscript("Listening — finish your full sentence and I will execute your request first.");
         } catch {
           stopParallelSpeechRec();
           setTranscript("Mic Permission Denied! Browser address bar lo Mic allow cheyyandi.");
@@ -1115,16 +1231,44 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   useEffect(() => {
+    const syncCompilerCtx = (
+      open: boolean,
+      lang: string,
+      codeStr: string,
+      lastErr = "",
+      lastOk?: boolean
+    ) => {
+      if (typeof window === "undefined") return;
+      const prev = (window as any).__DAS_PAGE_CONTEXT__ || {};
+      const next = {
+        ...prev,
+        compilerOpen: open,
+        compilerLanguage: lang,
+        compilerLines: codeStr ? codeStr.split(/\r?\n/).length : 0,
+        compilerError: lastErr ? lastErr.slice(0, 180) : "",
+        ...(lastOk !== undefined ? { compilerLastOk: lastOk } : {}),
+      };
+      (window as any).__DAS_PAGE_CONTEXT__ = next;
+      window.dispatchEvent(new CustomEvent("das:page-context", { detail: next }));
+    };
+
     codingStudioController.registerHandler(async (args: CodingStudioActionArgs) => {
-      const action = String(args.action || "open").toLowerCase().trim();
+      const action = normalizeCodingAction(args.action);
       const currentTask = codeTaskRef.current;
-      const targetLang = normalizeLanguage(args.language || currentTask?.language || "python");
+      const prevLang = normalizeLanguage(currentTask?.language || "python");
+      let targetLang = normalizeLanguage(args.language || prevLang);
+      if (action === "next_language") {
+        targetLang = getAdjacentLanguage(prevLang, 1).id;
+      } else if (action === "prev_language") {
+        targetLang = getAdjacentLanguage(prevLang, -1).id;
+      }
       const spec = getLanguageSpec(targetLang);
 
       if (action === "close") {
         stopCodeLive();
         codeTaskRef.current = null;
         setCodeTask(null);
+        syncCompilerCtx(false, prevLang, editableCodeRef.current || "", "");
         return { ok: true, action: "close", closed: true, message: "Closed Coding Studio." };
       }
 
@@ -1135,11 +1279,11 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           action: "stop_code",
           stopped: true,
           language: targetLang,
-          output: "⏹ Execution stopped.",
+          output: "Execution stopped.",
         };
       }
 
-      if (action === "read_code" || action === "get_output") {
+      if (action === "read_code" || action === "get_output" || action === "explain_code") {
         const curCode = editableCodeRef.current || "";
         return {
           ok: true,
@@ -1151,7 +1295,15 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           numbered_code: formatNumberedCode(curCode),
           line_count: curCode ? curCode.split(/\r?\n/).length : 0,
           output: compileOutputRef.current || "",
+          stderr: compileErrorRef.current || "",
+          compile_error: compileErrorRef.current || "",
           is_running: isRunningCodeRef.current,
+          ...(action === "explain_code"
+            ? {
+                instruction:
+                  "Walk the user clearly through this exact code line-by-line, explain its real-world logic, time/space complexity, and point out any real bug or compiler error in stderr honestly.",
+              }
+            : {}),
         };
       }
 
@@ -1161,21 +1313,30 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         args.logic_explanation !== undefined ? args.logic_explanation : currentTask?.explanation || "";
 
       if (action === "open") {
-        if (!nextCode.trim() || (args.language && normalizeLanguage(currentTask?.language) !== targetLang)) {
+        if (!nextCode.trim() || (args.language && prevLang !== targetLang)) {
           nextCode = args.source_code ?? spec.starter;
+          nextTitle = args.program_title || `${spec.label} Workspace`;
         } else if (args.source_code) {
           nextCode = args.source_code;
         }
-      } else if (action === "switch_language") {
+      } else if (action === "switch_language" || action === "next_language" || action === "prev_language") {
         setCompileError("");
+        compileErrorRef.current = "";
         nextCode = args.source_code !== undefined ? String(args.source_code) : spec.starter;
         nextTitle = args.program_title || `${spec.label} Workspace`;
       } else if (action === "write_code") {
-        nextCode = applyCodeEdit(nextCode, args);
+        // Prevent cross-language append corruption (e.g. appending C code onto Python)
+        const switchedLang = Boolean(args.language && prevLang !== targetLang);
+        const safeArgs = switchedLang ? { ...args, mode: "replace" } : args;
+        nextCode = applyCodeEdit(switchedLang ? "" : nextCode, safeArgs);
+        if (switchedLang && !args.program_title) {
+          nextTitle = `${spec.label} Workspace`;
+        }
       } else if (action === "delete_code") {
         nextCode = applyCodeDelete(nextCode, args);
         if (!nextCode.trim()) {
           setCompileError("");
+          compileErrorRef.current = "";
           compileOutputRef.current = "Editor cleared.";
           setCompileOutput("Editor cleared.");
         }
@@ -1200,23 +1361,39 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       const shouldRun =
         action === "run_code" ||
         (action === "write_code" && args.auto_run !== false && Boolean(nextCode.trim())) ||
-        ((action === "switch_language" || action === "open") && args.auto_run === true && Boolean(nextCode.trim()));
+        ((action === "switch_language" || action === "next_language" || action === "prev_language" || action === "open") &&
+          args.auto_run === true &&
+          Boolean(nextCode.trim()));
+
+      if (action === "write_code" || action === "open" || action === "switch_language" || action === "next_language" || action === "prev_language") {
+        window.setTimeout(() => {
+          presenterEngine.spotlightSelector("#coding-studio-editor", `${spec.label} Code Editor`, false);
+        }, 180);
+      }
 
       let runResult: { ok: boolean; output: string; stderr: string; engine: string; stopped?: boolean } | null = null;
       if (shouldRun) {
         runResult = await runCodeLive(nextCode, targetLang, args.stdin);
+        window.setTimeout(() => {
+          presenterEngine.spotlightSelector("#coding-studio-output", `${spec.label} Live Output`, false);
+        }, 120);
       }
+
+      const finalErr = runResult ? (runResult.ok ? "" : runResult.stderr || runResult.output) : compileErrorRef.current;
+      syncCompilerCtx(true, targetLang, nextCode, finalErr, runResult ? runResult.ok : undefined);
 
       return {
         ok: runResult ? runResult.ok : true,
         action,
         language: targetLang,
+        language_label: spec.label,
         title: nextTitle,
         code: nextCode,
         numbered_code: formatNumberedCode(nextCode),
         line_count: nextCode ? nextCode.split(/\r?\n/).length : 0,
         output: runResult ? runResult.output : compileOutputRef.current,
-        stderr: runResult ? runResult.stderr : "",
+        stderr: runResult ? runResult.stderr : compileErrorRef.current,
+        compile_error: finalErr,
         engine: runResult ? runResult.engine : "studio",
         stopped: Boolean(runResult?.stopped),
       };
@@ -1239,7 +1416,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           speakingOffTimerRef.current = null;
         }
         setIsSpeaking(true);
-        if (resolveInitialDasLayout() === "background") {
+        if (resolveInitialDasLayout() === "background" && !userToggledStageRef.current) {
           setHudCollapsed(false);
         }
       } else {
@@ -1252,24 +1429,38 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         }, SPEAKING_OFF_DEBOUNCE_MS);
       }
     });
+    const unsubExec = dasSocket.onExecutionStateChange((executing) => {
+      setIsExecutingTool(executing);
+    });
     return () => {
       if (speakingOffTimerRef.current !== null) {
         window.clearTimeout(speakingOffTimerRef.current);
         speakingOffTimerRef.current = null;
       }
       unsubscribe();
+      unsubExec();
     };
   }, []);
 
+  // Automatically stop offline SpeechRecognition fallback if live WebSocket connects
   useEffect(() => {
-    if (activeLayout !== "background") return;
-    if (prevActiveTabRef.current !== activeTab) {
-      prevActiveTabRef.current = activeTab;
-      if (!focusMode) {
-        setHudCollapsed(true);
-      }
+    if (connected) {
+      stopParallelSpeechRec();
     }
-  }, [activeLayout, activeTab, focusMode]);
+  }, [connected]);
+
+  const agentStage: "idle" | "listening" | "executing" | "speaking" = isSpeaking
+    ? "speaking"
+    : isExecutingTool
+      ? "executing"
+      : micActive
+        ? "listening"
+        : "idle";
+
+  // Keep DAS bottom chat box stable across slide switches — only collapse/expand when the user clicks Hide/Show
+  useEffect(() => {
+    prevActiveTabRef.current = activeTab;
+  }, [activeTab]);
 
   useEffect(() => {
     if (typeof window === "undefined" || activeLayout !== "docked") return;
@@ -1319,6 +1510,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           {/* DAS Live Multi-Language Code & Compiler Studio Drawer */}
           {codeTask && (
             <div
+              data-das-ignore="true"
               className={`fixed top-[128px] left-2 right-2 sm:left-auto sm:top-[132px] z-50 sm:w-[min(450px,40vw)] max-w-md max-h-[calc(100vh-196px)] overflow-y-auto bg-[#09090B]/95 backdrop-blur-md border border-white/[0.12] rounded-2xl shadow-2xl p-3 sm:p-4 flex flex-col gap-3 ${activeLayout === "docked" && !hudCollapsed && !focusMode
                 ? "sm:right-6 xl:right-[384px] 2xl:right-[424px]"
                 : "sm:right-4"
@@ -1381,9 +1573,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   <button
                     type="button"
                     onClick={() => {
-                      stopCodeLive();
-                      setCodeTask(null);
-                      setTranscript(`Okay ${getUserRole()}, returned to your dashboard.`);
+                      void codingStudioController.execute({ action: "close" });
+                      setTranscript(`Back on your dashboard, ${getUserRole()}.`);
                     }}
                     className="inline-flex items-center justify-center p-1.5 bg-[#141419] hover:bg-[#1E1E26] border border-white/[0.12] rounded-lg text-xs text-[#FAFAFA] transition cursor-pointer"
                     title="Close Compiler Studio"
@@ -1461,6 +1652,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               </div>
 
               <div
+                id="coding-studio-output"
                 role="status"
                 aria-live="polite"
                 className={`bg-[#0D0D11] border rounded-xl p-3 font-mono text-xs max-h-40 overflow-y-auto whitespace-pre-wrap ${!isRunningCode && compileError
@@ -1512,11 +1704,13 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               <div
                 data-das-layout="background"
                 data-hero-stage="ambient"
-                data-state={isSpeaking ? "speaking" : micActive ? "listening" : "idle"}
+                data-state={agentStage}
                 className={`fixed inset-0 pointer-events-none transition-[opacity,transform] duration-500 ease-out ${bgFaceTransformClass} ${focusMode ? "z-40 opacity-100" : `z-[1] ${bgFaceOpacityClass}`
                   }`}
               >
                 <Avatar3D
+                  state={agentStage === "executing" ? "thinking" : agentStage}
+                  isListening={agentStage === "listening"}
                   style={{
                     position: "relative",
                     inset: "auto",
@@ -1530,6 +1724,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               {hudCollapsed && !focusMode ? (
                 <div
                   id="das-hud-collapsed-pill"
+                  data-das-ignore="true"
                   className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#09090B]/95 backdrop-blur-md px-3.5 py-1.5 shadow-2xl transition-colors duration-200"
                 >
                   <span
@@ -1538,16 +1733,19 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   />
                   <button
                     type="button"
-                    onClick={() => setHudCollapsed(false)}
+                    onClick={() => {
+                      userToggledStageRef.current = true;
+                      setHudCollapsed(false);
+                    }}
                     aria-label="Open DAS AI bar"
                     title="Expand DAS AI controls"
                     className="text-xs font-semibold tracking-wide text-[#FAFAFA] hover:text-white transition cursor-pointer flex items-center gap-1.5 px-1"
                   >
                     <ChevronUp className="h-3.5 w-3.5 text-[#A1A1AA]" />
                     <span>DAS AI</span>
-                    {isSpeaking && (
+                    {agentStage !== "idle" && (
                       <span className="px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-white/[0.1] border border-white/[0.18] text-[#FAFAFA]">
-                        Speaking
+                        {agentStage === "speaking" ? "Speaking" : agentStage === "executing" ? "Executing" : "Listening"}
                       </span>
                     )}
                   </button>
@@ -1584,7 +1782,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               ) : (
                 <div
                   id="das-bottom-hud"
-                  data-state={isSpeaking ? "speaking" : micActive ? "listening" : "idle"}
+                  data-das-ignore="true"
+                  data-state={agentStage}
                   className={`fixed bottom-3 left-1/2 -translate-x-1/2 z-50 w-[94%] sm:w-[84%] max-w-lg rounded-2xl border bg-[#09090B]/95 backdrop-blur-md px-3 py-1.5 shadow-2xl flex flex-col gap-1 transition-colors duration-200 ${isSpeaking ? "border-white/[0.24]" : "border-white/[0.12]"
                     }`}
                 >
@@ -1596,7 +1795,15 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                       />
                       <span className="font-semibold tracking-wider text-[#FAFAFA]">DAS AI</span>
                       <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-medium border border-white/[0.1] bg-[#141419] text-[#D4D4D8]">
-                        {isSpeaking ? "SPEAKING" : connected ? "ONLINE" : "CONNECTING"}
+                        {agentStage === "speaking"
+                          ? "SPEAKING"
+                          : agentStage === "executing"
+                            ? "EXECUTING"
+                            : agentStage === "listening"
+                              ? "LISTENING"
+                              : connected
+                                ? "ONLINE"
+                                : "CONNECTING"}
                       </span>
                       <button
                         type="button"
@@ -1636,7 +1843,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                       {!focusMode && (
                         <button
                           type="button"
-                          onClick={() => setHudCollapsed(true)}
+                          onClick={() => {
+                            userToggledStageRef.current = true;
+                            setHudCollapsed(true);
+                          }}
                           aria-label="Hide DAS panel"
                           title="Minimize DAS bar"
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border border-white/[0.1] bg-[#141419] text-[#D4D4D8] hover:text-[#FAFAFA] hover:border-white/[0.2] transition cursor-pointer"
@@ -1794,8 +2004,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               {/* Full-Height Docked DAS Stage (xl: 1280px+ sticky right stage, <xl collapsible drawer, Focus Mode centered) */}
               <aside
                 aria-label="DAS 3D Voice Mentor Stage"
-                data-state={isSpeaking ? "speaking" : micActive ? "listening" : "idle"}
-                className={`das-stage flex flex-col overflow-hidden rounded-2xl border bg-[#07070A] transition-all duration-200 ${focusMode
+                data-das-ignore="true"
+                data-state={agentStage}
+                className={`das-stage flex flex-col overflow-hidden rounded-2xl border bg-[#07070A] transition-[transform,opacity,border-color] duration-200 ${focusMode
                   ? "fixed inset-x-3 sm:inset-x-[6vw] lg:inset-x-[10vw] top-[76px] bottom-4 z-50 border-white/[0.18] shadow-[0_32px_96px_rgba(0,0,0,0.92)]"
                   : `fixed top-[124px] right-4 bottom-4 w-[min(380px,calc(100vw-24px))] xl:w-[360px] 2xl:w-[400px] border-white/[0.1] shadow-[0_24px_64px_rgba(0,0,0,0.78)] ${hudCollapsed
                     ? "z-40 translate-x-[calc(100%+32px)] opacity-0 pointer-events-none"
@@ -1812,7 +2023,15 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                     />
                     <span className="font-semibold tracking-wider text-[#FAFAFA]">DAS AI</span>
                     <span className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[9px] font-mono font-medium border border-white/[0.1] bg-[#141419] text-[#D4D4D8]">
-                      {isSpeaking ? "SPEAKING" : connected ? "ONLINE" : "CONNECTING"}
+                      {agentStage === "speaking"
+                        ? "SPEAKING"
+                        : agentStage === "executing"
+                          ? "EXECUTING"
+                          : agentStage === "listening"
+                            ? "LISTENING"
+                            : connected
+                              ? "ONLINE"
+                              : "CONNECTING"}
                     </span>
                     <button
                       type="button"
@@ -1872,6 +2091,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                 {/* Dedicated 3D Face Viewport (Singleton Canvas — Never Unmounted) */}
                 <div className="relative flex-1 min-h-[240px] w-full overflow-hidden bg-[radial-gradient(ellipse_at_50%_38%,rgba(30,30,38,0.55)_0%,rgba(6,6,9,0.98)_75%)]">
                   <Avatar3D
+                    state={agentStage === "executing" ? "thinking" : agentStage}
+                    isListening={agentStage === "listening"}
                     style={{
                       position: "relative",
                       inset: "auto",
@@ -2031,6 +2252,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               {hudCollapsed && !focusMode && (
                 <div
                   id="das-hud-collapsed-pill"
+                  data-das-ignore="true"
                   className="fixed bottom-4 right-4 z-40 flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#09090B]/95 backdrop-blur-md px-3.5 py-1.5 shadow-2xl"
                 >
                   <span

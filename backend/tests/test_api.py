@@ -926,6 +926,66 @@ class TestAPIEndpoints(unittest.TestCase):
         self.assertIn("What-If & GitHub Proof", TABS_KNOWLEDGE["projects"]["title"])
         self.assertIn("Dataset & Roadmap", TABS_KNOWLEDGE["analytics"]["title"])
 
+    def test_full_dom_tools_voice_turn_pipeline_and_zero_fake_fallbacks(self):
+        import inspect
+        from backend.agent.live_proxy import DAS_TOOLS, das_multimodal_live_ws, get_das_system_instruction
+        from backend.agent import puck_voice
+        from backend.gemini_engine import local_structured_fallback, ResumeFeedback, CohortInsight
+        from backend.compiler_engine import GODBOLT_COMPILERS, PISTON_LANGS, JUDGE0_LANGUAGE_IDS
+
+        decl_names = {
+            fd.name
+            for tool in DAS_TOOLS
+            for fd in (getattr(tool, "function_declarations", None) or [])
+        }
+        for required_tool in (
+            "control_website",
+            "click_element",
+            "list_clickables",
+            "type_text",
+            "scroll_page",
+            "read_page",
+            "navigate_dashboard_tab",
+            "coding_studio_control",
+            "update_student_profile",
+        ):
+            self.assertIn(required_tool, decl_names)
+
+        pv_src = inspect.getsource(puck_voice.create_gemini_live_config)
+        self.assertIn("silence_duration_ms=950", pv_src)
+
+        ws_src = inspect.getsource(das_multimodal_live_ws)
+        self.assertIn("len(pcm_coalesce_buf) >= 9600", ws_src)
+        self.assertIn("in_flight_tool_calls > 0", ws_src)
+        self.assertIn("SILENT ACTIVITY MONITOR UPDATE", ws_src)
+
+        sys_p = get_das_system_instruction("boss")
+        self.assertIn("LIVE PPT PRESENTER", sys_p)
+        self.assertNotIn("guarantee 100% placement success", sys_p)
+        self.assertNotIn("messy hair/lighting on camera", sys_p)
+
+        from backend.agent.live_proxy import extract_requested_slides, build_slide_walkthrough_prompt
+        self.assertEqual(
+            extract_requested_slides("present the website like a ppt"),
+            ["overview", "resume", "interview", "projects", "analytics", "progress"],
+        )
+        self.assertEqual(
+            extract_requested_slides("demo ivvu"),
+            ["overview", "resume", "interview", "projects", "analytics", "progress"],
+        )
+        self.assertIn("LIVE PPT PRESENTER MODE", build_slide_walkthrough_prompt(["overview", "resume"], "present slides 1 and 2"))
+
+        rf_fb = local_structured_fallback(ResumeFeedback)
+        self.assertEqual(rf_fb.score, 0)
+        self.assertIn("Offline", rf_fb.recruiter_readiness_tier)
+        ci_fb = local_structured_fallback(CohortInsight)
+        self.assertNotIn("85%+", ci_fb.summary)
+
+        self.assertIn("c#", GODBOLT_COMPILERS)
+        self.assertIn("rs", GODBOLT_COMPILERS)
+        self.assertIn("golang", PISTON_LANGS)
+        self.assertIn("golang", JUDGE0_LANGUAGE_IDS)
+
 
 if __name__ == "__main__":
     unittest.main()

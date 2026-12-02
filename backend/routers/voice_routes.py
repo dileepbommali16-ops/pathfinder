@@ -27,14 +27,15 @@ _LIVE_TTS_COOLDOWN_UNTIL: float = 0.0
 _UNARY_TTS_COOLDOWN_UNTIL: float = 0.0
 
 STANDARD_GREETING_PHRASES = (
-    "Hi Boss! What's up?",
+    "Hi Boss! What can I do for you?",
     "Hi Boss, I'm here!",
-    "Hi Madam! What's up?",
+    "Hi Madam! What can I do for you?",
     "Hi Madam, I'm here!",
-    "Hi Sir! What's up?",
+    "Hi Sir! What can I do for you?",
     "Hi Sir, I'm here!",
-    "Hi! Welcome to Pathfinder! May I know your name?",
-    "Hi there! Tell me your name once and I'll remember it throughout your session!",
+    "Hi! What can I do for you? May I know your name?",
+    "Hi there! What can I do for you? Tell me your name once and I'll remember it!",
+    "I'm DAS, your assistant.",
 )
 
 
@@ -139,7 +140,7 @@ async def _synthesize_puck_via_38_unary_fallback(text: str, keys: list) -> Optio
     quota_hit_keys = 0
     for key in keys:
         client = genai.Client(http_options={"api_version": "v1beta", "timeout": 12000}, api_key=key)
-        for tts_model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+        for tts_model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"):
             try:
                 cfg = types.GenerateContentConfig(
                     response_modalities=["AUDIO"],
@@ -184,7 +185,7 @@ async def _synthesize_puck_via_38_unary_fallback(text: str, keys: list) -> Optio
                 is_quota = "429" in err_l or "resource_exhausted" in err_l or "quota" in err_l
                 if is_quota:
                     logger.info("[Voice TTS Unary %s] quota failover triggered: %r", tts_model, exc)
-                    mark_gemini_key_rate_limited(key, 600.0)
+                    mark_gemini_key_rate_limited(key, 45.0)
                     quota_hit_keys += 1
                     break
                 if any(tok in err_l for tok in ("api key not valid", "401", "403", "permission")):
@@ -197,7 +198,7 @@ async def _synthesize_puck_via_38_unary_fallback(text: str, keys: list) -> Optio
                 continue
 
     if keys and quota_hit_keys >= len(keys):
-        _UNARY_TTS_COOLDOWN_UNTIL = time.monotonic() + 1800.0
+        _UNARY_TTS_COOLDOWN_UNTIL = time.monotonic() + 35.0
     return None
 
 
@@ -216,6 +217,7 @@ def _normalize_tts_text(raw_text: str) -> str:
     txt = re.sub(r"O\(\s*1\s*\)", "Big O of 1", txt, flags=re.IGNORECASE)
     txt = re.sub(r"O\(\s*k\s*\)", "Big O of k", txt, flags=re.IGNORECASE)
     txt = re.sub(r"\[([^\[\]]{1,40})\]", r"\1", txt)
+    txt = re.sub(r"[\U00010000-\U0010FFFF\u2600-\u27BF\uFE0F\u200D]", " ", txt)
     txt = re.sub(r"[*_#`>|~]", " ", txt)
     txt = re.sub(r"\s+", " ", txt).strip()
     # Collapse consecutive duplicated words/short phrases and duplicated consecutive sentences
@@ -308,8 +310,13 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                                                     trailing_silent_bytes = 0
                                 if sc and (
                                     (getattr(sc, "turn_complete", False) and len(pcm_buf) >= 4800)
-                                    or (speech_seen and getattr(sc, "generation_complete", False) and len(pcm_buf) >= 9600)
-                                    or (speech_seen and trailing_silent_bytes >= 19200)
+                                    or (
+                                        speech_seen
+                                        and getattr(sc, "generation_complete", False)
+                                        and trailing_silent_bytes >= 38400
+                                        and len(pcm_buf) >= 9600
+                                    )
+                                    or (speech_seen and trailing_silent_bytes >= 52800)
                                     or len(pcm_buf) >= max_pcm_bytes
                                 ):
                                     break
@@ -342,7 +349,7 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                             break
                         continue
                     if any(tok in err_s for tok in ("1011", "exhausted", "quota", "429")):
-                        mark_gemini_key_rate_limited(key, 600.0)
+                        mark_gemini_key_rate_limited(key, 45.0)
                         quota_hits += 1
                         continue
                     if any(tok in err_s for tok in ("api key not valid", "401", "403", "permission")):

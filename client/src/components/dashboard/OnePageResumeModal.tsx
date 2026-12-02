@@ -146,7 +146,7 @@ export const OnePageResumeModal: React.FC<OnePageResumeModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20 hover:border-white/40 transition-all cursor-pointer active:scale-95"
+              className="flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20 hover:border-white/40 transition-[background-color,border-color,transform] duration-150 cursor-pointer active:scale-95"
               title="Return to Dashboard (Esc)"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -165,7 +165,7 @@ export const OnePageResumeModal: React.FC<OnePageResumeModalProps> = ({
               <button
                 type="button"
                 onClick={onOpenProfile}
-                className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#141418] px-3.5 py-2 text-xs font-medium text-[#FAFAFA] hover:border-white/30 hover:bg-[#1C1C22] transition-all cursor-pointer"
+                className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#141418] px-3.5 py-2 text-xs font-medium text-[#FAFAFA] hover:border-white/30 hover:bg-[#1C1C22] transition-colors duration-150 cursor-pointer"
               >
                 <Settings2 className="h-3.5 w-3.5" />
                 <span>Edit Profile</span>
@@ -174,7 +174,7 @@ export const OnePageResumeModal: React.FC<OnePageResumeModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-1.5 rounded-xl bg-white text-zinc-950 px-4 py-2 text-xs font-semibold transition-all hover:bg-zinc-200 active:scale-95 shadow-sm cursor-pointer"
+              className="flex items-center gap-1.5 rounded-xl bg-white text-zinc-950 px-4 py-2 text-xs font-semibold transition-[background-color,transform] duration-150 hover:bg-zinc-200 active:scale-95 shadow-sm cursor-pointer"
             >
               <Printer className="h-3.5 w-3.5" />
               <span>Print / Download PDF</span>

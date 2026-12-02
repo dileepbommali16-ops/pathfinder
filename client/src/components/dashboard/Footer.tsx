@@ -22,11 +22,11 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateTab }) => {
   };
 
   return (
-    <footer className="relative z-10 mt-28 border-t border-white/[0.08] bg-black/90 text-[#A1A1AA]">
-      <div className="mx-auto max-w-[1400px] px-5 py-16 sm:px-10">
-        <div className="grid grid-cols-1 gap-12 md:grid-cols-2 lg:grid-cols-4">
-          {/* Column 1: Brand & System Status */}
-          <div className="space-y-4">
+    <footer className="relative z-10 mt-12 border-t border-white/[0.08] bg-black/90 text-[#A1A1AA]">
+      <div className="mx-auto w-full max-w-[1760px] px-4 py-14 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-3">
+          {/* Column 1: Brand & Honest Attribution */}
+          <div className="space-y-4" data-dataset-credit="synthetic-972">
             <div className="flex items-center gap-3">
               <PathfinderLogo size={30} variant="monochrome" />
               <span className="text-base font-semibold tracking-[-0.025em] text-[#FAFAFA]">
@@ -37,16 +37,14 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateTab }) => {
               </span>
             </div>
             <p className="text-xs leading-relaxed text-[#A1A1AA]">
-              Full-stack engineering placement intelligence calibrated on a 972-record synthetic
-              placement dataset, generated to demonstrate the pipeline, pairing scikit-learn
-              probability models with live 3D voice coaching.
+              Dataset: 972-record synthetic placement dataset, generated to demonstrate the pipeline. Not real placement records.
             </p>
           </div>
 
-          {/* Column 2: Core Modules */}
+          {/* Column 2: 6 Active Workspace Slides */}
           <div>
-            <h3 className="mb-4 text-xs font-semibold text-[#FAFAFA]">Core modules</h3>
-            <ul className="space-y-3 text-xs">
+            <h3 className="mb-4 text-xs font-semibold text-[#FAFAFA]">Workspace slides</h3>
+            <ul className="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
               <li>
                 <button
                   type="button"
@@ -56,7 +54,19 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateTab }) => {
                   }}
                   className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
                 >
-                  Readiness overview
+                  01 Overview
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigateTab("resume");
+                    scrollToTop();
+                  }}
+                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
+                >
+                  02 JD &amp; Resume Lab
                 </button>
               </li>
               <li>
@@ -68,7 +78,62 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateTab }) => {
                   }}
                   className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
                 >
-                  Coding &amp; viva arena
+                  03 Coding &amp; Viva Arena
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigateTab("projects");
+                    scrollToTop();
+                  }}
+                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
+                >
+                  04 What-If &amp; GitHub Proof
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigateTab("analytics");
+                    scrollToTop();
+                  }}
+                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
+                >
+                  05 Dataset &amp; Roadmap
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigateTab("progress");
+                    scrollToTop();
+                  }}
+                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
+                >
+                  06 My Progress
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* Column 3: Account & Voice */}
+          <div>
+            <h3 className="mb-4 text-xs font-semibold text-[#FAFAFA]">Account &amp; controls</h3>
+            <ul className="space-y-3 text-xs">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigateTab("profile");
+                    scrollToTop();
+                  }}
+                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
+                >
+                  Profile &amp; Settings
                 </button>
               </li>
               <li>
@@ -84,111 +149,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateTab }) => {
                   }}
                   className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
                 >
-                  DAS 3D voice coach (EN / TE / HI)
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigateTab("projects");
-                    scrollToTop();
-                  }}
-                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
-                >
-                  What-If & GitHub Proof
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigateTab("resume");
-                    scrollToTop();
-                  }}
-                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
-                >
-                  JD &amp; ATS resume lab
+                  Focus DAS 3D voice coach
                 </button>
               </li>
             </ul>
-          </div>
-
-          {/* Column 3: Dataset */}
-          <div>
-            <h3 className="mb-4 text-xs font-semibold text-[#FAFAFA]">Dataset</h3>
-            <ul className="space-y-3 text-xs">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigateTab("analytics");
-                    scrollToTop();
-                  }}
-                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
-                >
-                  Placement dataset analytics
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigateTab("branches");
-                    scrollToTop();
-                  }}
-                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
-                >
-                  Department cutoffs &amp; stats
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigateTab("skills");
-                    scrollToTop();
-                  }}
-                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
-                >
-                  6-week execution roadmap
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigateTab("profile");
-                    scrollToTop();
-                  }}
-                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
-                >
-                  Candidate profile settings
-                </button>
-              </li>
-            </ul>
-          </div>
-
-          {/* Column 4: Dataset Credit & Attribution */}
-          <div className="space-y-3" data-dataset-credit="synthetic-972">
-            <h3 className="text-xs font-semibold text-[#FAFAFA]">Dataset Credit</h3>
-            <p className="text-xs leading-relaxed text-[#A1A1AA]">
-              Dataset: 972-record synthetic placement dataset, generated to demonstrate the pipeline. Not real placement records.
-            </p>
-            <div className="space-y-2 pt-1 text-xs">
-              <div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigateTab("profile");
-                    scrollToTop();
-                  }}
-                  className="text-left text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
-                >
-                  Open profile settings
-                </button>
-              </div>
-            </div>
           </div>
         </div>
 
@@ -196,12 +160,24 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateTab }) => {
         <div className="mt-14 flex flex-col items-center justify-between gap-4 border-t border-white/[0.07] pt-6 text-xs text-[#8A8A92] sm:flex-row">
           <p>© {currentYear} Pathfinder 2.0 Career Intelligence. All rights reserved.</p>
           <div className="flex items-center gap-5">
-
-
+            <button
+              type="button"
+              onClick={() => openCompliance("privacy")}
+              className="text-xs text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
+            >
+              Privacy
+            </button>
+            <button
+              type="button"
+              onClick={() => openCompliance("terms")}
+              className="text-xs text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
+            >
+              Terms
+            </button>
             <button
               type="button"
               onClick={scrollToTop}
-              className="pf-btn-secondary inline-flex h-8 items-center rounded-lg px-3.5 text-xs text-[#D4D4D8] hover:text-[#FAFAFA]"
+              className="pf-btn-secondary inline-flex h-10 items-center rounded-lg px-4 text-xs text-[#D4D4D8] hover:text-[#FAFAFA]"
             >
               Back to top
             </button>

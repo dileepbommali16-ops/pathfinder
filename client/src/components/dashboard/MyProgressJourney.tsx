@@ -196,7 +196,7 @@ export const MyProgressJourney: React.FC<MyProgressJourneyProps> = ({
       steps.push({
         title: "Do one mock interview or project defense",
         detail: "Answer a company-style question out loud and get a strict 0–100 scorecard.",
-        tab: "interview",
+        tab: "mock-interview",
         cta: "Start mock interview",
       });
     }
@@ -214,11 +214,12 @@ export const MyProgressJourney: React.FC<MyProgressJourneyProps> = ({
   const timeline = useMemo(() => [...events].reverse().slice(0, 12), [events]);
   const hasAnyActivity = events.length > 0 || roadmapDone > 0;
 
+  const [confirmClear, setConfirmClear] = useState(false);
+
   const handleClear = () => {
-    if (window.confirm("Clear your saved progress history in this browser?")) {
-      clearProgressEvents();
-      refresh();
-    }
+    clearProgressEvents();
+    setConfirmClear(false);
+    refresh();
   };
 
   const askDasPrompt = () => {
@@ -424,13 +425,32 @@ export const MyProgressJourney: React.FC<MyProgressJourneyProps> = ({
           accent="accent"
           action={
             events.length > 0 ? (
-              <button
-                type="button"
-                onClick={handleClear}
-                className="pf-btn-secondary inline-flex h-10 items-center rounded-lg px-4 text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA]"
-              >
-                Clear history
-              </button>
+              confirmClear ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    className="inline-flex h-10 items-center rounded-lg border border-rose-500/40 bg-rose-500/15 px-3.5 text-xs font-medium text-rose-200 transition-colors hover:bg-rose-500/25"
+                  >
+                    Confirm clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(false)}
+                    className="pf-btn-secondary inline-flex h-10 items-center rounded-lg px-3.5 text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="pf-btn-secondary inline-flex h-10 items-center rounded-lg px-4 text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA]"
+                >
+                  Clear history
+                </button>
+              )
             ) : undefined
           }
         />

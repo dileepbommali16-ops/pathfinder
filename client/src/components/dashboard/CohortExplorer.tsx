@@ -406,45 +406,9 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
                   Department Placement Summary (Report Format)
                 </h3>
                 <p className="text-xs text-[#A1A1AA]">
-                  Filtered department rollup ·{" "}
-                  {filters.year === 0 ? "All Years" : `Year ${filters.year}`}
+                  Department rollup across all filtered records ·{" "}
+                  {filters.year === 0 ? "All Years" : `Year ${filters.year}`} (at-risk queue sampled from top {records.length} rows)
                 </p>
-              </div>
-            </div>
-
-            <div className="mt-6 grid gap-4 sm:grid-cols-4">
-              <div className="rounded-xl border border-[#222226] bg-[#101014] p-4 text-center">
-                <span className="font-mono text-[10px] text-[#8A8A92]">Dataset Slice</span>
-                <div className="mt-1 font-mono text-2xl font-semibold text-[#FAFAFA] tabular-nums">
-                  {records.length}
-                </div>
-                <span className="text-[11px] text-[#A1A1AA]">Filtered Records</span>
-              </div>
-
-              <div className="rounded-xl border border-[#222226] bg-[#101014] p-4 text-center">
-                <span className="font-mono text-[10px] text-[#8A8A92]">Placed Records</span>
-                <div className="mt-1 font-mono text-2xl font-semibold text-[#FAFAFA] tabular-nums">
-                  {placedStudents}
-                </div>
-                <span className="text-[11px] text-[#A1A1AA]">
-                  {records.length > 0 ? placementRate : 0}% Clearance Rate
-                </span>
-              </div>
-
-              <div className="rounded-xl border border-[#222226] bg-[#101014] p-4 text-center">
-                <span className="font-mono text-[10px] text-[#8A8A92]">Median CTC</span>
-                <div className="mt-1 font-mono text-2xl font-semibold text-[#FAFAFA] tabular-nums">
-                  {analytics?.median_package ? `₹${analytics.median_package} LPA` : "—"}
-                </div>
-                <span className="text-[11px] text-[#A1A1AA]">Filtered Dataset Median</span>
-              </div>
-
-              <div className="rounded-xl border border-[#222226] bg-[#101014] p-4 text-center">
-                <span className="font-mono text-[10px] text-[#8A8A92]">Intervention Queue</span>
-                <div className="mt-1 font-mono text-2xl font-semibold text-[#FAFAFA] tabular-nums">
-                  {atRiskStudents.length}
-                </div>
-                <span className="text-[11px] text-[#A1A1AA]">Need DSA Support</span>
               </div>
             </div>
 

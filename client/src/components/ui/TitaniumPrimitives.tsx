@@ -235,7 +235,7 @@ export const SlideTransitionBar: React.FC<SlideTransitionBarProps> = ({
         <span className="font-mono text-[11px] text-[#A1A1AA] tabular-nums">
           Slide {current.index} of {String(WORKSPACE_SLIDES.length).padStart(2, "0")} · {current.label}
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
           {WORKSPACE_SLIDES.map((s) => {
             const active = s.id === current.id;
             return (
@@ -244,9 +244,13 @@ export const SlideTransitionBar: React.FC<SlideTransitionBarProps> = ({
                 type="button"
                 aria-label={`Go to slide ${s.index}: ${s.label}`}
                 onClick={() => jump(s.id)}
-                className={`h-2 rounded-full transition-all duration-200 ${active ? "w-7 bg-[#FAFAFA]" : "w-2 bg-[#3F3F46] hover:bg-[#8A8A92]"
-                  }`}
-              />
+                className="group inline-flex min-h-[36px] min-w-[28px] items-center justify-center rounded-md px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
+              >
+                <span
+                  className={`block h-2 rounded-full transition-[width,background-color] duration-200 ${active ? "w-7 bg-[#FAFAFA]" : "w-2 bg-[#3F3F46] group-hover:bg-[#8A8A92]"
+                    }`}
+                />
+              </button>
             );
           })}
         </div>

@@ -2,9 +2,18 @@ import { describe, it, expect, beforeEach } from "vitest";
 import {
   PATHFINDER_TOOLS,
   tryExecuteClientAutomationIntent,
+  executeWebsiteControl,
   runTool,
 } from "../agent/toolRunner";
 import { codingStudioController } from "../agent/codingStudioController";
+import { presenterEngine } from "../agent/presenterEngine";
+import {
+  startSessionMonitor,
+  recordSlideVisit,
+  recordUserActivity,
+  getActivitySnapshot,
+  clearSessionMonitor,
+} from "../lib/activityMonitor";
 
 describe("toolRunner & internal DAS automations", () => {
   beforeEach(() => {
@@ -62,5 +71,75 @@ describe("toolRunner & internal DAS automations", () => {
     const res = runTool("navigate_dashboard_tab", { tabName: "interview" });
     expect(res.status).toBe("navigated");
     expect(res.navigated).toBe(true);
+  });
+
+  it("supports relative slide stepping, back-to-front tours, directional scrolling, and avoids false blueprint hijacks", () => {
+    expect(tryExecuteClientAutomationIntent("next slide")).toBe(true);
+    expect(tryExecuteClientAutomationIntent("previous slide")).toBe(true);
+    expect(tryExecuteClientAutomationIntent("first slide")).toBe(true);
+    expect(tryExecuteClientAutomationIntent("last slide")).toBe(true);
+    expect(tryExecuteClientAutomationIntent("back to front")).toBe(true);
+    expect(tryExecuteClientAutomationIntent("next language")).toBe(true);
+    expect(tryExecuteClientAutomationIntent("previous language")).toBe(true);
+    // Must NOT hijack normal coding explanations into Slide 04 blueprints
+    expect(tryExecuteClientAutomationIntent("explain this easy c problem")).toBe(false);
+
+    const nextRes = executeWebsiteControl({ action: "next_slide" });
+    expect(nextRes.ok).toBe(true);
+    expect(nextRes.action).toBe("next_slide");
+  });
+
+  it("tracks login-to-logout user activity and clears cleanly on logout", () => {
+    clearSessionMonitor();
+    startSessionMonitor({ userEmail: "student@test.com", userName: "Student", role: "Sir" });
+    recordSlideVisit("overview", "01 Overview");
+    recordSlideVisit("resume", "02 JD & Resume Lab");
+    recordUserActivity("click", "Analyze Resume");
+    const snap = getActivitySnapshot();
+    expect(snap.visitedSlides).toEqual(["overview", "resume"]);
+    expect(snap.recentActions.some((a) => a.includes("Analyze Resume"))).toBe(true);
+
+    clearSessionMonitor();
+    const afterLogout = getActivitySnapshot();
+    expect(afterLogout.visitedSlides).toEqual([]);
+    expect(afterLogout.recentActions).toEqual([]);
+  });
+
+  it("synchronizes slide switching and section spotlighting live as DAS speaks in PPT Presenter Mode", () => {
+    presenterEngine.stop();
+    expect(tryExecuteClientAutomationIntent("present the website")).toBe(true);
+
+    presenterEngine.startPresentation(["overview", "resume", "interview"], 9000);
+    expect(presenterEngine.getState()).toMatchObject({
+      active: true,
+      slideId: "overview",
+      stepIndex: 1,
+      totalSteps: 3,
+    });
+
+    const t1 = "Starting on Slide 01 Overview, here is your Target Company Placement Radar.";
+    presenterEngine.syncFromSpokenText(t1);
+    expect(presenterEngine.getState().sectionLabel).toContain("Company Placement Radar");
+
+    const t2 = `${t1} Now moving to Slide 02 JD and Resume Lab, first check the ATS Resume Audit.`;
+    presenterEngine.syncFromSpokenText(t2);
+    expect(presenterEngine.getState()).toMatchObject({
+      active: true,
+      slideId: "resume",
+      stepIndex: 2,
+    });
+    expect(presenterEngine.getState().sectionLabel).toContain("ATS Resume Audit");
+
+    const t3 = `${t2} Next is Slide 03 Coding and Viva Arena where you can practice Company Mock Interview.`;
+    presenterEngine.syncFromSpokenText(t3);
+    expect(presenterEngine.getState()).toMatchObject({
+      active: true,
+      slideId: "interview",
+      stepIndex: 3,
+    });
+    expect(presenterEngine.getState().sectionLabel).toContain("Mock Interview");
+
+    presenterEngine.stop();
+    expect(presenterEngine.getState().active).toBe(false);
   });
 });

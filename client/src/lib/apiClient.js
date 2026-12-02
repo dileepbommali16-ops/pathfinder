@@ -16,6 +16,9 @@ export const getApiBase = () => {
     if (host.includes("onrender.com")) {
       return window.location.origin;
     }
+    if (import.meta.env.DEV && (host === "localhost" || host === "127.0.0.1")) {
+      return "";
+    }
   }
   return PROD_BACKEND_URL;
 };
@@ -127,7 +130,9 @@ if (typeof window !== "undefined" && typeof window.fetch === "function" && !wind
       try {
         const resp = await nativeFetch(input, init);
         if (!isColdStartStatus(resp.status) || (await isStructuredBackendError(resp))) {
-          if (attempt > 0) emitBackendStatus("online");
+          if (attempt > 0 || window.__pathfinderBackendStatus !== "online") {
+            emitBackendStatus("online");
+          }
           return resp;
         }
         lastResp = resp;

@@ -79,26 +79,42 @@ export const SUPPORTED_LANGUAGES: LanguageSpec[] = [
 
 const LANGUAGE_ALIASES: Record<string, string> = {
   c: "c",
+  "c language": "c",
+  "c lang": "c",
+  "c prog": "c",
   "c++": "cpp",
+  "c plus plus": "cpp",
+  cplusplus: "cpp",
   cpp: "cpp",
   py: "python",
   python: "python",
   python3: "python",
+  "python 3": "python",
   java: "java",
   js: "javascript",
   javascript: "javascript",
   node: "javascript",
+  nodejs: "javascript",
+  "node.js": "javascript",
+  ecmascript: "javascript",
   ts: "typescript",
   typescript: "typescript",
   sql: "sql",
   sqlite: "sql",
+  mysql: "sql",
+  postgres: "sql",
+  postgresql: "sql",
   go: "go",
   golang: "go",
   rs: "rust",
   rust: "rust",
+  rustlang: "rust",
   "c#": "csharp",
+  "c sharp": "csharp",
   cs: "csharp",
   csharp: "csharp",
+  dotnet: "csharp",
+  ".net": "csharp",
   php: "php",
 };
 
@@ -118,13 +134,44 @@ export interface CodingStudioActionArgs {
 }
 
 export function normalizeLanguage(raw?: string): string {
-  const key = String(raw || "python").toLowerCase().trim();
+  const key = String(raw || "python").toLowerCase().replace(/\s+/g, " ").trim();
   return LANGUAGE_ALIASES[key] || "python";
 }
 
 export function getLanguageSpec(raw?: string): LanguageSpec {
   const id = normalizeLanguage(raw);
   return SUPPORTED_LANGUAGES.find((s) => s.id === id) || SUPPORTED_LANGUAGES[2];
+}
+
+export function getAdjacentLanguage(currentRaw: string, delta: 1 | -1): LanguageSpec {
+  const curId = normalizeLanguage(currentRaw);
+  const idx = SUPPORTED_LANGUAGES.findIndex((s) => s.id === curId);
+  const safeIdx = idx >= 0 ? idx : 0;
+  const nextIdx = (safeIdx + delta + SUPPORTED_LANGUAGES.length) % SUPPORTED_LANGUAGES.length;
+  return SUPPORTED_LANGUAGES[nextIdx];
+}
+
+export function normalizeCodingAction(rawAction?: string): string {
+  const act = String(rawAction || "open").toLowerCase().replace(/[\s-]+/g, "_").trim();
+  if (["edit_code", "fix_code", "update_code", "replace_code", "modify_code", "append_code", "insert_code", "write"].includes(act)) {
+    return "write_code";
+  }
+  if (["clear_code", "clear", "reset_code", "wipe_code", "delete"].includes(act)) {
+    return "delete_code";
+  }
+  if (["execute", "execute_code", "compile", "compile_code", "run"].includes(act)) {
+    return "run_code";
+  }
+  if (["explain_code", "inspect_code", "analyze_code", "review_code"].includes(act)) {
+    return "explain_code";
+  }
+  if (["next_lang", "next_language"].includes(act)) {
+    return "next_language";
+  }
+  if (["prev_lang", "prev_language", "previous_language"].includes(act)) {
+    return "prev_language";
+  }
+  return act;
 }
 
 export function formatNumberedCode(code: string): string {
@@ -201,6 +248,7 @@ type CodingStudioHandler = (args: CodingStudioActionArgs) => Promise<Record<stri
 
 class CodingStudioController {
   private handler: CodingStudioHandler | null = null;
+  private arenaHandler: CodingStudioHandler | null = null;
   private memoryCode = SUPPORTED_LANGUAGES[2].starter;
   private memoryLanguage = "python";
 
@@ -208,19 +256,40 @@ class CodingStudioController {
     this.handler = fn;
   }
 
+  public registerArenaHandler(fn: CodingStudioHandler | null) {
+    this.arenaHandler = fn;
+  }
+
   public async execute(args: CodingStudioActionArgs = {}): Promise<Record<string, any>> {
+    const rawAct = String(args.action || "open").toLowerCase().replace(/[\s-]+/g, "_").trim();
+    const action = normalizeCodingAction(rawAct);
+    const normalizedArgs: CodingStudioActionArgs = {
+      ...args,
+      action,
+      ...(rawAct === "append_code" && !args.mode ? { mode: "append" } : {}),
+    };
+
+    // Route directly to Slide 03 Live Coding Arena when it is active on screen (unless closing floating studio drawer)
+    if (this.arenaHandler && action !== "close") {
+      return await this.arenaHandler(normalizedArgs);
+    }
     if (this.handler) {
-      return await this.handler(args);
+      return await this.handler(normalizedArgs);
     }
 
-    const action = String(args.action || "open").toLowerCase().trim();
-    if (args.language) this.memoryLanguage = normalizeLanguage(args.language);
+    if (action === "next_language" || action === "prev_language") {
+      const nextSpec = getAdjacentLanguage(this.memoryLanguage, action === "next_language" ? 1 : -1);
+      this.memoryLanguage = nextSpec.id;
+      this.memoryCode = normalizedArgs.source_code ?? nextSpec.starter;
+    } else if (normalizedArgs.language) {
+      this.memoryLanguage = normalizeLanguage(normalizedArgs.language);
+    }
     if (action === "write_code") {
-      this.memoryCode = applyCodeEdit(this.memoryCode, args);
+      this.memoryCode = applyCodeEdit(this.memoryCode, normalizedArgs);
     } else if (action === "delete_code") {
-      this.memoryCode = applyCodeDelete(this.memoryCode, args);
+      this.memoryCode = applyCodeDelete(this.memoryCode, normalizedArgs);
     } else if (action === "switch_language") {
-      this.memoryCode = args.source_code ?? getLanguageSpec(this.memoryLanguage).starter;
+      this.memoryCode = normalizedArgs.source_code ?? getLanguageSpec(this.memoryLanguage).starter;
     }
 
     return {

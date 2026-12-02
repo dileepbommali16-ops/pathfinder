@@ -1,6 +1,17 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { StudentProfileState } from "@/types/profile";
-import { SUPPORTED_LANGUAGES, normalizeLanguage } from "@/agent/codingStudioController";
+import {
+  SUPPORTED_LANGUAGES,
+  normalizeLanguage,
+  getLanguageSpec,
+  getAdjacentLanguage,
+  normalizeCodingAction,
+  applyCodeEdit,
+  applyCodeDelete,
+  formatNumberedCode,
+  codingStudioController,
+  CodingStudioActionArgs,
+} from "@/agent/codingStudioController";
 import { audioEngine, startListening } from "@/agent/audioIO";
 import { recordProgressEvent } from "@/lib/progressTracker";
 import { runCodeWithParallelFallback } from "@/lib/compileRace";
@@ -427,6 +438,13 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
   const [runStatus, setRunStatus] = useState<"idle" | "empty" | "error" | "wrong_output" | "passed">("idle");
   const [isCompiling, setIsCompiling] = useState<boolean>(false);
   const [runElapsedSec, setRunElapsedSec] = useState<number>(0);
+  const languageRef = useRef<string>(language);
+  const codeRef = useRef<string>(code);
+  const outputRef = useRef<string>(compilerOutput);
+  const runAbortRef = useRef<AbortController | null>(null);
+  languageRef.current = language;
+  codeRef.current = code;
+  outputRef.current = compilerOutput;
 
   useEffect(() => {
     if (!isCompiling) {
@@ -617,50 +635,64 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
     }
   };
 
-  const runCodeOnBackend = async (): Promise<{
+  const runCodeOnBackend = async (
+    overrideCode?: string,
+    overrideLang?: string,
+    overrideStdin?: string
+  ): Promise<{
     compileOk: boolean;
     outputMatched: boolean;
     out: string;
+    stderr: string;
     isBlankOrStarter: boolean;
   }> => {
-    const langSpec = SUPPORTED_LANGUAGES.find((l) => l.id === language);
-    const blankCheck = isStarterOrBlank(
-      code,
-      language === "python" ? activeChallenge.starterPython : "",
-      langSpec?.starter
-    );
+    const targetLang = normalizeLanguage(overrideLang || languageRef.current);
+    const targetCode = typeof overrideCode === "string" ? overrideCode : codeRef.current;
+    const langSpec = SUPPORTED_LANGUAGES.find((l) => l.id === targetLang);
+    const blankCheck =
+      overrideCode === undefined &&
+      isStarterOrBlank(
+        targetCode,
+        targetLang === "python" ? activeChallenge.starterPython : "",
+        langSpec?.starter
+      );
 
     if (blankCheck) {
       const msg =
         "No solution implemented yet — write your logic inside the editor before executing tests.";
       setCompilerOutput(msg);
       setRunStatus("empty");
-      return { compileOk: false, outputMatched: false, out: msg, isBlankOrStarter: true };
+      return { compileOk: false, outputMatched: false, out: msg, stderr: "", isBlankOrStarter: true };
     }
 
+    if (runAbortRef.current) {
+      runAbortRef.current.abort();
+    }
     setIsCompiling(true);
     setRunStatus("idle");
     setCompilerOutput("");
     const controller = new AbortController();
+    runAbortRef.current = controller;
     const timeoutId = window.setTimeout(() => controller.abort(), 65000);
     try {
       const res = await runCodeWithParallelFallback({
         apiBase,
-        language,
-        code,
-        stdin: "",
+        language: targetLang,
+        code: targetCode,
+        stdin: overrideStdin || "",
         title: activeChallenge.title,
         signal: controller.signal,
         fallbackDelayMs: 4000,
       });
       const out = String(res.output || res.stderr || res.error || "").trim();
+      const stderrStr = String(res.stderr || (!res.ok ? res.error || out : "")).trim();
       const compileOk = Boolean(res.ok);
 
       if (!compileOk) {
         const errMsg = out || res.error || "Compile or runtime error occurred.";
         setCompilerOutput(errMsg);
         setRunStatus("error");
-        return { compileOk: false, outputMatched: false, out: errMsg, isBlankOrStarter: false };
+        return { compileOk: false, outputMatched: false, out: errMsg, stderr: stderrStr, isBlankOrStarter: false };
       }
 
       const hasExpectedTokens = activeChallenge.expectedOutputTokens.length > 0;
@@ -686,20 +718,132 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
         setRunStatus("wrong_output");
       }
 
-      return { compileOk, outputMatched, out, isBlankOrStarter: false };
+      return { compileOk, outputMatched, out, stderr: stderrStr, isBlankOrStarter: false };
     } catch (err: any) {
       const msg =
         err?.name === "AbortError"
-          ? "Compiler request timed out after 65s. Please try Run Code again."
+          ? "Execution stopped or timed out."
           : `Compiler network error: ${err?.message || "Failed"}`;
       setCompilerOutput(msg);
       setRunStatus("error");
-      return { compileOk: false, outputMatched: false, out: msg, isBlankOrStarter: false };
+      return { compileOk: false, outputMatched: false, out: msg, stderr: msg, isBlankOrStarter: false };
     } finally {
       window.clearTimeout(timeoutId);
+      if (runAbortRef.current === controller) {
+        runAbortRef.current = null;
+      }
       setIsCompiling(false);
     }
   };
+
+  const runCodeOnBackendRef = useRef(runCodeOnBackend);
+  runCodeOnBackendRef.current = runCodeOnBackend;
+  const activeChallengeRef = useRef(activeChallenge);
+  activeChallengeRef.current = activeChallenge;
+
+  // Unify Slide 03 Coding Arena with DAS codingStudioController so voice/text commands control THIS live editor directly
+  useEffect(() => {
+    codingStudioController.registerArenaHandler(async (args: CodingStudioActionArgs) => {
+      const action = normalizeCodingAction(args.action);
+      const prevLang = normalizeLanguage(languageRef.current);
+      let targetLang = normalizeLanguage(args.language || prevLang);
+      if (action === "next_language") {
+        targetLang = getAdjacentLanguage(prevLang, 1).id;
+      } else if (action === "prev_language") {
+        targetLang = getAdjacentLanguage(prevLang, -1).id;
+      }
+      const spec = getLanguageSpec(targetLang);
+
+      if (action === "stop_code") {
+        runAbortRef.current?.abort();
+        setIsCompiling(false);
+        setCompilerOutput("Execution stopped.");
+        return { ok: true, action: "stop_code", stopped: true, language: targetLang, output: "Execution stopped." };
+      }
+
+      if (action === "read_code" || action === "get_output" || action === "explain_code") {
+        const curCode = codeRef.current || "";
+        return {
+          ok: true,
+          action,
+          surface: "slide_03_coding_arena",
+          challenge: activeChallengeRef.current.title,
+          language: prevLang,
+          code: curCode,
+          numbered_code: formatNumberedCode(curCode),
+          line_count: curCode ? curCode.split(/\r?\n/).length : 0,
+          output: outputRef.current || "",
+          ...(action === "explain_code"
+            ? {
+                instruction:
+                  "Explain the user's current Slide 03 Coding Arena code line by line, including time/space complexity and any real bug or output mismatch honestly.",
+              }
+            : {}),
+        };
+      }
+
+      let nextCode = codeRef.current;
+      if (action === "open" || action === "switch_language" || action === "next_language" || action === "prev_language") {
+        if (action !== "open" || (args.language && prevLang !== targetLang)) {
+          nextCode =
+            args.source_code !== undefined
+              ? String(args.source_code)
+              : targetLang === "python"
+                ? activeChallengeRef.current.starterPython
+                : spec.starter;
+          setCompilerOutput("");
+          setRunStatus("idle");
+        } else if (args.source_code !== undefined) {
+          nextCode = String(args.source_code);
+        }
+      } else if (action === "write_code") {
+        const switchedLang = Boolean(args.language && prevLang !== targetLang);
+        const safeArgs = switchedLang ? { ...args, mode: "replace" } : args;
+        nextCode = applyCodeEdit(switchedLang ? "" : nextCode, safeArgs);
+      } else if (action === "delete_code") {
+        nextCode = applyCodeDelete(nextCode, args);
+        if (!nextCode.trim()) {
+          setCompilerOutput("Editor cleared.");
+          setRunStatus("idle");
+        }
+      }
+
+      languageRef.current = targetLang;
+      codeRef.current = nextCode;
+      setLanguage(targetLang);
+      setCode(nextCode);
+
+      const shouldRun =
+        action === "run_code" ||
+        (action === "write_code" && args.auto_run !== false && Boolean(nextCode.trim())) ||
+        ((action === "switch_language" || action === "next_language" || action === "prev_language" || action === "open") &&
+          args.auto_run === true &&
+          Boolean(nextCode.trim()));
+
+      let runRes: { compileOk: boolean; outputMatched: boolean; out: string; stderr: string } | null = null;
+      if (shouldRun) {
+        runRes = await runCodeOnBackendRef.current(nextCode, targetLang, args.stdin);
+      }
+
+      return {
+        ok: runRes ? runRes.compileOk : true,
+        action,
+        surface: "slide_03_coding_arena",
+        language: targetLang,
+        language_label: spec.label,
+        challenge: activeChallengeRef.current.title,
+        code: nextCode,
+        numbered_code: formatNumberedCode(nextCode),
+        line_count: nextCode ? nextCode.split(/\r?\n/).length : 0,
+        output: runRes ? runRes.out : outputRef.current,
+        stderr: runRes ? runRes.stderr : "",
+        output_matched: runRes ? runRes.outputMatched : undefined,
+      };
+    });
+    return () => {
+      codingStudioController.registerArenaHandler(null);
+    };
+  }, []);
 
   const handleEvaluateCodingAndViva = async () => {
     setIsEvaluating(true);
@@ -1080,13 +1224,16 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
                 <button
                   type="button"
                   onClick={() => {
-                    setLanguage("python");
-                    setCode(activeChallenge.starterPython);
+                    const starter =
+                      language === "python"
+                        ? activeChallenge.starterPython
+                        : getLanguageSpec(language).starter;
+                    setCode(starter);
                     setCompilerOutput("");
                     setRunStatus("idle");
                   }}
                   className="pf-btn-secondary inline-flex h-9 items-center rounded-lg px-3 text-xs font-medium text-[#A1A1AA] hover:text-[#FAFAFA] cursor-pointer"
-                  title="Reset editor back to starter skeleton"
+                  title="Reset editor back to current language starter skeleton"
                 >
                   Reset
                 </button>
@@ -1098,7 +1245,7 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
                   className="pf-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {isCompiling && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  <span>{isCompiling ? `Running... (${runElapsedSec}s)` : "Run Code"}</span>
+                  <span className="tabular-nums">{isCompiling ? `Running... (${runElapsedSec}s)` : "Run Code"}</span>
                 </button>
 
                 <button

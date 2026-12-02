@@ -549,7 +549,7 @@ export const RoleIntelligence: React.FC<RoleIntelligenceProps> = ({
                 onClick={() => onNavigateTab("projects")}
                 className="text-xs font-medium text-[#D4D4D8] hover:text-[#FAFAFA] hover:underline cursor-pointer"
               >
-                View full blueprints
+                Simulate in What-If &amp; GitHub Proof
               </button>
             </div>
 

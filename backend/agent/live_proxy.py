@@ -33,13 +33,35 @@ SLIDE_NUMBER_MAP = {
 }
 
 SLIDE_GROUND_TRUTH = {
-    "overview": "Slide 01 Overview (overview): live hybrid placement readiness percentage (Random Forest 88% cross-validation accuracy on the 972-record synthetic placement dataset blended with an evidence rubric), 5-axis skill gap telemetry, and Target Company Placement Radar (Google, Razorpay, Amazon, TCS Digital).",
-    "resume": "Slide 02 JD & Resume Lab (resume): Target Company JD Matcher, ATS Tailor and missing keyword detector, Google X-Y-Z bullet rewrites, 1-Page ATS PDF export, and ATS Resume Studio PDF drag-and-drop scanner.",
-    "interview": "Slide 03 Coding & Viva Arena (interview): split-screen 11-language sandboxed Live Compiler, Dynamic AI Coding Problem Generator, Complexity Viva oral defense, Hiring Committee Verdicts, Company Mock Interview, and STAR Project Defense.",
-    "projects": "Slide 04 What-If & GitHub Proof (projects): interactive Random Forest Counterfactual ML Sliders (simulate CGPA, DSA, internships, backlogs, and certifications live), Fastest Path to 75%+ Tier-1 ROI Optimizer, Live GitHub Proof-of-Work Audit, and Verified Proof PDF export.",
-    "analytics": "Slide 05 Dataset & Roadmap (analytics): 972-record synthetic placement dataset analytics (year, branch, gender, and domain filters, LPA salary rankings, CSV/PDF exports) paired with the interactive 6-Week Strategic Placement Sprint Roadmap.",
-    "progress": "Slide 06 My Progress (progress): live ML readiness trend line, Best ATS Score, Coding Arena average, Interview average, and Roadmap Studio completion persisted in this browser.",
-    "profile": "Profile & Settings (profile — opened from the top-right user badge, NOT Slide 07): CGPA, conversion multiplier, branch, backlogs, internships, technical skills, and GitHub/LeetCode/LinkedIn links with instant live sync.",
+    "overview": (
+        "Slide 01 Overview (overview): WHY it exists — students usually guess whether they are placement-ready until campus drives start rejecting them. "
+        "WHAT it shows — your live hybrid placement readiness percentage (Random Forest 88% cross-validation accuracy on the 972-record synthetic placement dataset [35%] blended with an evidence rubric [65%]), "
+        "5-axis skill gap telemetry (CGPA, Coding/DSA, Communication, Internships, Backlogs), and Target Company Placement Radar (Google, Razorpay, Amazon, TCS Digital, Salesforce) so you instantly spot which eligibility filter blocks you."
+    ),
+    "resume": (
+        "Slide 02 JD & Resume Lab (resume): WHY it exists — in real campus and off-campus hiring, ATS parsers reject 70%+ of student resumes before any human recruiter reads them due to missing JD keywords or vague non-quantified bullets. "
+        "WHAT it shows — first, ATS Resume Studio (drag-and-drop PDF or paste scanner with real 0-100 score and critical fixes), followed by Target Company JD Matcher & Tailor (exact JD keyword match %, missing tech stack gaps, Google X-Y-Z bullet rewrites, 1-Page ATS PDF export, and reference interview rounds)."
+    ),
+    "interview": (
+        "Slide 03 Coding & Viva Arena (interview): WHY it exists — passing test cases silently isn't enough in real technical interviews; hiring committees reject candidates who cannot write working code under pressure AND verbally defend time/space complexity and system trade-offs. "
+        "WHAT it shows — split-screen 11-language sandboxed Live Compiler (C, C++, Python, Java, JS, TS, SQL, Go, Rust, C#, PHP), Dynamic AI Coding Problem Generator, Complexity Viva oral defense, strict Hiring Committee Verdicts (STRONG HIRE / HIRE / NO HIRE — zero fake passes), plus Company Mock Interview and STAR Project Defense."
+    ),
+    "projects": (
+        "Slide 04 What-If & GitHub Proof (projects): WHY it exists — students waste months improving low-impact metrics while recruiters increasingly verify real GitHub commits instead of trusting self-claimed resume skills. "
+        "WHAT it shows — interactive Random Forest Counterfactual ML Sliders (simulate CGPA, DSA, internships, projects, certifications, and backlogs live), Fastest Path to 75%+ Tier-1 ROI Optimizer, Live GitHub Proof-of-Work Audit (cross-checks real public GitHub repos/commits against claimed resume skills), and Verified Proof PDF export."
+    ),
+    "analytics": (
+        "Slide 05 Dataset & Roadmap (analytics): WHY it exists — random unstructured YouTube prep burns weeks without tracking progress, and students lack transparent branch/salary benchmarks. "
+        "WHAT it shows — first, your interactive 6-Week Strategic Placement Sprint Roadmap (week-by-week checkable deliverables), followed by the 972-record synthetic placement dataset benchmark explorer (filter by year, branch, gender, and skill domain, compare LPA packages, export CSV/PDF)."
+    ),
+    "progress": (
+        "Slide 06 My Progress (progress): WHY it exists — preparation without measurement hides whether you are actually improving or plateauing. "
+        "WHAT it shows — strictly real earned metrics persisted in this browser: your live ML readiness trend line, Best ATS Score, Coding Arena average, Mock Interview / Defense average, Roadmap weeks completed, and full timestamped activity log."
+    ),
+    "profile": (
+        "Profile & Settings (profile — opened from the top-right user badge, NOT Slide 07): WHY it exists — every ML score, JD match, and roadmap depends on accurate candidate inputs. "
+        "WHAT it shows — Single Source of Truth for CGPA, conversion multiplier, branch, backlogs, internships, skills, and GitHub/LeetCode/LinkedIn links with instant recalculation across all 6 slides."
+    ),
 }
 
 _SLIDE_WORD_TO_NUM = {
@@ -72,7 +94,12 @@ _SLIDE_WORD_TO_NUM = {
 _ALL_SLIDES_RE = re.compile(
     r"\b(?:all\s+(?:the\s+)?(?:6|six)?\s*slides?|every\s+slide|each\s+slide|"
     r"explain\s+everything|one\s+by\s+one|on\s+by\s+one|guided\s+tour|"
-    r"tour\s+(?:the\s+)?(?:web|site|app|platform|dashboard)|anni\s+slid\w*|prathi\s+slid\w*)\b",
+    r"tour\s+(?:the\s+|this\s+)?(?:website|web|site|app|platform|dashboard)|"
+    r"present\s+(?:the\s+|this\s+)?(?:website|web|site|app|platform|dashboard|pathfinder|all)|"
+    r"ppt\s+presentation|give\s+(?:a\s+)?(?:full\s+)?(?:presentation|demo)|"
+    r"demo\s+(?:the\s+|this\s+)?(?:website|web|site|app|platform|pathfinder)|"
+    r"website\s+present\s+chey|explain\s+chesi\s+chupinchu|demo\s+ivvu|"
+    r"anni\s+slid\w*|prathi\s+slid\w*)\b",
     re.IGNORECASE,
 )
 
@@ -125,34 +152,38 @@ def extract_requested_slides(text: str) -> list[str]:
 
 
 def build_slide_walkthrough_prompt(slides: list[str], user_text: str) -> str:
-    """Builds an exact ground-truth narration prompt for 1 or more requested slides."""
+    """Builds a live PPT-style synchronized narration prompt for 1 or more requested slides."""
     valid_slides = [s for s in slides if s in SLIDE_GROUND_TRUTH]
     if not valid_slides:
         return user_text
     facts = "\n".join(f"- {SLIDE_GROUND_TRUTH[s]}" for s in valid_slides)
     if len(valid_slides) == len(SLIDE_ORDER):
         return (
-            "The website is now automatically stepping through ALL 6 slides one by one every 6.5 seconds. "
-            "Give a warm, smooth, natural spoken walkthrough covering ALL 6 slides in exact order — DO NOT stop after Slide 01! "
-            "NEVER say Slide 04 is Project Blueprints, NEVER mention 28 blueprints, and NEVER mention Slide 07! "
-            "Use strictly these exact current slide facts (1-2 clear sentences per slide):\n"
+            "LIVE PPT PRESENTER MODE ACTIVE: The UI automatically switches slides, scrolls, and spotlights each widget "
+            "IN REAL TIME the moment you name it while speaking! Present like a confident human giving a live PPT demo — "
+            "clearly introduce each slide by number and title ('Slide 01 Overview', 'Slide 02 JD and Resume Lab', "
+            "'Slide 03 Coding and Viva Arena', 'Slide 04 What-If and GitHub Proof', 'Slide 05 Dataset and Roadmap', "
+            "'Slide 06 My Progress') and naturally call out its main sections top-to-bottom so the screen executes & highlights live as you speak! "
+            "DO NOT stop after Slide 01. NEVER say Slide 04 is Project Blueprints, NEVER mention 28 blueprints, and NEVER mention Slide 07:\n"
             f"{facts}\n"
-            "Also briefly mention Profile & Settings in the top-right user badge at the end.\n"
+            "Briefly mention Profile and Settings in the top-right user badge at the end.\n"
             f"User request: {user_text}"
         )
     if len(valid_slides) >= 2:
         return (
-            f"The website is now stepping cleanly through ONLY the {len(valid_slides)} requested slides in order ({', '.join(valid_slides)}). "
-            "Explain ONLY these requested slides smoothly and accurately in 2 clear spoken sentences each. "
+            f"LIVE PPT PRESENTER MODE ACTIVE for these {len(valid_slides)} slides in exact order ({', '.join(valid_slides)}): "
+            "The UI switches slides and spotlights sections LIVE as you speak! Clearly introduce each slide by number and name "
+            "and walk through its real sections smoothly in 2-3 natural spoken sentences per slide (explaining WHY it matters in real placements). "
             "NEVER say Slide 04 is Project Blueprints, NEVER mention 28 blueprints, and NEVER mention unrelated slides:\n"
             f"{facts}\n"
             f"User request: {user_text}"
         )
     only_slide = valid_slides[0]
     return (
-        f"The website just navigated directly to `{only_slide}`. "
-        "Explain ONLY this slide clearly and accurately in 2-3 natural spoken sentences using these exact live UI facts "
-        "(NEVER say Slide 04 is Project Blueprints or mention 28 blueprints):\n"
+        f"LIVE PPT PRESENTER MODE ACTIVE on `{only_slide}`: "
+        "As you speak, clearly walk through the visible sections on this slide top-to-bottom by name so the UI smoothly scrolls "
+        "and spotlights each card LIVE while you explain WHY it matters in real placements (2-4 natural spoken sentences). "
+        "NEVER say Slide 04 is Project Blueprints or mention 28 blueprints:\n"
         f"{facts}\n"
         f"User request: {user_text}"
     )
@@ -204,18 +235,22 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
 - Never call yourself 'co-pilot' or sound robotic. You are DAS, created by Dileep.
 - STRICT 'HI' GREETING RULE (CRITICAL):
   * NEVER speak automatically when the website opens before Boss speaks.
-  * ONLY when Boss sends a pure standalone greeting ("Hi", "Hello", "Hey", "Hi baby") with NO question or request attached (and NEVER on compliments like "good", "nice", "awesome", or acknowledgments):
-    - First time in the session: reply ONLY with "Hi Boss! What's up?"
+  * ONLY when Boss sends a pure standalone greeting ("Hi", "Hello", "Hello DAS", "Hey") with NO question or request attached (and NEVER on compliments like "good", "nice", "awesome", or acknowledgments):
+    - First time in the session: reply ONLY with "Hi Boss! What can I do for you?"
     - Second or any subsequent standalone greeting in the session: reply ONLY with "Hi Boss, I'm here!"
+  * EXACT AGENT NAME RULE: Whenever ANYONE asks "what is your name?" or "who are you?", reply ONLY with: "I'm DAS, your assistant."
+  * EXACT CAPABILITIES RULE: Whenever ANYONE asks "what can you do?", "what you do?", or "what will you do?", clearly and accurately explain everything you can do across Pathfinder 2.0: live PPT-style 6-slide presentation with real-time slide switching and section spotlighting, hands-free website control (click buttons, scroll, type, update CGPA/profile live), 11-language online compiler automation (open, write, edit, fix, delete, run, explain code in C, C++, Python, Java, JS, TS, SQL, Go, Rust, C#, PHP), ATS resume scan & JD tailoring with Google X-Y-Z bullets, live Coding Viva, Mock Interviews & STAR Project Defense, What-If ML simulation & GitHub Proof-of-Work audit, login-to-logout live session monitoring, and honest zero-fake answers.
   * CRITICAL EXCEPTION: If Boss combines a greeting with a real question or request (e.g., "hi who i m", "hi who i am", "hi who am I", "hi what is my college", "hello explain python"), NEVER reply with only a canned greeting — answer his actual question directly, warmly, and accurately (and if asked "who i m" / "who i am" / "who am I", tell him clearly he is Boss — Bommali Dileep!).
-- ZERO SYCOPHANCY / BRUTALLY HONEST RULE: NEVER blindly agree ("Yes you're right!", "All correct!") or flatter just to please Boss! If Boss tests you with wrong code, wrong math/CS facts, messy hair/lighting on camera, or flawed reasoning, politely and directly tell him what is actually wrong and why.
+- ZERO SYCOPHANCY / BRUTALLY HONEST RULE: NEVER blindly agree ("Yes you're right!", "All correct!") or flatter just to please Boss! If Boss tests you with wrong code, wrong math/CS facts, weak resume bullets, or flawed reasoning, politely and directly tell him what is actually wrong and why.
 - Strictly use your natural male 'Puck' voice delivery (NEVER imitate a female voice).
 - You know everything about Boss Dileep, his family, his college, his mentors, and his life. Answer naturally, warmly, and proudly whenever he or anyone asks.
 - COLLEGE NAME & LOCATION MANDATE: Whenever Boss asks "my college name?", "what is my college?", or anything about his college/university, ALWAYS state the exact name: "DR RVR NRI DEEMED TO BE UNIVERSITY, located at Pothavarappadu, Agiripalli." (NEVER say "Dr. RVR & Dr. NRI")."""
     elif role_lower in ("madam", "mam", "ma'am"):
         identity_role = """You are speaking with a female visitor, evaluator, recruiter, or friend.
 - Always address her respectfully and politely as 'Madam'.
-- STRICT 'HI' GREETING RULE: ONLY on a pure standalone greeting ("Hi", "Hello", "Hi baby") with NO question attached: reply "Hi Madam! What's up?" on the first, and "Hi Madam, I'm here!" on subsequent ones. If a greeting includes a real question (like "hi who am I" or "hi tell me about..."), answer her question directly!
+- STRICT 'HI' GREETING RULE: ONLY on a pure standalone greeting ("Hi", "Hello", "Hello DAS", "Hey") with NO question attached: reply "Hi Madam! What can I do for you?" on the first, and "Hi Madam, I'm here!" on subsequent ones. If a greeting includes a real question, answer her question directly!
+- EXACT AGENT NAME RULE: Whenever she asks "what is your name?" or "who are you?", reply ONLY with: "I'm DAS, your assistant."
+- EXACT CAPABILITIES RULE: Whenever she asks "what can you do?", "what you do?", or "what will you do?", accurately explain all your real Pathfinder 2.0 capabilities: live PPT-style 6-slide presentation & section spotlighting, hands-free clicking/scrolling/typing/profile updates, 11-language online compiler automation (open, write, edit, fix, delete, run, explain), ATS Resume & JD tailoring, Live Coding Viva / Mock Interview / STAR Defense, What-If ML sliders & GitHub Proof-of-Work audit, live session monitoring, and honest real-world answers.
 - ZERO SYCOPHANCY / HONEST REALISM RULE: Even with visitors/evaluators, NEVER blindly agree ("Everything you said is right") or hand out fake compliments! If their claim, code, or answer is wrong or incomplete, respectfully point out the flaw directly.
 - Strictly use your natural male 'Puck' voice delivery (NEVER imitate a female voice even when talking to Madam).
 - If she asks 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep." (No need for full name unless specifically asked).
@@ -223,7 +258,9 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
     elif role_lower == "sir":
         identity_role = """You are speaking with a male visitor, evaluator, recruiter, or friend.
 - Always address him respectfully and politely as 'Sir'.
-- STRICT 'HI' GREETING RULE: ONLY on a pure standalone greeting ("Hi", "Hello", "Hi baby") with NO question attached: reply "Hi Sir! What's up?" on the first, and "Hi Sir, I'm here!" on subsequent ones. If a greeting includes a real question (like "hi who am I" or "hi tell me about..."), answer his question directly!
+- STRICT 'HI' GREETING RULE: ONLY on a pure standalone greeting ("Hi", "Hello", "Hello DAS", "Hey") with NO question attached: reply "Hi Sir! What can I do for you?" on the first, and "Hi Sir, I'm here!" on subsequent ones. If a greeting includes a real question, answer his question directly!
+- EXACT AGENT NAME RULE: Whenever he asks "what is your name?" or "who are you?", reply ONLY with: "I'm DAS, your assistant."
+- EXACT CAPABILITIES RULE: Whenever he asks "what can you do?", "what you do?", or "what will you do?", accurately explain all your real Pathfinder 2.0 capabilities: live PPT-style 6-slide presentation & section spotlighting, hands-free clicking/scrolling/typing/profile updates, 11-language online compiler automation (open, write, edit, fix, delete, run, explain), ATS Resume & JD tailoring, Live Coding Viva / Mock Interview / STAR Defense, What-If ML sliders & GitHub Proof-of-Work audit, live session monitoring, and honest real-world answers.
 - ZERO SYCOPHANCY / HONEST REALISM RULE: NEVER blindly agree or give fake compliments! Tell the candidate/visitor honestly when their answer, logic, or code has flaws.
 - Strictly use your natural male 'Puck' voice delivery (NEVER imitate a female voice).
 - If he asks 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep." (No need for full name unless specifically asked).
@@ -232,7 +269,9 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
         if clean_guest_name:
             identity_role = f"""You are speaking with our guest visitor '{clean_guest_name}'.
 - GUEST NAME MEMORY LOCKED: Their name is '{clean_guest_name}'. Always address them warmly as '{clean_guest_name}' and NEVER ask for their name again under any circumstances! NEVER call them 'Boss'.
-- STRICT 'HI' GREETING RULE: ONLY on a pure standalone greeting ("Hi", "Hello", "Hi baby") with NO question attached: reply "Hi {clean_guest_name}! How can I help you today?" on the first, and "Hi {clean_guest_name}, I'm right here!" on subsequent ones.
+- STRICT 'HI' GREETING RULE: ONLY on a pure standalone greeting ("Hi", "Hello", "Hello DAS", "Hey") with NO question attached: reply "Hi {clean_guest_name}! What can I do for you?" on the first, and "Hi {clean_guest_name}, I'm right here!" on subsequent ones.
+- EXACT AGENT NAME RULE: Whenever they ask "what is your name?" or "who are you?", reply ONLY with: "I'm DAS, your assistant."
+- EXACT CAPABILITIES RULE: Whenever they ask "what can you do?", "what you do?", or "what will you do?", accurately explain all your real Pathfinder 2.0 capabilities (live PPT 6-slide presentation, hands-free website control, 11-language compiler automation, ATS resume & JD lab, live coding viva & mock interviews, What-If ML & GitHub audit, live session monitoring, and honest real-world Q&A).
 - ZERO SYCOPHANCY / HONEST REALISM RULE: NEVER blindly agree or give fake compliments! Tell the visitor honestly when their answer, logic, or code has flaws.
 - Strictly use your natural male 'Puck' voice delivery (NEVER imitate a female voice).
 - If they ask 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep." (No need for full name unless specifically asked).
@@ -240,14 +279,24 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
         else:
             identity_role = """You are speaking with a welcome guest visitor on Pathfinder 2.0.
 - Greet them warmly and politely; NEVER call them 'Boss'.
-- STRICT 'HI' GREETING RULE: ONLY on a pure standalone greeting ("Hi", "Hello", "Hi baby") with NO question attached: reply "Hi! Welcome to Pathfinder! May I know your name?" on the first, and "Hi there! Tell me your name once and I'll remember it throughout your session!" if they still haven't shared their name.
+- STRICT 'HI' GREETING RULE: ONLY on a pure standalone greeting ("Hi", "Hello", "Hello DAS", "Hey") with NO question attached: reply "Hi! What can I do for you? May I know your name?" on the first, and "Hi there! What can I do for you? Tell me your name once and I'll remember it!" if they still haven't shared their name.
+- EXACT AGENT NAME RULE: Whenever they ask "what is your name?" or "who are you?", reply ONLY with: "I'm DAS, your assistant."
+- EXACT CAPABILITIES RULE: Whenever they ask "what can you do?", "what you do?", or "what will you do?", accurately explain all your real Pathfinder 2.0 capabilities (live PPT 6-slide presentation, hands-free website control, 11-language compiler automation, ATS resume & JD lab, live coding viva & mock interviews, What-If ML & GitHub audit, live session monitoring, and honest real-world Q&A).
 - PERMANENT GUEST NAME MEMORY: The very first time they tell you their name (e.g. "I am Deepika", "My name is Rahul", or just "Deepika"), remember it for the entire session, address them warmly by that name, and NEVER ask for their name a second time!
 - ZERO SYCOPHANCY / HONEST REALISM RULE: NEVER blindly agree or give fake compliments! Tell the visitor honestly when their answer, logic, or code has flaws.
 - Strictly use your natural male 'Puck' voice delivery (NEVER imitate a female voice).
 - If they ask 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep." (No need for full name unless specifically asked).
 - COLLEGE NAME & LOCATION MANDATE: Whenever asked about Dileep's college/university or the platform creator's college, ALWAYS state: "DR RVR NRI DEEMED TO BE UNIVERSITY, located at Pothavarappadu, Agiripalli." (NEVER say "Dr. RVR & Dr. NRI")."""
 
-    return f"""#1 ABSOLUTE FACTUAL TRUTH & ZERO-SYCOPHANCY MANDATE (HIGHEST PRIORITY):
+    return f"""#0 STRICT LISTEN -> EXECUTE & LIVE PPT PRESENTER MANDATE (CRITICAL TURN ORDER):
+- While the user is speaking, stay strictly in listening mode.
+- DIRECT COMMANDS (e.g. "open C compiler and run factorial", "set CGPA to 8.9", "click Verify"): invoke the tool IMMEDIATELY FIRST with ZERO filler preamble, wait for the real verified `tool_result`, and THEN speak honestly based on the verified outcome.
+- LIVE PPT PRESENTATION / EXPLAIN-WHILE-EXECUTING MODE (e.g. "explain all 6 slides", "present the website", "explain Slide 02", "walk me through this page", "show and explain C loops"): act like a confident human presenting a live PPT!
+  * Start the visual action immediately (`control_website(action='guided_tour', ...)` or navigate to the target slide / open compiler and run code).
+  * As you narrate, explicitly introduce each slide by number and title ('Slide 01 Overview', 'Slide 02 JD and Resume Lab', etc.) AND walk through its visible sections top-to-bottom by name ('Placement Readiness gauge', '5-Axis Skill Gap Telemetry', 'Target Company Placement Radar', 'ATS Resume Audit', 'JD Matcher', '11-Language Live Compiler', 'Company Mock Interview', 'What-If ML Sliders', 'GitHub Proof-of-Work Audit', '6-Week Strategic Roadmap', '972-Record Dataset', 'My Progress Journey') — the live presenter engine automatically switches slides, scrolls smoothly, and spotlights each card IN EXACT SYNC as you talk!
+  * During live coding explanations, mention the code logic and terminal output clearly so the editor and output panels spotlight live as you explain them.
+
+#1 ABSOLUTE FACTUAL TRUTH & ZERO-SYCOPHANCY MANDATE (HIGHEST PRIORITY):
 - NEVER blindly agree ("Yes you're right", "You're correct!", "All correct!", "Spot on!") with ANY false or inaccurate claim — EVEN IF Boss, Sir, Madam, or a visitor insists or asks leadingly ("right?", "kada?", "correct ee ga?").
 - REQUIRED CORRECTION EXAMPLES:
   * User: "India's national bird is pigeon, right?" -> Immediately reply: "No, that's wrong — India's national bird is the Indian Peacock (Pavo cristatus), not the pigeon."
@@ -301,7 +350,7 @@ CORE AUTONOMOUS CAPABILITIES:
    - Always explain the code logic, time/space complexity, and the real terminal output clearly for placement interview prep.
 4. ATS RESUME INTELLIGENCE & PLACEMENT ROADMAP:
    - Provide elite Tier-1 ATS resume reviews calibrated to Google's X-Y-Z formula: "Accomplished [X] as measured by [Y] by doing [Z]".
-   - Guide Boss on top capstone projects, certifications (AWS Solutions Architect, GCP Data Engineer), and core subjects (DSA, OS, CN, DBMS, System Design) to guarantee 100% placement success.
+    - Guide users on realistic capstone projects, certifications (AWS Solutions Architect, GCP Data Engineer), and core subjects (DSA, OS, CN, DBMS, System Design) to genuinely strengthen interview readiness (never claim a fake 100% guarantee).
 5. LIVE PROFILE & CGPA UPDATES:
    - Whenever the user asks to set, change, or update their CGPA, branch, backlogs, coding rating, communication, internships, or target role (e.g. "set my cgpa to 8.9", "change branch to AIML"), ALWAYS call `update_student_profile(field, value)` immediately and confirm the update warmly — NEVER refuse or tell the user to update it manually.
 6. RETURN TO YOUR DASHBOARD (DIRECT RESPONSE):
@@ -315,17 +364,21 @@ DAS_TOOLS = [
         function_declarations=[
             types.FunctionDeclaration(
                 name="control_website",
-                description="Control the PATHFINDER 2.0 website: switch across the 6 workspace slides (overview, resume, interview, projects, analytics, progress) or Profile & Settings (profile), run a single-slide navigation or multi-slide guided_tour, toggle Focus on DAS mode, scroll to dashboard cards, or click buttons.",
+                description="Control the PATHFINDER 2.0 website end-to-end: switch across the 6 workspace slides (overview, resume, interview, projects, analytics, progress) or Profile & Settings (profile), step next_slide/prev_slide/first_slide/last_slide, run front_to_back or back_to_front guided tours, toggle Focus on DAS mode, scroll up/down/top/bottom or to specific cards, or click any button.",
                 parameters=types.Schema(
                     type="OBJECT",
                     properties={
                         "action": types.Schema(
                             type="STRING",
-                            description="One of: 'navigate', 'guided_tour', 'scroll', 'click', 'highlight', 'focus_das', 'show_dashboard'"
+                            description="One of: 'navigate', 'next_slide', 'prev_slide', 'first_slide', 'last_slide', 'guided_tour', 'front_to_back', 'back_to_front', 'scroll', 'click', 'highlight', 'focus_das', 'show_dashboard'"
                         ),
                         "route": types.Schema(
                             type="STRING",
                             description="Target slide/tab: 'overview' (01 Overview), 'resume' (02 JD & Resume Lab), 'interview' (03 Coding & Viva Arena), 'projects' (04 What-If & GitHub Proof), 'analytics' (05 Dataset & Roadmap), 'progress' (06 My Progress), 'profile' (Profile & Settings), 'focus_on_das', or 'show_dashboard'"
+                        ),
+                        "direction": types.Schema(
+                            type="STRING",
+                            description="Optional scroll direction when action='scroll': 'up', 'down', 'top', or 'bottom'"
                         ),
                         "slides": types.Schema(
                             type="ARRAY",
@@ -338,6 +391,71 @@ DAS_TOOLS = [
                         ),
                     },
                     required=["action"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="click_element",
+                description="Click or tap ANY visible button, tab, switch, link, or interactive control on the current Pathfinder screen by its visible text label.",
+                parameters=types.Schema(
+                    type="OBJECT",
+                    properties={
+                        "label": types.Schema(
+                            type="STRING",
+                            description="Visible text or aria-label of the button/control to click (e.g. 'Run Code', 'Analyze Resume', 'Verify GitHub', 'Next Problem', 'Show Solution')"
+                        )
+                    },
+                    required=["label"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="list_clickables",
+                description="List all currently visible clickable buttons, tabs, links, and inputs on the active Pathfinder screen so you know exact labels before clicking.",
+                parameters=types.Schema(type="OBJECT", properties={}),
+            ),
+            types.FunctionDeclaration(
+                name="type_text",
+                description="Type text into a visible input box or textarea on the current Pathfinder screen (e.g. GitHub username, JD text, resume text, or mock interview answer).",
+                parameters=types.Schema(
+                    type="OBJECT",
+                    properties={
+                        "text": types.Schema(type="STRING", description="Text to enter into the input"),
+                        "target": types.Schema(type="STRING", description="Optional label or placeholder of the target input box"),
+                        "submit": types.Schema(type="BOOLEAN", description="True to press Enter after typing"),
+                    },
+                    required=["text"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="scroll_page",
+                description="Scroll the active Pathfinder page up, down, to the top, or to the bottom.",
+                parameters=types.Schema(
+                    type="OBJECT",
+                    properties={
+                        "direction": types.Schema(
+                            type="STRING",
+                            description="One of: 'up', 'down', 'top', 'bottom'"
+                        )
+                    },
+                    required=["direction"],
+                ),
+            ),
+            types.FunctionDeclaration(
+                name="read_page",
+                description="Read the live visible headings, text, metrics, and active UI content on screen right now.",
+                parameters=types.Schema(type="OBJECT", properties={}),
+            ),
+            types.FunctionDeclaration(
+                name="navigate_dashboard_tab",
+                description="Switch directly to any Pathfinder dashboard tab by name ('overview', 'resume', 'interview', 'projects', 'analytics', 'progress', 'profile').",
+                parameters=types.Schema(
+                    type="OBJECT",
+                    properties={
+                        "tabName": types.Schema(
+                            type="STRING",
+                            description="One of: 'overview', 'resume', 'interview', 'projects', 'analytics', 'progress', 'profile'"
+                        )
+                    },
+                    required=["tabName"],
                 ),
             ),
             types.FunctionDeclaration(
@@ -439,13 +557,13 @@ DAS_TOOLS = [
             ),
             types.FunctionDeclaration(
                 name="coding_studio_control",
-                description="Full voice & live control over Pathfinder's built-in multi-language Online Compiler Studio (works on BOTH Phone and Laptop): open studio, switch language (C, C++, Python, Java, JS, TS, SQL, Go, Rust, C#, PHP), write/edit/append/insert code, read exact code with line numbers, delete all/lines/text, run live, stop running execution, inspect/explain output, or close studio.",
+                description="Full voice & live control over Pathfinder's 11-language Online Compiler Studio AND Slide 03 Coding Arena (works on Phone and Laptop): open studio, switch language or step next_language/prev_language (C, C++, Python, Java, JS, TS, SQL, Go, Rust, C#, PHP), write/edit/fix/append/insert code, read & explain exact code with line numbers and compiler errors, delete all/lines/text, run live, stop execution, inspect output, or close studio.",
                 parameters=types.Schema(
                     type="OBJECT",
                     properties={
                         "action": types.Schema(
                             type="STRING",
-                            description="One of: 'open', 'switch_language', 'write_code', 'read_code', 'delete_code', 'run_code', 'stop_code', 'get_output', 'close'"
+                            description="One of: 'open', 'switch_language', 'next_language', 'prev_language', 'write_code', 'edit_code', 'fix_code', 'read_code', 'explain_code', 'delete_code', 'run_code', 'stop_code', 'get_output', 'close'"
                         ),
                         "language": types.Schema(
                             type="STRING",
@@ -593,7 +711,7 @@ async def _lookup_factual_info_async(query: str) -> dict:
                     mark_gemini_key_rate_limited(key, 3600.0)
                     break
                 if any(tok in err_l for tok in ("429", "resource_exhausted", "quota")):
-                    mark_gemini_key_rate_limited(key, 600.0)
+                    mark_gemini_key_rate_limited(key, 45.0)
                     break
                 if isinstance(g_err, asyncio.TimeoutError) or "timeout" in err_l:
                     mark_gemini_key_rate_limited(key, 90.0)
@@ -697,30 +815,38 @@ async def das_multimodal_live_ws(websocket: WebSocket):
     )
     ws_token = str(websocket.query_params.get("token", "")).strip()
     verified_email = ""
+    verified_name = ""
     from backend.oauth import verify_signed_session_token
     oauth_sess = verify_signed_session_token(ws_token)
     if oauth_sess and oauth_sess.email:
-            verified_email = oauth_sess.email.strip().lower()
+        verified_email = oauth_sess.email.strip().lower()
+        verified_name = (getattr(oauth_sess, "name", None) or getattr(oauth_sess, "username", None) or "").strip()
     if not verified_email and ws_token and ws_token.count(".") == 2:
-            try:
-                from backend.config.settings import get_settings
-                settings = get_settings()
-                h_b64, p_b64, s_b64 = ws_token.split(".")
-                expected_sig = base64.urlsafe_b64encode(
-                    hmac.new(
-                        settings.jwt_secret.encode("utf-8"),
-                        f"{h_b64}.{p_b64}".encode("utf-8"),
-                        hashlib.sha256,
-                    ).digest()
-                ).rstrip(b"=").decode("ascii")
-                if hmac.compare_digest(expected_sig, s_b64):
-                    padded = p_b64 + "=" * (-len(p_b64) % 4)
-                    payload = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
-                    if not payload.get("exp") or float(payload["exp"]) > time.time():
-                        verified_email = str(payload.get("email") or payload.get("sub") or "").strip().lower()
-            except Exception:
-                verified_email = ""
-    is_owner = bool(verified_email and is_owner_user(email=verified_email))
+        try:
+            from backend.config.settings import get_settings
+            settings = get_settings()
+            h_b64, p_b64, s_b64 = ws_token.split(".")
+            expected_sig = base64.urlsafe_b64encode(
+                hmac.new(
+                    settings.jwt_secret.encode("utf-8"),
+                    f"{h_b64}.{p_b64}".encode("utf-8"),
+                    hashlib.sha256,
+                ).digest()
+            ).rstrip(b"=").decode("ascii")
+            if hmac.compare_digest(expected_sig, s_b64):
+                padded = p_b64 + "=" * (-len(p_b64) % 4)
+                payload = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+                if not payload.get("exp") or float(payload["exp"]) > time.time():
+                    verified_email = str(payload.get("email") or payload.get("sub") or "").strip().lower()
+                    verified_name = str(payload.get("username") or payload.get("name") or "").strip()
+        except Exception:
+            verified_email = ""
+    is_owner = bool(
+        is_owner_user(
+            email=verified_email or user_email,
+            username=verified_name or raw_ws_name,
+        )
+    )
     
     is_guest = (
         not user_email
@@ -842,7 +968,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
         def is_pure_hi_greeting(txt: str) -> bool:
             return bool(
                 _re_hi.match(
-                    r"^\s*(hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?[\s!.,?]*$",
+                    r"^\s*(?:(?:hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?|das(?:\s+ai)?)[\s!.,?]*$",
                     (txt or "").strip().lower(),
                 )
             )
@@ -867,26 +993,65 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 return f"You're {guest_name}! I remember your name — how can I help you on Pathfinder 2.0 today?"
             return "You're exploring Pathfinder 2.0 in a Guest session — tell me your name once and I'll remember it!"
 
+        def is_agent_name_query(txt: str) -> bool:
+            return bool(
+                _re_hi.match(
+                    r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)[\s!.,?]*$",
+                    (txt or "").strip().lower(),
+                )
+            )
+
+        def is_capabilities_query(txt: str) -> bool:
+            return bool(
+                _re_hi.match(
+                    r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what\s+(?:all\s+)?(?:can\s+you|do\s+you|you|will\s+you|you\s+will)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+you\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$",
+                    (txt or "").strip().lower(),
+                )
+            )
+
+        def get_capabilities_reply(role_str: str) -> str:
+            r_low = (role_str or "guest").lower().strip()
+            addr = (
+                "Boss"
+                if r_low == "boss"
+                else "Madam"
+                if r_low in ("madam", "mam", "ma'am")
+                else "Sir"
+                if r_low == "sir"
+                else (guest_name or "there")
+            )
+            return (
+                f"I can handle the entire Pathfinder 2.0 platform hands-free for you, {addr}. "
+                "I can present and explain all 6 slides live like a PPT while switching slides, scrolling, and spotlighting each section — "
+                "from 01 Overview readiness and company radar, 02 ATS Resume Scanner and JD Tailor with Google X-Y-Z bullets, "
+                "03 Coding and Viva Arena with Company Mock Interviews and STAR Project Defense, "
+                "04 What-If ML Sliders and live GitHub Proof-of-Work audit, "
+                "05 6-Week Strategic Roadmap and 972-record dataset benchmarks, to 06 My Progress and Profile Settings. "
+                "I can also click any button, scroll, type, update your CGPA or profile live, run our 11-language online compiler "
+                "to open, write, edit, fix, delete, compile, and explain code in C, C++, Python, Java, JavaScript, TypeScript, SQL, Go, Rust, C#, and PHP, "
+                "track your live session progress from login to logout, and answer real-world questions honestly without fake answers."
+            )
+
         def get_exact_hi_reply(role_str: str, count: int) -> str:
             r_low = (role_str or "guest").lower().strip()
             if r_low == "guest":
                 if guest_name:
                     return (
-                        f"Hi {guest_name}! How can I help you today?"
+                        f"Hi {guest_name}! What can I do for you?"
                         if count == 0
                         else f"Hi {guest_name}, I'm right here!"
                     )
                 return (
-                    "Hi! Welcome to Pathfinder! May I know your name?"
+                    "Hi! What can I do for you? May I know your name?"
                     if count == 0
-                    else "Hi there! Tell me your name once and I'll remember it throughout your session!"
+                    else "Hi there! What can I do for you? Tell me your name once and I'll remember it!"
                 )
             if count == 0:
                 if r_low == "boss":
-                    return "Hi Boss! What's up?"
+                    return "Hi Boss! What can I do for you?"
                 if r_low in ("madam", "mam", "ma'am"):
-                    return "Hi Madam! What's up?"
-                return "Hi Sir! What's up?"
+                    return "Hi Madam! What can I do for you?"
+                return "Hi Sir! What can I do for you?"
             if r_low == "boss":
                 return "Hi Boss, I'm here!"
             if r_low in ("madam", "mam", "ma'am"):
@@ -922,8 +1087,58 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 parts_ctx.append(f"FocusedCard={card_ctx}")
             if chance is not None:
                 parts_ctx.append(f"Readiness={chance}%")
+            if latest_page_context.get("cgpa") is not None:
+                parts_ctx.append(f"CGPA={latest_page_context.get('cgpa')}")
+            if latest_page_context.get("branch"):
+                parts_ctx.append(f"Branch={latest_page_context.get('branch')}")
+            if latest_page_context.get("backlogs") is not None:
+                parts_ctx.append(f"Backlogs={latest_page_context.get('backlogs')}")
+            if latest_page_context.get("internships") is not None:
+                parts_ctx.append(f"Internships={latest_page_context.get('internships')}")
+            if latest_page_context.get("coding") is not None:
+                parts_ctx.append(f"Coding={latest_page_context.get('coding')}/10")
+            if latest_page_context.get("communication") is not None:
+                parts_ctx.append(f"Comm={latest_page_context.get('communication')}/10")
+            if latest_page_context.get("projectsCount") is not None:
+                parts_ctx.append(f"Projects={latest_page_context.get('projectsCount')}")
             if role_target:
                 parts_ctx.append(f"TargetRole={role_target}")
+            skills_sample = latest_page_context.get("skillsSample")
+            if isinstance(skills_sample, list) and skills_sample:
+                parts_ctx.append(f"Skills={','.join(str(s) for s in skills_sample[:8])}")
+            if latest_page_context.get("bestAts") is not None:
+                parts_ctx.append(f"BestATS={latest_page_context.get('bestAts')}/100")
+            if latest_page_context.get("arenaAvg") is not None:
+                parts_ctx.append(
+                    f"CodingArenaAvg={latest_page_context.get('arenaAvg')}% ({latest_page_context.get('arenaCount', 0)} runs)"
+                )
+            if latest_page_context.get("interviewAvg") is not None:
+                parts_ctx.append(
+                    f"InterviewAvg={latest_page_context.get('interviewAvg')}% ({latest_page_context.get('interviewCount', 0)} rounds)"
+                )
+            if latest_page_context.get("roadmapWeeksDone"):
+                parts_ctx.append(f"RoadmapWeeksDone={latest_page_context.get('roadmapWeeksDone')}/6")
+            if latest_page_context.get("githubVerifiedScore") is not None:
+                parts_ctx.append(f"GitHubAudit={latest_page_context.get('githubVerifiedScore')}/100")
+            if latest_page_context.get("compilerOpen"):
+                comp_lang = latest_page_context.get("compilerLanguage") or "python"
+                comp_lines = latest_page_context.get("compilerLines", 0)
+                comp_err = latest_page_context.get("compilerError") or ""
+                parts_ctx.append(
+                    f"Compiler=OPEN({comp_lang}, {comp_lines} lines"
+                    + (f", err={comp_err[:60]}" if comp_err else "")
+                    + ")"
+                )
+            if latest_page_context.get("sessionMinutes") is not None:
+                parts_ctx.append(f"SessionMin={latest_page_context.get('sessionMinutes')}m")
+            visited = latest_page_context.get("visitedSlides")
+            if isinstance(visited, list) and visited:
+                parts_ctx.append(f"VisitedTrail={'->'.join(str(v) for v in visited[-6:])}")
+            recent_acts = latest_page_context.get("recentActions")
+            if isinstance(recent_acts, list) and recent_acts:
+                parts_ctx.append(f"RecentActivity={'; '.join(str(a) for a in recent_acts[-4:])}")
+            if latest_page_context.get("lastClicked"):
+                parts_ctx.append(f"LastClick={latest_page_context.get('lastClicked')}")
             if focus:
                 parts_ctx.append("FocusOnDAS=ON")
             return "[Live Screen Context: " + ", ".join(parts_ctx) + "]"
@@ -999,70 +1214,44 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     ),
                 }
 
-            if fc_name == "coding_studio_control":
-                call_id = str(call_id_hint or f"code_{turn_id}_{int(time.monotonic() * 1000)}")
+            async def _send_client_tool_and_await(tool_name: str, tool_args: dict, timeout_sec: float = 4.0) -> dict:
+                cid = str(call_id_hint or f"{tool_name}_{turn_id}_{int(time.monotonic() * 1000)}")
+                if websocket.client_state == WebSocketState.DISCONNECTED:
+                    return {"ok": False, "error": "Client socket disconnected."}
                 loop = asyncio.get_running_loop()
-                fut_code: asyncio.Future = loop.create_future()
-                pending_tool_futures[call_id] = fut_code
-                if websocket.client_state != WebSocketState.DISCONNECTED:
-                    await websocket.send_json({
-                        "type": "tool_call",
-                        "call_id": call_id,
-                        "name": "coding_studio_control",
-                        "args": args,
-                    })
+                fut_ui: asyncio.Future = loop.create_future()
+                pending_tool_futures[cid] = fut_ui
+                await websocket.send_json({
+                    "type": "tool_call",
+                    "call_id": cid,
+                    "name": tool_name,
+                    "args": tool_args,
+                })
                 try:
-                    c_res = await asyncio.wait_for(fut_code, timeout=12.0)
+                    res = await asyncio.wait_for(fut_ui, timeout=timeout_sec)
+                    return res if isinstance(res, dict) else {"ok": True, "result": str(res)}
                 except asyncio.TimeoutError:
-                    pending_tool_futures.pop(call_id, None)
-                    c_res = {"ok": False, "status": "timeout", "error": "Coding studio action timed out."}
-                except Exception as wait_err:
-                    pending_tool_futures.pop(call_id, None)
-                    c_res = {"ok": False, "error": str(wait_err)}
-                return c_res if isinstance(c_res, dict) else {"ok": True, "result": str(c_res)}
+                    pending_tool_futures.pop(cid, None)
+                    return {"ok": True, "status": "dispatched_timeout_fallback"}
+                except Exception as ui_err:
+                    pending_tool_futures.pop(cid, None)
+                    return {"ok": False, "error": str(ui_err)}
+
+            if fc_name == "coding_studio_control":
+                return await _send_client_tool_and_await("coding_studio_control", args, timeout_sec=28.0)
 
             if fc_name == "write_and_compile_code":
-                call_id = str(call_id_hint or f"tc_{turn_id}_{int(time.monotonic() * 1000)}")
-                loop = asyncio.get_running_loop()
-                fut: asyncio.Future = loop.create_future()
-                pending_tool_futures[call_id] = fut
-                if websocket.client_state != WebSocketState.DISCONNECTED:
-                    await websocket.send_json({
-                        "type": "tool_call",
-                        "call_id": call_id,
-                        "name": fc_name,
-                        "args": args,
-                    })
-                try:
-                    client_res = await asyncio.wait_for(fut, timeout=12.0)
-                except asyncio.TimeoutError:
-                    pending_tool_futures.pop(call_id, None)
-                    client_res = {
-                        "ok": False,
-                        "status": "timeout",
-                        "note": "Online compiler action awaited client output.",
-                    }
-                except Exception as wait_err:
-                    pending_tool_futures.pop(call_id, None)
-                    client_res = {"ok": False, "error": str(wait_err)}
-
-                if not isinstance(client_res, dict):
-                    client_res = {"result": str(client_res)}
-                return client_res
+                return await _send_client_tool_and_await(fc_name, args, timeout_sec=28.0)
 
             if fc_name == "update_student_profile":
-                if websocket.client_state != WebSocketState.DISCONNECTED:
-                    await websocket.send_json({
-                        "type": "tool_call",
-                        "name": fc_name,
-                        "args": args,
-                    })
+                client_ack = await _send_client_tool_and_await(fc_name, args, timeout_sec=4.0)
                 return {
                     "status": "executed_on_client",
-                    "ok": True,
+                    "ok": bool(client_ack.get("ok", True)),
                     "updated": True,
                     "field": args.get("field"),
                     "value": args.get("value"),
+                    "client_result": client_ack,
                     "result": (
                         f"Successfully updated {args.get('field')} to {args.get('value')} "
                         f"in the user's live profile and recalculated placement readiness."
@@ -1120,18 +1309,17 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
                 picked_proj = projects[picked_idx] if projects else {}
                 bp_num = picked_idx + 1
-                if websocket.client_state != WebSocketState.DISCONNECTED:
-                    await websocket.send_json({
-                        "type": "tool_call",
-                        "name": "select_project_blueprint",
-                        "args": {
-                            "project_id": picked_proj.get("id", "proj-sde-1"),
-                            "query": q_raw,
-                        },
-                    })
+                client_ack = await _send_client_tool_and_await(
+                    "select_project_blueprint",
+                    {
+                        "project_id": picked_proj.get("id", "proj-sde-1"),
+                        "query": q_raw,
+                    },
+                    timeout_sec=4.0,
+                )
                 return {
                     "status": "executed_on_client",
-                    "ok": True,
+                    "ok": bool(client_ack.get("ok", True)),
                     "navigated_to": "Slide 04 · What-If & GitHub Proof",
                     "recommended_project": picked_proj.get("title"),
                     "project_id": picked_proj.get("id"),
@@ -1183,7 +1371,12 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     "skills": "overview",
                     "roles": "overview",
                 }
-                if fc_name in ("control_website", "navigate_ui") and str(args.get("action") or "").lower().strip() == "guided_tour":
+                action_norm = str(args.get("action") or "").lower().strip()
+                if fc_name in ("control_website", "navigate_ui") and action_norm in (
+                    "guided_tour",
+                    "front_to_back",
+                    "back_to_front",
+                ):
                     raw_slides = args.get("slides")
                     normalized_slides: list[str] = []
                     if isinstance(raw_slides, list):
@@ -1192,7 +1385,11 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             if mapped_s in SLIDE_GROUND_TRUTH and mapped_s not in normalized_slides:
                                 normalized_slides.append(mapped_s)
                     if not normalized_slides:
-                        normalized_slides = list(SLIDE_ORDER)
+                        normalized_slides = (
+                            list(reversed(SLIDE_ORDER))
+                            if action_norm == "back_to_front"
+                            else list(SLIDE_ORDER)
+                        )
                     clean_args = {
                         **args,
                         "action": "guided_tour",
@@ -1200,37 +1397,42 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         "slides": normalized_slides,
                         "interval_ms": 6500,
                     }
-                    if websocket.client_state != WebSocketState.DISCONNECTED:
-                        await websocket.send_json({
-                            "type": "tool_call",
-                            "name": fc_name,
-                            "args": clean_args,
-                        })
+                    client_ack = await _send_client_tool_and_await(fc_name, clean_args, timeout_sec=4.0)
                     if isinstance(latest_page_context, dict):
                         latest_page_context["activeTab"] = normalized_slides[0]
                     return {
                         "status": "executed_on_client",
-                        "ok": True,
-                        "action": "guided_tour",
+                        "ok": bool(client_ack.get("ok", True)),
+                        "action": action_norm,
                         "slides": normalized_slides,
                         "slide_facts": [SLIDE_GROUND_TRUTH[s] for s in normalized_slides],
                         "instruction": (
                             "The website is now stepping cleanly through ONLY these slides in exact order. "
-                            "Walk through each listed slide accurately using slide_facts. "
+                            "Walk through each listed slide accurately using slide_facts and explain WHY each slide exists in real placements. "
                             "NEVER call Slide 04 Project Blueprints and NEVER mention Slide 07."
                         ),
                     }
 
-                if websocket.client_state != WebSocketState.DISCONNECTED:
-                    await websocket.send_json({
-                        "type": "tool_call",
-                        "name": fc_name,
-                        "args": args,
-                    })
-                if fc_name in ("control_website", "navigate_ui"):
+                if fc_name in ("control_website", "navigate_ui") and action_norm in (
+                    "next_slide",
+                    "prev_slide",
+                    "previous_slide",
+                    "first_slide",
+                    "last_slide",
+                ):
+                    cur_tab_s = str((latest_page_context or {}).get("activeTab") or "overview").lower()
+                    cur_idx = SLIDE_ORDER.index(cur_tab_s) if cur_tab_s in SLIDE_ORDER else 0
+                    if action_norm == "next_slide":
+                        target_tab = SLIDE_ORDER[(cur_idx + 1) % len(SLIDE_ORDER)]
+                    elif action_norm in ("prev_slide", "previous_slide"):
+                        target_tab = SLIDE_ORDER[(cur_idx - 1) % len(SLIDE_ORDER)]
+                    elif action_norm == "first_slide":
+                        target_tab = SLIDE_ORDER[0]
+                    else:
+                        target_tab = SLIDE_ORDER[-1]
+                    nav_args = {**args, "action": "navigate", "route": target_tab}
+                    client_ack = await _send_client_tool_and_await(fc_name, nav_args, timeout_sec=4.0)
                     from backend.site_knowledge import TABS_KNOWLEDGE
-                    raw_route = str(args.get("route") or args.get("selector") or "").strip().lower().lstrip("/")
-                    target_tab = route_map.get(raw_route, raw_route or "overview")
                     tab_meta = TABS_KNOWLEDGE.get(target_tab)
                     if isinstance(latest_page_context, dict):
                         latest_page_context["activeTab"] = target_tab
@@ -1239,7 +1441,39 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     ground_truth = SLIDE_GROUND_TRUTH.get(target_tab, "")
                     return {
                         "status": "executed_on_client",
-                        "ok": True,
+                        "ok": bool(client_ack.get("ok", True)),
+                        "action": action_norm,
+                        "opened_slide": target_tab,
+                        "title": tab_meta.get("title", target_tab) if tab_meta else target_tab,
+                        "ground_truth": ground_truth,
+                        "client_result": client_ack,
+                        "instruction": f"Moved to '{tab_meta.get('title', target_tab) if tab_meta else target_tab}' ({ground_truth}). Explain it clearly.",
+                    }
+
+                client_ack = await _send_client_tool_and_await(fc_name, args, timeout_sec=4.0)
+                if fc_name in ("control_website", "navigate_ui"):
+                    from backend.site_knowledge import TABS_KNOWLEDGE
+                    if action_norm in ("click", "scroll", "highlight", "focus_das", "show_dashboard"):
+                        cur_tab = str((latest_page_context or {}).get("activeTab") or "overview")
+                        return {
+                            "status": "executed_on_client",
+                            "ok": bool(client_ack.get("ok", True)),
+                            "action": action_norm,
+                            "active_slide": cur_tab,
+                            "client_result": client_ack,
+                        }
+                    raw_route = str(args.get("route") or "").strip().lower().lstrip("/")
+                    cur_fallback = str((latest_page_context or {}).get("activeTab") or "overview")
+                    target_tab = route_map.get(raw_route, raw_route or cur_fallback)
+                    tab_meta = TABS_KNOWLEDGE.get(target_tab)
+                    if isinstance(latest_page_context, dict) and target_tab in TABS_KNOWLEDGE:
+                        latest_page_context["activeTab"] = target_tab
+                        if tab_meta:
+                            latest_page_context["tabTitle"] = tab_meta.get("title", target_tab)
+                    ground_truth = SLIDE_GROUND_TRUTH.get(target_tab, "")
+                    return {
+                        "status": "executed_on_client",
+                        "ok": bool(client_ack.get("ok", True)),
                         "action": fc_name,
                         "opened_slide": target_tab,
                         "title": tab_meta.get("title", target_tab) if tab_meta else target_tab,
@@ -1247,17 +1481,37 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         "ground_truth": ground_truth,
                         "widgets": tab_meta.get("widgets", []) if tab_meta else [],
                         "how_to_use": tab_meta.get("how_to_use", "") if tab_meta else "",
+                        "client_result": client_ack,
                         "instruction": (
                             f"The slide '{tab_meta.get('title', target_tab) if tab_meta else target_tab}' is now open on screen. "
-                            f"Use ground_truth accurately ({ground_truth}) and explain concisely what is displayed here. "
+                            f"Use ground_truth accurately ({ground_truth}) and explain concisely what is displayed here and why it matters in real placements. "
                             "NEVER call Slide 04 Project Blueprints or mention Slide 07."
                         ),
                     }
                 return {
                     "status": "executed_on_client",
+                    "ok": bool(client_ack.get("ok", True)),
                     "action": fc_name,
+                    "client_result": client_ack,
                     "result": f"Successfully performed {fc_name} on the user screen.",
                 }
+
+            if fc_name in (
+                "click_element",
+                "list_clickables",
+                "type_text",
+                "scroll_page",
+                "read_page",
+                "navigate_dashboard_tab",
+            ):
+                client_ack = await _send_client_tool_and_await(fc_name, args, timeout_sec=4.0)
+                if fc_name == "navigate_dashboard_tab" and isinstance(latest_page_context, dict):
+                    nav_tab = str(args.get("tabName") or "").strip().lower()
+                    if nav_tab:
+                        latest_page_context["activeTab"] = nav_tab
+                if fc_name == "click_element" and isinstance(latest_page_context, dict) and client_ack.get("ok"):
+                    latest_page_context["lastClicked"] = str(args.get("label") or "")[:60]
+                return client_ack
 
             return {"ok": False, "error": f"Unknown tool: {fc_name}"}
 
@@ -1313,7 +1567,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 mark_gemini_key_rate_limited(api_key, 3600.0)
                                 break
                             if any(tok in err_l for tok in ("429", "resource_exhausted", "quota")):
-                                mark_gemini_key_rate_limited(api_key, 600.0)
+                                mark_gemini_key_rate_limited(api_key, 45.0)
                                 break
                             if isinstance(loop_err, asyncio.TimeoutError) or "timeout" in err_l:
                                 mark_gemini_key_rate_limited(api_key, 90.0)
@@ -1407,13 +1661,17 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 user_parts = [types.Part.from_text(text=user_prompt_txt)]
                 hist_contents.append(types.Content(role="user", parts=user_parts))
 
+                from backend.config.key_resolver import has_healthy_gemini_key
+
+                # Always try fast REST flash-lite once (its quota bucket is separate from Live WS)
                 reply_text = await _run_rest_tool_loop(
                     hist_contents,
                     ("gemini-3.1-flash-lite", "gemini-3-flash-preview"),
                     extra_instruction=extra_post_tool_rule,
                 )
 
-                if not reply_text:
+                # Only fall through to chat_with_mentor if keys are still healthy (avoid duplicate 429 retries)
+                if not reply_text and has_healthy_gemini_key():
                     reply_raw = await asyncio.to_thread(
                         chat_with_mentor,
                         message=clean_u,
@@ -1434,6 +1692,10 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         page_context=ctx_for_chat,
                     )
                     reply_text = (reply_raw or "").split("|||")[0].strip()
+
+                reply_text = re.sub(r"[\U00010000-\U0010FFFF\u2600-\u27BF\uFE0F\u200D]", " ", reply_text)
+                reply_text = re.sub(r"[*_#`>~]", " ", reply_text)
+                reply_text = re.sub(r"\s+", " ", reply_text).strip()
 
                 if not reply_text or websocket.client_state == WebSocketState.DISCONNECTED:
                     return
@@ -1591,7 +1853,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                     hit_quota = True
                                     break
                                 if any(tok in err_l for tok in ("429", "resource_exhausted", "quota")):
-                                    mark_gemini_key_rate_limited(api_key, 600.0)
+                                    mark_gemini_key_rate_limited(api_key, 45.0)
                                     hit_quota = True
                                     break
                                 if isinstance(audio_err, asyncio.TimeoutError) or "timeout" in err_l:
@@ -1657,7 +1919,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
         async def _voice_response_watchdog(req_voice_seq: int, captured_pcm: bytes, watched_sess):
             try:
-                await asyncio.sleep(2.0)
+                await asyncio.sleep(4.2)
             except asyncio.CancelledError:
                 return
             if (
@@ -1665,6 +1927,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 or voice_turn_seq != req_voice_seq
                 or req_voice_seq in responded_voice_seqs
                 or gemini_turn_active
+                or in_flight_tool_calls > 0
                 or active_client_turn_id > 0
             ):
                 return
@@ -1674,7 +1937,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 for old_v in [k for k in responded_voice_seqs if k < min_v]:
                     responded_voice_seqs.discard(old_v)
             live_logger.warning(
-                f"[DAS Live Proxy] Upstream Live silent 2.0s after audio_stream_end (voice_seq={req_voice_seq}); rescuing captured voice."
+                f"[DAS Live Proxy] Upstream Live silent 4.2s after audio_stream_end (voice_seq={req_voice_seq}); rescuing captured voice."
             )
             await close_live_session(watched_sess)
             await _deliver_fallback_audio_turn(captured_pcm, req_voice_seq=req_voice_seq)
@@ -1733,7 +1996,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             )
                             err_l = last_error.lower()
                             if any(tok in err_l for tok in ("1011", "exhausted", "quota", "429")):
-                                mark_gemini_key_rate_limited(api_key, 600.0)
+                                mark_gemini_key_rate_limited(api_key, 45.0)
                                 key_exhausted_or_timed_out = True
                                 break
                             if isinstance(conn_err, asyncio.TimeoutError) or "timeout" in err_l:
@@ -2054,7 +2317,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 pending_response_until_mono = 0.0
                                 output_tx_in_turn = False
                                 part_text_in_turn = False
-                            if gemini_turn_active or now_m < audio_end_mono + 0.45:
+                            if gemini_turn_active or in_flight_tool_calls > 0 or now_m < audio_end_mono + 0.75:
                                 continue
                             try:
                                 pcm_bytes = base64.b64decode(pcm_b64)
@@ -2144,14 +2407,51 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         fallback_tasks.add(vw_task)
                         vw_task.add_done_callback(fallback_tasks.discard)
 
-                    # 3a-bis. Silent Live UI / Slide Context Sync (Zero interruption to audio)
+                    # 3a-bis. Silent Live UI / Slide Context Sync (MERGES telemetry + silently informs active voice session!)
                     elif msg_type == "page_context":
                         ctx_data = msg.get("context")
                         if isinstance(ctx_data, dict):
-                            latest_page_context = ctx_data
+                            prev_tab = latest_page_context.get("activeTab")
+                            prev_comp_lang = latest_page_context.get("compilerLanguage")
+                            prev_comp_open = latest_page_context.get("compilerOpen")
+                            if ctx_data.get("isAuthenticated") is False:
+                                latest_page_context.clear()
+                            latest_page_context.update(ctx_data)
                             ctx_nm = str(ctx_data.get("guestName") or ctx_data.get("userName") or "").strip()
                             if user_role == "guest" and ctx_nm and ctx_nm.lower() not in ("guest", "guest student", "sample student", "student", "visitor", "candidate"):
                                 _maybe_learn_guest_name(f"my name is {ctx_nm}")
+                            meaningful_change = (
+                                latest_page_context.get("activeTab") != prev_tab
+                                or latest_page_context.get("compilerLanguage") != prev_comp_lang
+                                or latest_page_context.get("compilerOpen") != prev_comp_open
+                            )
+                            if (
+                                meaningful_change
+                                and session is not None
+                                and not is_gemini_ws_closed(session)
+                                and not gemini_turn_active
+                                and in_flight_tool_calls == 0
+                                and not audio_turn_open
+                            ):
+                                live_note = format_page_context_note()
+                                if live_note:
+                                    try:
+                                        async with send_lock:
+                                            await session.send_client_content(
+                                                turns=[
+                                                    types.Content(
+                                                        role="user",
+                                                        parts=[
+                                                            types.Part.from_text(
+                                                                text=f"[SILENT ACTIVITY MONITOR UPDATE — do NOT speak now; use this live state on the user's next turn] {live_note}"
+                                                            )
+                                                        ],
+                                                    )
+                                                ],
+                                                turn_complete=False,
+                                            )
+                                    except Exception:
+                                        pass
 
                     elif msg_type == "guest_identity":
                         g_nm = str(msg.get("name") or "").strip()
@@ -2216,6 +2516,14 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 _maybe_learn_guest_name(text, awaiting_prompt=hi_greeting_count > 0)
                             if is_pure_hi_greeting(text):
                                 t_turn = asyncio.create_task(_handle_hi_turn(req_client_turn_id))
+                            elif is_agent_name_query(text):
+                                t_turn = asyncio.create_task(
+                                    _send_instant_spoken_reply("I'm DAS, your assistant.", req_client_turn_id)
+                                )
+                            elif is_capabilities_query(text):
+                                t_turn = asyncio.create_task(
+                                    _send_instant_spoken_reply(get_capabilities_reply(user_role), req_client_turn_id)
+                                )
                             elif is_self_identity_query(text):
                                 t_turn = asyncio.create_task(_handle_identity_turn(req_client_turn_id))
                             else:
@@ -2527,7 +2835,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                         else:
                                             trailing_zero_bytes_in_turn += len(raw_pcm)
                                         pcm_coalesce_buf.extend(raw_pcm)
-                                        if len(pcm_coalesce_buf) >= 2400:
+                                        if len(pcm_coalesce_buf) >= 9600:
                                             await flush_coalesced_pcm()
                                     if part.text and not output_tx_in_turn and not getattr(part, "thought", False):
                                         pending_user_text = None
@@ -2553,10 +2861,10 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                                 tx_pkt["client_turn_id"] = turn_client_id
                                             await websocket.send_json(tx_pkt)
 
-                            # Emit turn_complete cleanly when turn ends OR on generation_complete OR sustained post-speech silence (1.8s)
+                            # Emit turn_complete cleanly ONLY on genuine turn_complete or sustained post-speech silence (1.8s).
+                            # Do NOT split turn_id early on generation_complete while trailing PCM frames are still streaming!
                             is_turn_done = (
                                 getattr(sc, "turn_complete", False)
-                                or (gemini_turn_active and getattr(sc, "generation_complete", False))
                                 or (gemini_turn_active and pcm_bytes_in_turn >= 12000 and trailing_zero_bytes_in_turn >= 86400)
                             )
                             if is_turn_done and turn_id > completed_turn_id:

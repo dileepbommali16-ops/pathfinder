@@ -41,6 +41,8 @@ if (typeof window !== "undefined" && !(window as any).__THREE_CLOCK_WARN_FILTERE
 }
 
 export const Avatar3D: React.FC<Avatar3DProps> = React.memo(({
+  state = "idle",
+  isListening = false,
   className = "",
   style = {},
 }) => {
@@ -103,7 +105,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = React.memo(({
           <pointLight position={[4, 4, 5]} intensity={3.2} color="#5BC0DE" />
           <pointLight position={[-4, -2, 4]} intensity={2.4} color="#5BC0DE" />
           <React.Suspense fallback={null}>
-            <WireframeFace />
+            <WireframeFace state={state} isListening={isListening} />
           </React.Suspense>
         </Canvas>
       </SafeWebGLGuard>

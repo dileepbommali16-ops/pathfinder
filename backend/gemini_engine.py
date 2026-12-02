@@ -373,7 +373,7 @@ def _resolve_verified_honorific(
 
     user_email = str(ctx.get("userEmail") or p_dict.get("email") or "").strip().lower()
     user_name = str(ctx.get("userName") or p_dict.get("full_name") or p_dict.get("username") or "").strip()
-    if user_email and is_owner_user(email=user_email):
+    if is_owner_user(email=user_email, username=user_name):
         return "Boss"
 
     raw_hon = str(ctx.get("honorific") or "").strip().lower()
@@ -795,8 +795,8 @@ def generate_smart_fallback_reply(
             "- **DBMS**: Normalization (1NF-BCNF), ACID properties, B-Tree vs LSM indexing, and SQL joins.\n"
             "- **Operating Systems**: Process vs Thread, CPU scheduling, Virtual Memory paging, Deadlocks.\n"
             "- **Networks**: TCP 3-way handshake, HTTP/1.1 vs HTTP/2 vs HTTP/3, DNS resolution flow.\n\n"
-            "### 🗓️ Week 4: Flagship Production Capstone Project\n"
-            "- Build or finalize a standout production architecture from Pathfinder's 28 Blueprints.\n"
+            "Week 4: Flagship Production Capstone Project\n"
+            "- Build or finalize a standout production project and verify its GitHub repository on Slide 04 What-If & GitHub Proof.\n"
             "- Include Docker Compose, OpenAPI documentation, structured logging, and unit tests.\n\n"
             "### 🗓️ Week 5: System Design & Low-Latency API Patterns\n"
             "- In-memory caching (Redis), rate limiting (token bucket algorithm), and database connection pooling.\n"
@@ -851,13 +851,25 @@ def generate_smart_fallback_reply(
             "Want to start Week 1 of the DSA Sprint or pick an industry project for your branch?"
         )
 
-    # 8. Voice / Audio Feedback Handling
-    if any(k in low_msg for k in ("voice", "vinapadatledhu", "vinapadtle", "hear", "sound", "audio", "silent", "speak", "talk")):
+    # 8. Voice / Audio Issue Feedback Handling (ONLY on genuine audio/hearing complaints, never normal "speak/talk" questions)
+    if any(
+        k in low_msg
+        for k in (
+            "vinapadatledhu",
+            "vinapadtle",
+            "vinipinchatledhu",
+            "can't hear",
+            "cant hear",
+            "no sound",
+            "no audio",
+            "voice not working",
+            "audio issue",
+            "mic not working",
+        )
+    ):
         return (
-            f"🎙️ **Audio & Voice Pipeline Restored, {honorific_fallback}!**\n\n"
-            f"My natural speech engine and 60 FPS 3D Avatar lip-sync are now fully active and calibrated for you. "
-            f"I am ready to guide your placement prep, explain any of the 28 blueprints, or run a live mock technical interview. "
-            f"What would you like to explore next?"
+            f"I hear you clearly, {honorific_fallback}. My Puck voice stream and live 3D lip-sync are active right now — "
+            f"if you still cannot hear audio, check your tab mute, system volume, or headset output device, then say anything to test."
         )
 
     # 9. General Adaptive Mentorship / Honest General-Knowledge Fallback
@@ -868,6 +880,33 @@ def generate_smart_fallback_reply(
         p_dict = raw_p if isinstance(raw_p, dict) else {}
         p_name = p_dict.get("full_name") or p_dict.get("username") or p_dict.get("name") or "Candidate"
         p_branch = p_dict.get("branch") or "Engineering"
+
+    if re.match(
+        r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)[\s!.,?]*$",
+        low_msg,
+    ):
+        return "I'm DAS, your assistant."
+
+    if re.match(
+        r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what\s+(?:all\s+)?(?:can\s+you|do\s+you|you|will\s+you|you\s+will)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+you\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$",
+        low_msg,
+    ):
+        addr = (
+            _extract_remembered_guest_name(clean_msg, history, profile, page_context) or "there"
+            if honorific_fallback == "Guest"
+            else honorific_fallback
+        )
+        return (
+            f"I can handle the entire Pathfinder 2.0 platform hands-free for you, {addr}. "
+            "I can present and explain all 6 slides live like a PPT while switching slides, scrolling, and spotlighting each section — "
+            "from 01 Overview readiness and company radar, 02 ATS Resume Scanner and JD Tailor with Google X-Y-Z bullets, "
+            "03 Coding and Viva Arena with Company Mock Interviews and STAR Project Defense, "
+            "04 What-If ML Sliders and live GitHub Proof-of-Work audit, "
+            "05 6-Week Strategic Roadmap and 972-record dataset benchmarks, to 06 My Progress and Profile Settings. "
+            "I can also click any button, scroll, type, update your CGPA or profile live, run our 11-language online compiler "
+            "to open, write, edit, fix, delete, compile, and explain code in C, C++, Python, Java, JavaScript, TypeScript, SQL, Go, Rust, C#, and PHP, "
+            "track your live session progress from login to logout, and answer real-world questions honestly without fake answers."
+        )
 
     is_career_or_site_query = any(
         k in low_msg
@@ -897,7 +936,7 @@ def generate_smart_fallback_reply(
 
     is_greeting_only = bool(
         re.match(
-            r"^\s*(hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?[\s!.,?]*$",
+            r"^\s*(?:(?:hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?|das(?:\s+ai)?)[\s!.,?]*$",
             low_msg,
         )
     )
@@ -908,16 +947,16 @@ def generate_smart_fallback_reply(
                 return (
                     f"Hi {remembered_guest_name}, I'm right here!"
                     if prior_greeted
-                    else f"Hi {remembered_guest_name}! How can I help you today?"
+                    else f"Hi {remembered_guest_name}! What can I do for you?"
                 )
             return (
-                "Hi there! Tell me your name once and I'll remember it throughout your session!"
+                "Hi there! What can I do for you? Tell me your name once and I'll remember it!"
                 if prior_greeted
-                else "Hi! Welcome to Pathfinder! May I know your name?"
+                else "Hi! What can I do for you? May I know your name?"
             )
         if prior_greeted:
             return f"Hi {honorific_fallback}, I'm here!"
-        return f"Hi {honorific_fallback}! What's up?"
+        return f"Hi {honorific_fallback}! What can I do for you?"
 
     if re.match(
         r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|baby|babe|ai)?\s*[,!.-]*\s*)?(?:who\s+(?:am\s+i|i\s+am|i\s*m|im)|what(?:'s|\s+is)\s+my\s+name|do\s+you\s+know\s+(?:who\s+i\s+(?:am|m)|me)|nenu\s+evaru)[\s!.,?]*$",
@@ -934,10 +973,9 @@ def generate_smart_fallback_reply(
         return f"You're signed in as {honorific_fallback} on Pathfinder 2.0! How can I help you today?"
 
     return (
-        f"👋 **Hello {p_name} ({honorific_fallback})!**\n\n"
-        f"I am your Pathfinder AI Career Coach for **{p_branch}**. "
-        f"I am monitoring your active **{active_tab or 'Overview'}** view across all 6 Pathfinder 2.0 slides. "
-        f"Ask me about any of the 6 slides, DSA patterns, JD & Resume ATS tailoring, live coding, What-If simulations, GitHub verification, or deploying to Vercel/Render!"
+        f"I'm here, {honorific_fallback}. "
+        f"I'm monitoring your active {active_tab or 'Overview'} view for {p_branch} across all 6 Pathfinder 2.0 slides. "
+        f"Ask me to present the website, open the 11-language compiler, review your ATS resume or JD match, run a mock interview, or check your readiness score."
     )
 
 
@@ -1222,7 +1260,7 @@ async def stream_chat_with_mentor(
             except Exception as e:
                 err_l = str(e).lower()
                 if "429" in err_l or "resource_exhausted" in err_l or "quota" in err_l:
-                    mark_gemini_key_rate_limited(api_key, 600.0)
+                    mark_gemini_key_rate_limited(api_key, 45.0)
                 logger.warning(f"[Gemini Stream] Live SDK stream notice ({primary_model}): {e}. Trying fallback.")
 
     # High-performance fallback: generate complete grounded reply and stream words
@@ -1256,6 +1294,7 @@ def chat_with_mentor(
     with token-budgeted knowledge, candidate profile grounding, live optional camera frames, and tool iteration caps.
     """
     t_start = time.perf_counter()
+    global _last_gemini_diagnostic
     api_keys = _resolve_gemini_api_keys()
     clean_msg = message.strip() if message else ""
 
@@ -1267,7 +1306,7 @@ def chat_with_mentor(
 
     # Strict deterministic 4-role Hi greetings (Boss / Madam / Sir / Guest with remembered name)
     if re.match(
-        r"^\s*(hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?[\s!.,?]*$",
+        r"^\s*(?:(?:hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?|das(?:\s+ai)?)[\s!.,?]*$",
         clean_msg.lower(),
     ):
         hon_now = _resolve_verified_honorific(profile, page_context)
@@ -1278,18 +1317,18 @@ def chat_with_mentor(
                 hi_reply = (
                     f"Hi {guest_nm}, I'm right here!"
                     if has_prior
-                    else f"Hi {guest_nm}! How can I help you today?"
+                    else f"Hi {guest_nm}! What can I do for you?"
                 )
             else:
                 hi_reply = (
-                    "Hi there! Tell me your name once and I'll remember it throughout your session!"
+                    "Hi there! What can I do for you? Tell me your name once and I'll remember it!"
                     if has_prior
-                    else "Hi! Welcome to Pathfinder! May I know your name?"
+                    else "Hi! What can I do for you? May I know your name?"
                 )
         elif has_prior:
             hi_reply = f"Hi {hon_now}, I'm here!"
         else:
-            hi_reply = f"Hi {hon_now}! What's up?"
+            hi_reply = f"Hi {hon_now}! What can I do for you?"
         if return_meta:
             return hi_reply, {"prep_ms": 0.1, "gemini_call_ms": 0.0, "novelty_ms": 0.0, "model_used": "deterministic-hi-rule"}
         return hi_reply
@@ -1396,7 +1435,6 @@ def chat_with_mentor(
                     if reply and reply.strip():
                         promote_gemini_key(cur_key)
                         promote_gemini_model(model)
-                        global _last_gemini_diagnostic
                         _last_gemini_diagnostic = {"status": "success", "model": model, "duration_ms": call_duration}
                         model_used = model
                         gemini_call_ms = call_duration
@@ -1438,7 +1476,7 @@ def chat_with_mentor(
                         evict_gemini_model(model)
                         break
                     elif http_err.code == 429:
-                        mark_gemini_key_rate_limited(cur_key, 600.0)
+                        mark_gemini_key_rate_limited(cur_key, 45.0)
                         has_more_keys = any(k not in tried_keys_for_model for k in _resolve_gemini_api_keys())
                         if has_more_keys and (12.0 - (time.perf_counter() - t_start)) > 0.5:
                             logger.warning(f"[Gemini Engine] Model '{model}' rate-limited (HTTP 429). Rotating to backup key.")
@@ -1458,7 +1496,7 @@ def chat_with_mentor(
                     )
                     err_low = str(exc).lower()
                     if "429" in err_low or "resource_exhausted" in err_low or "quota" in err_low:
-                        mark_gemini_key_rate_limited(cur_key, 600.0)
+                        mark_gemini_key_rate_limited(cur_key, 45.0)
                         has_more_keys = any(k not in tried_keys_for_model for k in _resolve_gemini_api_keys())
                         if has_more_keys and (12.0 - (time.perf_counter() - t_start)) > 0.5:
                             continue
@@ -1468,6 +1506,10 @@ def chat_with_mentor(
                 break
 
     # All Gemini models unavailable - serve rich grounded domain knowledge engine
+    _last_gemini_diagnostic = {
+        "status": "fallback",
+        "attempts": attempts_log[-4:],
+    }
     logger.warning("[Gemini Engine] Gemini models unavailable. Serving domain knowledge fallback.")
     fallback_reply = generate_smart_fallback_reply(
         message=clean_msg,
@@ -1505,30 +1547,33 @@ def local_structured_fallback(schema: Type[BaseModel]) -> BaseModel:
         )
     if schema is CohortInsight:
         return CohortInsight(
-            headline="Placement Benchmarks: Data-Driven Pathway to Top Offers",
-            summary="Cohort data indicates that candidates with CGPA >= 7.5 and >= 1 practical internship clear technical screening rounds with an 85%+ success rate. Closing active backlogs immediately removes eligibility barriers.",
+            headline="Synthetic Dataset Pipeline Summary (AI Commentary Offline)",
+            summary=(
+                "Live AI commentary is temporarily unavailable. In the 972-record synthetic placement dataset "
+                "(50.9% placement rate in the 2026 slice, 42.5% overall), higher CGPA, zero active backlogs, "
+                "and completed internships show the strongest correlation with placement status."
+            ),
             actions=[
-                "Prioritize Blind 75 LeetCode patterns for campus screening tests",
-                "Deploy a production-ready portfolio project with demonstrable impact metrics",
-                "Conduct weekly mock interviews to elevate technical articulation"
+                "Filter your exact branch and graduation year above to inspect real table distributions",
+                "Resolve active backlogs and complete structured DSA pattern drills",
+                "Re-run AI insight once the backend reconnects for tailored commentary"
             ]
         )
     if schema is ResumeFeedback:
         return ResumeFeedback(
-            ats_score=78,
-            strengths=[
-                "Clear academic qualifications and branch specification",
-                "Good technical keyword density across modern tools"
+            score=0,
+            recruiter_readiness_tier="AI Audit Offline",
+            verdict="Live AI Resume Audit Unavailable (No Score Fabricated)",
+            manager_critique=(
+                "Live AI resume scoring is temporarily unavailable, so no fake ATS score was generated. "
+                "Retry the audit in a moment to grade your actual resume content."
+            ),
+            strengths=[],
+            improvements=[
+                "Re-run the ATS scan once the AI service reconnects to compute a real score from your resume.",
+                "Ensure every project bullet follows Google's X-Y-Z format (Accomplished X as measured by Y by doing Z) with verifiable GitHub links."
             ],
-            critical_fixes=[
-                "Quantify project outcomes using the Google XYZ formula: 'Accomplished [X] as measured by [Y], by doing [Z]'",
-                "Add direct GitHub repository and live deployment URLs for flagship systems"
-            ],
-            missing_keywords=["Docker", "Redis", "Unit Testing", "CI/CD Pipeline"],
-            recommended_actions=[
-                "Run ATS scan with target company job description",
-                "Add architectural metrics to project descriptions"
-            ]
+            missing_skills=[],
         )
     raise ValueError(f"No fallback for {schema.__name__}")
 
@@ -1582,7 +1627,7 @@ def _handle_gemini_error(model: str, exc: Exception, stage: str, api_key: Option
     err_low = err_str.lower()
     is_quota = "429" in err_low or "resource_exhausted" in err_low or "quota" in err_low
     if is_quota and api_key:
-        mark_gemini_key_rate_limited(api_key, 600.0)
+        mark_gemini_key_rate_limited(api_key, 45.0)
     if "deadline" not in err_low and (
         "404" in err_low or "not found" in err_low or "no longer available" in err_low
     ):
@@ -1635,7 +1680,7 @@ def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Opti
                             continue
                     is_quota = "429" in err_low or "resource_exhausted" in err_low or "quota" in err_low
                     if is_quota:
-                        mark_gemini_key_rate_limited(cur_key, 600.0)
+                        mark_gemini_key_rate_limited(cur_key, 45.0)
                         if any(k not in tried_keys for k in _resolve_gemini_api_keys()):
                             continue
                     _handle_gemini_error(model, exc, "[Structured AI] REST", api_key=cur_key)
@@ -1753,7 +1798,7 @@ def generate_strict_json_evaluation(
                             continue
                     is_quota = "429" in err_low or "resource_exhausted" in err_low or "quota" in err_low
                     if is_quota:
-                        mark_gemini_key_rate_limited(cur_key, 600.0)
+                        mark_gemini_key_rate_limited(cur_key, 45.0)
                         if any(k not in tried_keys for k in _resolve_gemini_api_keys()):
                             last_error = f"{model}: {exc}"
                             continue

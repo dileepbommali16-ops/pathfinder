@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, Circle, AlertCircle, Star } from "lucide-react";
 
 export interface SimulatorProfileInput {
     cgpa?: number;
@@ -13,6 +14,11 @@ export interface SimulatorProfileInput {
     projects?: number;
     technicalSkills?: string[];
     skills?: string[];
+    certifications?: string[];
+    atsScore?: number;
+    tenthPercentage?: number;
+    twelfthPercentage?: number;
+    githubVerifiedScore?: number | null;
     targetRole?: string;
     githubUrl?: string;
     leetcodeUrl?: string;
@@ -74,6 +80,7 @@ interface WhatIfGitHubSimulatorProps {
     baselineChance?: number;
     apiBase: string;
     onAskCoach?: (prompt: string) => void;
+    onGitHubVerified?: (result: { username: string; repoUrl?: string; authenticityScore: number; isVerified: boolean }) => void;
 }
 
 const HIGH_IMPACT_SKILLS = [
@@ -115,13 +122,14 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
     baselineChance,
     apiBase,
     onAskCoach,
+    onGitHubVerified,
 }) => {
-    const initialCgpa = Number(profile?.cgpa ?? 8.1);
-    const initialCoding = Number(profile?.codingScore ?? profile?.coding ?? 8.0);
-    const initialComm = Number(profile?.communicationScore ?? profile?.communication ?? 7.0);
-    const initialInternships = Number(profile?.internships ?? 1);
-    const initialProjects = Number(profile?.projectsCount ?? profile?.projects ?? 3);
-    const initialBacklogs = Number(profile?.backlogs ?? profile?.activeBacklogs ?? 0);
+    const initialCgpa = Math.max(5.0, Math.min(10.0, Number(profile?.cgpa || 8.1)));
+    const initialCoding = Math.max(1.0, Math.min(10.0, Number(profile?.codingScore ?? profile?.coding ?? 8.0) || 8.0));
+    const initialComm = Math.max(1.0, Math.min(10.0, Number(profile?.communicationScore ?? profile?.communication ?? 7.0) || 7.0));
+    const initialInternships = Math.max(0, Math.min(5, Number(profile?.internships ?? 1)));
+    const initialProjects = Math.max(0, Math.min(10, Number(profile?.projectsCount ?? profile?.projects ?? 3)));
+    const initialBacklogs = Math.max(0, Math.min(5, Number(profile?.backlogs ?? profile?.activeBacklogs ?? 0)));
     const baseSkills = useMemo(() => extractBaseSkills(profile), [profile]);
 
     const [cgpa, setCgpa] = useState<number>(initialCgpa);
@@ -131,6 +139,16 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
     const [projectsCount, setProjectsCount] = useState<number>(initialProjects);
     const [backlogs, setBacklogs] = useState<number>(initialBacklogs);
     const [extraSkills, setExtraSkills] = useState<string[]>([]);
+
+    // Keep sliders genuinely synced whenever the user's Profile changes
+    useEffect(() => {
+        setCgpa(initialCgpa);
+        setCoding(initialCoding);
+        setCommunication(initialComm);
+        setInternships(initialInternships);
+        setProjectsCount(initialProjects);
+        setBacklogs(initialBacklogs);
+    }, [initialCgpa, initialCoding, initialComm, initialInternships, initialProjects, initialBacklogs]);
 
     const [simResult, setSimResult] = useState<PredictionResponse | null>(null);
     const [initialSimChance, setInitialSimChance] = useState<number | null>(null);
@@ -160,10 +178,18 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
             backlogs,
             projects_count: projectsCount,
             skills: combinedSkills,
+            certifications: Array.isArray(profile?.certifications) ? profile.certifications : [],
+            ats_score: Number(profile?.atsScore ?? 0),
+            tenth_percentage: Number(profile?.tenthPercentage ?? 0),
+            twelfth_percentage: Number(profile?.twelfthPercentage ?? 0),
             target_role: profile?.targetRole || "Software Development Engineer (SDE)",
             github_url: githubInput || profile?.githubUrl || "",
             leetcode_url: profile?.leetcodeUrl || "",
-            ...(ghResult ? { github_verified_score: ghResult.authenticityScore } : {}),
+            ...(ghResult
+                ? { github_verified_score: ghResult.authenticityScore }
+                : profile?.githubVerifiedScore
+                    ? { github_verified_score: profile.githubVerifiedScore }
+                    : {}),
             ...overrides,
         }),
         [
@@ -174,6 +200,11 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
             backlogs,
             projectsCount,
             combinedSkills,
+            profile?.certifications,
+            profile?.atsScore,
+            profile?.tenthPercentage,
+            profile?.twelfthPercentage,
+            profile?.githubVerifiedScore,
             profile?.targetRole,
             profile?.githubUrl,
             profile?.leetcodeUrl,
@@ -309,6 +340,12 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
             }
             const data: GitHubVerifyResponse = await res.json();
             setGhResult(data);
+            onGitHubVerified?.({
+                username: data.username,
+                repoUrl: data.repoUrl,
+                authenticityScore: data.authenticityScore,
+                isVerified: data.isVerified,
+            });
         } catch (err) {
             setGhError(err instanceof Error ? err.message : "Failed to verify GitHub profile/repo.");
         } finally {
@@ -519,17 +556,10 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
-                        onClick={handleDownloadProofReport}
-                        className="rounded-xl bg-[#FAFAFA] px-3.5 py-2 text-xs font-semibold text-[#09090B] transition-opacity hover:opacity-90"
-                    >
-                        Download Proof Report (PDF)
-                    </button>
-                    <button
-                        type="button"
                         onClick={resetSliders}
-                        className="rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-[#FAFAFA] transition-colors hover:border-white/25 hover:bg-white/[0.08]"
+                        className="inline-flex h-10 items-center rounded-xl border border-white/[0.12] bg-white/[0.04] px-4 text-xs font-medium text-[#FAFAFA] transition-colors hover:border-white/25 hover:bg-white/[0.08]"
                     >
-                        Reset
+                        Reset Sliders
                     </button>
                 </div>
             </div>
@@ -537,7 +567,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
             {/* Main 2-Column Workspace */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                 {/* LEFT COLUMN: Interactive What-If ML Simulator */}
-                <div className="pf-titanium-card space-y-5 rounded-2xl border border-white/[0.08] bg-[#09090B]/90 p-6 backdrop-blur-md lg:col-span-7">
+                <div id="what-if-simulator" className="pf-titanium-card space-y-5 rounded-2xl border border-white/[0.08] bg-[#09090B]/90 p-6 backdrop-blur-md lg:col-span-7">
                     <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
                         <div>
                             <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8A8A92]">
@@ -584,7 +614,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                         </div>
                         <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
                             <div
-                                className="h-full rounded-full bg-[#FAFAFA] transition-all duration-300"
+                                className="h-full rounded-full bg-[#FAFAFA] transition-[width] duration-300"
                                 style={{ width: `${liveChance}%` }}
                             />
                             <div
@@ -652,14 +682,15 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                         type="button"
                                         disabled={alreadyInProfile}
                                         onClick={() => toggleSkill(skill)}
-                                        className={`rounded-lg border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${alreadyInProfile
+                                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${alreadyInProfile
                                             ? "border-white/20 bg-white/[0.08] text-[#D4D4D8] opacity-80"
                                             : active
                                                 ? "border-[#FAFAFA] bg-[#FAFAFA] text-[#09090B]"
                                                 : "border-white/[0.1] bg-white/[0.02] text-[#A1A1AA] hover:border-white/25 hover:text-[#FAFAFA]"
                                             }`}
                                     >
-                                        {alreadyInProfile ? `✓ ${skill}` : active ? `+ ${skill}` : skill}
+                                        {alreadyInProfile && <Check className="h-3 w-3" />}
+                                        <span>{alreadyInProfile ? skill : active ? `+ ${skill}` : skill}</span>
                                     </button>
                                 );
                             })}
@@ -702,7 +733,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                 </div>
 
                 {/* RIGHT COLUMN: GitHub Proof-of-Work Verifier */}
-                <div className="pf-titanium-card space-y-5 rounded-2xl border border-white/[0.08] bg-[#09090B]/90 p-6 backdrop-blur-md lg:col-span-5">
+                <div id="github-proof-audit" className="pf-titanium-card space-y-5 rounded-2xl border border-white/[0.08] bg-[#09090B]/90 p-6 backdrop-blur-md lg:col-span-5">
                     <div>
                         <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8A8A92]">
                             Anti-Fake-Resume Proof Check
@@ -756,9 +787,10 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                             <p className="text-sm font-semibold text-[#FAFAFA]">
                                                 {ghResult.repoFullName || ghResult.name || ghResult.username}
                                             </p>
-                                            <p className="font-mono text-[11px] text-[#8A8A92]">
-                                                @{ghResult.username} · {ghResult.publicRepos ?? 0} repos · ★{" "}
-                                                {ghResult.totalStars ?? 0}
+                                            <p className="inline-flex items-center gap-1 font-mono text-[11px] text-[#8A8A92] tabular-nums">
+                                                <span>@{ghResult.username} · {ghResult.publicRepos ?? 0} repos ·</span>
+                                                <Star className="h-3 w-3 text-[#D4D4D8]" />
+                                                <span>{ghResult.totalStars ?? 0}</span>
                                             </p>
                                         </div>
                                     </div>
@@ -809,13 +841,17 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                     ].map((sig) => (
                                         <div
                                             key={sig.label}
-                                            className={`rounded-lg border px-3 py-2 font-mono text-[11px] ${sig.ok
+                                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 font-mono text-[11px] ${sig.ok
                                                 ? "border-white/20 bg-white/[0.06] text-[#FAFAFA]"
                                                 : "border-white/[0.06] bg-white/[0.02] text-[#8A8A92]"
                                                 }`}
                                         >
-                                            {sig.ok ? "✓ " : "○ "}
-                                            {sig.label}
+                                            {sig.ok ? (
+                                                <Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                                            ) : (
+                                                <Circle className="h-3 w-3 shrink-0 text-[#71717A]" />
+                                            )}
+                                            <span>{sig.label}</span>
                                         </div>
                                     ))}
                                 </div>
@@ -836,9 +872,10 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                                 {skillCrossCheck.proven.map((s) => (
                                                     <span
                                                         key={s}
-                                                        className="rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300"
+                                                        className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300"
                                                     >
-                                                        ✓ {s}
+                                                        <Check className="h-3 w-3" />
+                                                        <span>{s}</span>
                                                     </span>
                                                 ))}
                                             </div>
@@ -853,9 +890,10 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                                 {skillCrossCheck.unproven.map((s) => (
                                                     <span
                                                         key={s}
-                                                        className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300"
+                                                        className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300"
                                                     >
-                                                        ! {s}
+                                                        <AlertCircle className="h-3 w-3" />
+                                                        <span>{s}</span>
                                                     </span>
                                                 ))}
                                             </div>

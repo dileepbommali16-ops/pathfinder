@@ -77,20 +77,25 @@ function stripWavHeaderToPcm(rawBuf) {
   }
   const evenLen = pcm.length - (pcm.length % 2);
   const cleanPcm = Buffer.from(pcm.subarray(0, evenLen));
-  // Smooth 5ms fade-in and 15ms fade-out so playback ends at clean zero with no click or buzz
-  const totalSamples = Math.floor(cleanPcm.length / 2);
+  return { pcm: cleanPcm, sampleRate };
+}
+
+function applyEdgeFade(pcmBuf, sampleRate = 24000) {
+  const totalSamples = Math.floor(pcmBuf.length / 2);
+  if (totalSamples <= 0) return pcmBuf;
+  // Single smooth 5ms fade-in and 15ms fade-out applied ONCE to the merged PCM buffer
   const fadeInSamples = Math.min(Math.floor(totalSamples / 4), Math.round(sampleRate * 0.005));
   const fadeOutSamples = Math.min(Math.floor(totalSamples / 4), Math.round(sampleRate * 0.015));
   for (let i = 0; i < fadeInSamples; i++) {
-    const s = cleanPcm.readInt16LE(i * 2);
-    cleanPcm.writeInt16LE(Math.round(s * (i / Math.max(1, fadeInSamples))), i * 2);
+    const s = pcmBuf.readInt16LE(i * 2);
+    pcmBuf.writeInt16LE(Math.round(s * (i / Math.max(1, fadeInSamples))), i * 2);
   }
   for (let i = 0; i < fadeOutSamples; i++) {
     const idx = totalSamples - 1 - i;
-    const s = cleanPcm.readInt16LE(idx * 2);
-    cleanPcm.writeInt16LE(Math.round(s * (i / Math.max(1, fadeOutSamples))), idx * 2);
+    const s = pcmBuf.readInt16LE(idx * 2);
+    pcmBuf.writeInt16LE(Math.round(s * (i / Math.max(1, fadeOutSamples))), idx * 2);
   }
-  return { pcm: cleanPcm, sampleRate };
+  return pcmBuf;
 }
 
 export async function OPTIONS() {
@@ -132,7 +137,7 @@ export async function POST(request) {
       return Response.json({ status: "unavailable", detail: "API key not configured." }, { status: 503 });
     }
 
-    const ttsModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+    const ttsModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"];
 
     for (const apiKey of keys) {
       for (const model of ttsModels) {
@@ -162,7 +167,7 @@ export async function POST(request) {
           if (!resp.ok) {
             const errTxt = await resp.text().catch(() => "");
             if (resp.status === 429) {
-              markKeyRateLimited(apiKey, 600000);
+              markKeyRateLimited(apiKey, 45000);
               console.warn(`[edge-tts] ${model} HTTP 429 quota failover (${errTxt.slice(0, 100)})`);
               break;
             }
@@ -196,7 +201,7 @@ export async function POST(request) {
 
           if (pcmParts.length > 0) {
             preferredKey = apiKey;
-            const merged = Buffer.concat(pcmParts);
+            const merged = applyEdgeFade(Buffer.concat(pcmParts), sampleRate);
             return Response.json({
               status: "ok",
               pcm_base64: merged.toString("base64"),

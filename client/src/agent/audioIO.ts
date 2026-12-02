@@ -757,6 +757,7 @@ class AudioEngine {
   private speakingListeners: Set<(speaking: boolean) => void> = new Set();
   private lastNotifiedSpeaking: boolean = false;
   private speakingEndTimer: number | null = null;
+  private underrunResetTimer: number | null = null;
   private pendingUnlockSpeech: { text: string; apiBase?: string } | null = null;
   private prefetchedTtsCache: Map<string, { pcm_base64: string; sample_rate: number }> = new Map();
   private speechFramesInUtterance: number = 0;
@@ -920,12 +921,13 @@ class AudioEngine {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       try {
-        this.audioCtx = new AudioContextClass({ latencyHint: "playback" });
+        // Match Gemini Live & Puck TTS native 24kHz PCM sample rate first so Web Audio never resets a resampler across chunks
+        this.audioCtx = new AudioContextClass({ sampleRate: 24000, latencyHint: "playback" });
       } catch {
         try {
-          this.audioCtx = new AudioContextClass();
+          this.audioCtx = new AudioContextClass({ latencyHint: "playback" });
         } catch {
-          this.audioCtx = new AudioContextClass({ sampleRate: 24000 });
+          this.audioCtx = new AudioContextClass();
         }
       }
       this.analyser = this.audioCtx.createAnalyser();
@@ -1214,28 +1216,32 @@ class AudioEngine {
     this.liveLastFramePerfMs = nowPerf;
 
     // Genuine pause / silence inside an active turn -> close lips cleanly instead of holding an open mouth
-    if (rms < 0.0075) {
+    if (rms < 0.0045) {
       if (activePlayback) {
         return { volume: 0, low: 0, mid: 0, high: 0, zcr: 0, f2Low: 0, f2High: 0, isSpeaking: true, viseme: null };
       }
       return speakerFallback();
     }
 
-    const volume = Math.min(1.0, Math.pow(Math.max(0.0, (rms - 0.006) * 5.8), 0.72));
+    const volume = Math.min(1.0, Math.pow(Math.max(0.0, (rms - 0.004) * 6.0), 0.72));
     let viseme: VisemeWeights | null = null;
     if (this.wholePcmSource && this.ttsTimeline && this.ttsDurationMs > 0) {
-      if (nowPerf < this.ttsStartPerfMs) {
-        viseme = { ...VISEME_PRESETS.SIL };
-      } else {
-        const frac = Math.max(0, Math.min(1, (nowPerf - this.ttsStartPerfMs) / this.ttsDurationMs));
-        viseme = this.ttsTimeline.sampleAtFraction(frac);
+      const hasSpokenVisemes = this.ttsTimeline.segments.some((s) => s.viseme !== "SIL");
+      if (hasSpokenVisemes) {
+        if (nowPerf < this.ttsStartPerfMs) {
+          viseme = { ...VISEME_PRESETS.SIL };
+        } else {
+          const frac = Math.max(0, Math.min(1, (nowPerf - this.ttsStartPerfMs) / this.ttsDurationMs));
+          viseme = this.ttsTimeline.sampleAtFraction(frac);
+        }
       }
     } else if (
       this.liveVisemeTimeline &&
-      this.liveTranscriptText.length > 0
+      this.liveTranscriptText.length > 0 &&
+      this.liveVisemeTimeline.segments.some((s) => s.viseme !== "SIL")
     ) {
       // Monotonic audio-gated char cursor so streaming transcript updates never jump lips backwards
-      if (rms >= 0.006) {
+      if (rms >= 0.0045) {
         const charsPerSec = 13.5 + volume * 4.5;
         this.liveSpokenChars = Math.min(
           Math.max(0, this.liveTranscriptText.length - 1),
@@ -1295,6 +1301,10 @@ class AudioEngine {
 
     const safeLen = bytes.length - (bytes.length % 2);
     if (safeLen <= 0) return null;
+    // Align to 2-byte boundary before Int16Array view (defends against odd RIFF chunk offsets)
+    if (bytes.byteOffset % 2 !== 0) {
+      bytes = bytes.slice(0, safeLen);
+    }
 
     const int16Data = new Int16Array(bytes.buffer, bytes.byteOffset, safeLen / 2);
     const float32Data = new Float32Array(int16Data.length);
@@ -1335,11 +1345,15 @@ class AudioEngine {
 
   public async prefetchPuckTts(texts: string[], apiBase?: string): Promise<void> {
     if (typeof window === "undefined") return;
+    const isLocalDev =
+      Boolean((import.meta as any).env?.DEV) &&
+      (window.location?.hostname === "localhost" || window.location?.hostname === "127.0.0.1");
     const effectiveApiBase =
-      apiBase ||
-      (import.meta as any).env?.VITE_API_BASE_URL ||
-      (import.meta as any).env?.VITE_BACKEND_URL ||
-      "https://pathfinder-backend-sg.onrender.com";
+      apiBase !== undefined
+        ? apiBase
+        : (import.meta as any).env?.VITE_API_BASE_URL ||
+          (import.meta as any).env?.VITE_BACKEND_URL ||
+          (isLocalDev ? "" : "https://pathfinder-backend-sg.onrender.com");
 
     for (const raw of texts) {
       const cleaned = this.normalizePuckTtsText(raw);
@@ -1380,11 +1394,16 @@ class AudioEngine {
       return false;
     }
 
+    const isLocalDev =
+      typeof window !== "undefined" &&
+      Boolean((import.meta as any).env?.DEV) &&
+      (window.location?.hostname === "localhost" || window.location?.hostname === "127.0.0.1");
     const effectiveApiBase =
-      apiBase ||
-      (import.meta as any).env?.VITE_API_BASE_URL ||
-      (import.meta as any).env?.VITE_BACKEND_URL ||
-      "https://pathfinder-backend-sg.onrender.com";
+      apiBase !== undefined
+        ? apiBase
+        : (import.meta as any).env?.VITE_API_BASE_URL ||
+          (import.meta as any).env?.VITE_BACKEND_URL ||
+          (isLocalDev ? "" : "https://pathfinder-backend-sg.onrender.com");
 
     const speakSeq = ++this.ttsSpeakSeq;
     this.pendingUnlockSpeech = null;
@@ -1589,7 +1608,7 @@ class AudioEngine {
     this.ttsStartPerfMs = nowPerf + speechSpan.startMs;
     this.ttsDurationMs = Math.max(120, speechSpan.durationMs);
     this.playingUntilPerfMs = nowPerf + buffer.duration * 1000;
-    this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 260);
+    this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 480);
     src.onended = () => {
       if (this.wholePcmSource === src) {
         const endNow = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -1597,7 +1616,7 @@ class AudioEngine {
         this.ttsTimeline = null;
         this.ttsDurationMs = 0;
         this.playingUntilPerfMs = 0;
-        this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, endNow + 260);
+        this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, endNow + 480);
         this.notifySpeakingListeners();
         onEnded?.();
       }
@@ -1657,20 +1676,33 @@ class AudioEngine {
 
   private scheduleFallbackFloatPcm(float32Data: Float32Array, sampleRate = 24000) {
     if (!this.audioCtx || !this.analyser || float32Data.length === 0) return;
+    if (this.underrunResetTimer !== null) {
+      window.clearTimeout(this.underrunResetTimer);
+      this.underrunResetTimer = null;
+    }
     const rate = Math.max(8000, sampleRate);
     const currentTime = this.audioCtx.currentTime;
     const restartedAfterGap =
       this.activeSources.length === 0 ||
-      this.nextPlayTime < currentTime - 0.005 ||
+      this.nextPlayTime < currentTime + 0.004 ||
       this.nextPlayTime > currentTime + 60.0;
 
     if (restartedAfterGap) {
       const rampSamples = Math.min(float32Data.length >> 2, Math.round(rate * 0.004));
       for (let i = 0; i < rampSamples; i++) {
-        float32Data[i] *= i / Math.max(1, rampSamples);
+        // Raised-cosine fade-in prevents any discontinuity pop after network jitter
+        float32Data[i] *= 0.5 * (1 - Math.cos((Math.PI * i) / Math.max(1, rampSamples)));
       }
-      this.nextPlayTime = currentTime + (this.activeSources.length === 0 ? 0.08 : 0.03);
+      this.nextPlayTime = currentTime + (this.activeSources.length === 0 ? 0.14 : 0.075);
       this.liveAudioStartCtxSec = this.nextPlayTime;
+    } else if (this.audioCtx.sampleRate !== rate) {
+      // Micro 1.5ms raised-cosine edge taper when browser forced a 44.1/48kHz AudioContext
+      const edgeSamples = Math.min(float32Data.length >> 3, Math.round(rate * 0.0015));
+      for (let i = 0; i < edgeSamples; i++) {
+        const w = 0.5 * (1 - Math.cos((Math.PI * i) / Math.max(1, edgeSamples)));
+        float32Data[i] *= w;
+        float32Data[float32Data.length - 1 - i] *= w;
+      }
     }
 
     const audioBuffer = this.audioCtx.createBuffer(1, float32Data.length, rate);
@@ -1689,17 +1721,27 @@ class AudioEngine {
     const nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
     const totalRemainingMs = Math.max(0, (this.nextPlayTime - currentTime) * 1000);
     this.playingUntilPerfMs = Math.max(this.playingUntilPerfMs, nowPerf + totalRemainingMs);
-    this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 260);
+    this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 480);
 
     source.onended = () => {
       this.activeSources = this.activeSources.filter((s) => s !== source);
       if (this.activeSources.length === 0) {
-        this.activeTurnMode = null;
-        this.playingUntilPerfMs = 0;
-        this.liveAudioStartCtxSec = 0;
-        this.liveAudioEndCtxSec = 0;
-        this.liveSpokenChars = 0;
-        this.liveLastFramePerfMs = 0;
+        if (this.underrunResetTimer !== null) {
+          window.clearTimeout(this.underrunResetTimer);
+        }
+        // Grace period prevents brief mid-sentence network jitter from resetting speaking/lip-sync state
+        this.underrunResetTimer = window.setTimeout(() => {
+          this.underrunResetTimer = null;
+          if (this.activeSources.length === 0 && !this.wholePcmSource) {
+            this.activeTurnMode = null;
+            this.playingUntilPerfMs = 0;
+            this.liveAudioStartCtxSec = 0;
+            this.liveAudioEndCtxSec = 0;
+            this.liveSpokenChars = 0;
+            this.liveLastFramePerfMs = 0;
+            this.notifySpeakingListeners();
+          }
+        }, 350);
       }
       this.notifySpeakingListeners();
     };
@@ -1736,9 +1778,21 @@ class AudioEngine {
     return this.activeSources.length > 0 && this.nextPlayTime > this.audioCtx.currentTime;
   }
 
+  // Returns 0..1 playback progress of the currently playing whole-clip Puck TTS narration (for live PPT presenter sync)
+  public getPlaybackProgressFraction(): number {
+    if (!this.wholePcmSource || this.ttsDurationMs <= 0) return 0;
+    const nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (nowPerf <= this.ttsStartPerfMs) return 0.01;
+    return Math.max(0.01, Math.min(1, (nowPerf - this.ttsStartPerfMs) / this.ttsDurationMs));
+  }
+
   // Clear audio queue immediately when user genuinely interrupts DAS or starts a new turn
   public clearAudioQueue() {
     this.ttsSpeakSeq++;
+    if (this.underrunResetTimer !== null) {
+      window.clearTimeout(this.underrunResetTimer);
+      this.underrunResetTimer = null;
+    }
     this.activeTurnMode = null;
     this.workletPlaying = false;
     this.pendingWorkletChunks = [];
@@ -1872,20 +1926,20 @@ class AudioEngine {
       this.speechOnsetFrames = Math.min(10, this.speechOnsetFrames + 1);
       this.speechFramesInUtterance += 1;
       this.postSpeechSilenceMs = 0;
-      if (this.inUtterance || this.speechOnsetFrames >= 1 || rms >= speechThreshold * 1.15) {
-        this.gateHoldMs = 340;
+      if (this.inUtterance || this.speechOnsetFrames >= 2 || rms >= speechThreshold * 1.2) {
+        this.gateHoldMs = 650;
       }
     } else {
       this.speechOnsetFrames = Math.max(0, this.speechOnsetFrames - 1);
       if (this.gateHoldMs > 0) {
         this.gateHoldMs = Math.max(0, this.gateHoldMs - frameMs);
       }
-      if (this.speechFramesInUtterance >= 2) {
+      if (this.speechFramesInUtterance >= 3) {
         this.postSpeechSilenceMs += frameMs;
       }
     }
     const gateOpen =
-      this.gateHoldMs > 0 || (this.speechFramesInUtterance >= 2 && this.postSpeechSilenceMs < 460);
+      this.gateHoldMs > 0 || (this.speechFramesInUtterance >= 3 && this.postSpeechSilenceMs < 1050);
 
     // Smooth adaptive speech boost so soft earphone/laptop voices reach clear Gemini Live & fallback STT levels
     if (gateOpen && rms >= speechThreshold && rms < 0.10) {
@@ -1966,8 +2020,8 @@ class AudioEngine {
       return;
     }
 
-    // Hybrid VAD end-of-speech flush on sustained silence so mobile/desktop Gemini Live replies immediately
-    if (this.speechFramesInUtterance >= 2 && this.postSpeechSilenceMs >= 460) {
+    // Hybrid VAD end-of-speech flush ONLY after sustained 1.05s natural silence so users finish full sentences cleanly
+    if (this.speechFramesInUtterance >= 3 && this.postSpeechSilenceMs >= 1050) {
       this.speechFramesInUtterance = 0;
       this.postSpeechSilenceMs = 0;
       this.gateHoldMs = 0;

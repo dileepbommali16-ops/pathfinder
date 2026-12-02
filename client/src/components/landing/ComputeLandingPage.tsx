@@ -130,7 +130,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
 
       {/* Floating Titanium Header — Single Sign in CTA */}
       <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#050507]/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5 sm:px-10">
+        <div className="mx-auto flex h-16 w-full max-w-[1720px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <a
             href="#top"
             className="inline-flex min-h-10 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
@@ -185,56 +185,126 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
         </div>
       </header>
 
-      <main id="top" className="relative z-10 mx-auto max-w-7xl px-5 sm:px-10">
-        {/* Hero Stage — Spacious Editorial Scale & Exact 1 Get started CTA */}
-        <section className="pt-20 pb-16 sm:pt-28 sm:pb-24">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-4xl"
-          >
-            <div className="inline-flex items-center gap-2.5 rounded-full border border-white/[0.1] bg-[#0D0D11]/90 px-3.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[#D4D4D8]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#FAFAFA]" />
-              <span>Pathfinder 2.0 · Placement Intelligence Workbench</span>
-            </div>
-
-            <h1
-              className="mt-7 text-4xl font-semibold leading-[1.04] tracking-[-0.04em] text-[#FAFAFA] sm:text-6xl lg:text-[64px]"
-              style={{ textWrap: "balance" }}
+      <main id="top" className="relative z-10 mx-auto w-full max-w-[1720px] px-4 sm:px-6 lg:px-8">
+        {/* Hero Stage — Balanced Full-Width Split Layout */}
+        <section className="pt-14 pb-14 sm:pt-20 sm:pb-20">
+          <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              className="lg:col-span-7"
             >
-              Placement readiness, engineered from structured signals.
-            </h1>
+              <div className="inline-flex items-center gap-2.5 rounded-full border border-white/[0.1] bg-[#0D0D11]/90 px-3.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-[#D4D4D8]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#FAFAFA]" />
+                <span>Pathfinder 2.0 · Placement Intelligence Workbench</span>
+              </div>
 
-            <p
-              className="mt-6 max-w-2xl text-base leading-[1.7] text-[#A1A1AA] sm:text-lg"
-              style={{ textWrap: "pretty" }}
+              <h1
+                className="mt-7 text-4xl font-semibold leading-[1.04] tracking-[-0.04em] text-[#FAFAFA] sm:text-6xl xl:text-[68px]"
+                style={{ textWrap: "balance" }}
+              >
+                Placement readiness, engineered from structured signals.
+              </h1>
+
+              <p
+                className="mt-6 max-w-2xl text-base leading-[1.7] text-[#A1A1AA] sm:text-lg"
+                style={{ textWrap: "pretty" }}
+              >
+                Estimate your offer probability against a 972-record synthetic placement dataset,
+                generated to demonstrate the pipeline, write and execute solutions across 11
+                compiler runtimes, and defend system trade-offs aloud with DAS — your live 3D
+                holographic voice mentor.
+              </p>
+
+              <div className="mt-9 flex flex-wrap items-center gap-4">
+                <button
+                  id="hero-get-started"
+                  type="button"
+                  onClick={onNavigateLogin}
+                  className="pf-btn-primary inline-flex h-12 items-center justify-center rounded-xl px-6 text-sm font-medium active:scale-[0.98]"
+                >
+                  Get started
+                </button>
+                <button
+                  id="btn-landing-guest"
+                  type="button"
+                  onClick={onGuestLogin}
+                  className="pf-btn-secondary inline-flex h-12 items-center justify-center rounded-xl px-6 text-sm font-medium active:scale-[0.98]"
+                >
+                  Explore as guest
+                </button>
+              </div>
+            </motion.div>
+
+            {/* Right Studio Architecture Telemetry Panel */}
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+              className="lg:col-span-5"
             >
-              Estimate your offer probability against a 972-record synthetic placement dataset,
-              generated to demonstrate the pipeline, write and execute solutions across 11
-              compiler runtimes, and defend system trade-offs aloud with DAS — your live 3D
-              holographic voice mentor.
-            </p>
+              <SpotlightSurface className="rounded-2xl p-6 sm:p-7">
+                <div className="flex items-center justify-between border-b border-white/[0.08] pb-4 font-mono text-[11px] text-[#A1A1AA]">
+                  <span className="inline-flex items-center gap-2 text-[#FAFAFA]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#FAFAFA]" />
+                    Studio Modules · Live Stack
+                  </span>
+                  <span className="text-[#8A8A92]">6 Workspaces</span>
+                </div>
 
-            <div className="mt-10 flex flex-wrap items-center gap-4">
-              <button
-                id="hero-get-started"
-                type="button"
-                onClick={onNavigateLogin}
-                className="pf-btn-primary inline-flex h-12 items-center justify-center rounded-xl px-6 text-sm font-medium active:scale-[0.98]"
-              >
-                Get started
-              </button>
-              <button
-                id="btn-landing-guest"
-                type="button"
-                onClick={onGuestLogin}
-                className="pf-btn-secondary inline-flex h-12 items-center justify-center rounded-xl px-6 text-sm font-medium active:scale-[0.98]"
-              >
-                Explore as guest
-              </button>
-            </div>
-          </motion.div>
+                <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div className="pf-subpanel rounded-xl p-4">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#8A8A92]">
+                      01 · ML Engine
+                    </span>
+                    <div className="mt-1.5 font-mono text-xl font-semibold text-[#FAFAFA] tabular-nums">
+                      120 Trees
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
+                      Random Forest + evidence rubric on 972 synthetic records
+                    </p>
+                  </div>
+
+                  <div className="pf-subpanel rounded-xl p-4">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#8A8A92]">
+                      02 · Voice Mentor
+                    </span>
+                    <div className="mt-1.5 font-mono text-xl font-semibold text-[#FAFAFA] tabular-nums">
+                      24kHz PCM
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
+                      Live 3D Puck neural speech in EN, TE &amp; HI
+                    </p>
+                  </div>
+
+                  <div className="pf-subpanel rounded-xl p-4">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#8A8A92]">
+                      03 · Code Sandbox
+                    </span>
+                    <div className="mt-1.5 font-mono text-xl font-semibold text-[#FAFAFA] tabular-nums">
+                      11 Runtimes
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
+                      Python, C++, Rust, Go, Java &amp; oral viva scoring
+                    </p>
+                  </div>
+
+                  <div className="pf-subpanel rounded-xl p-4">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#8A8A92]">
+                      04 · Career Proof
+                    </span>
+                    <div className="mt-1.5 font-mono text-xl font-semibold text-[#FAFAFA] tabular-nums">
+                      ATS + GitHub
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
+                      X-Y-Z resume diff, What-If ML &amp; 6-week roadmap
+                    </p>
+                  </div>
+                </div>
+              </SpotlightSurface>
+            </motion.div>
+          </div>
         </section>
 
         {/* Studio Hardware Video Stage */}
@@ -628,7 +698,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
 
       {/* Spacious Minimal Footer — Zero Duplicate CTAs */}
       <footer className="border-t border-white/[0.07]">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-5 py-14 text-xs text-[#8A8A92] sm:flex-row sm:px-10">
+        <div className="mx-auto flex w-full max-w-[1720px] flex-col items-center justify-between gap-4 px-4 py-14 text-xs text-[#8A8A92] sm:flex-row sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 text-[#D4D4D8]">
             <PathfinderLogo size={22} variant="monochrome" />
             <span className="font-medium text-[#FAFAFA]">Pathfinder 2.0</span>
@@ -655,7 +725,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
               exit={{ opacity: 0, scale: 0.97, y: 8 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="pf-titanium-card relative w-full max-w-5xl overflow-hidden rounded-2xl"
+              className="pf-titanium-card relative w-full max-w-6xl overflow-hidden rounded-2xl"
             >
               <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
                 <div className="flex items-center gap-3">

@@ -196,7 +196,8 @@ export function createMoltenRedEyeMaterial(sharedUniforms: HologramUniforms): TH
         eyeCol = mix(eyeCol, crimsonLava, clamp(outerIris * (0.45 + 0.55 * vein), 0.0, 1.0));
         eyeCol = mix(eyeCol, hotCrimson, irisCore * 0.72);
         eyeCol *= (1.08 + irisCore * 0.35);
-        eyeCol *= (1.0 - smoothstep(0.06, 0.38, uBlink));
+        // Dim molten iris in sync with physical eyelid closure (not prematurely at blink onset)
+        eyeCol *= (1.0 - smoothstep(0.24, 0.78, uBlink));
 
         outgoingLight = eyeCol;
         diffuseColor.a = 1.0;

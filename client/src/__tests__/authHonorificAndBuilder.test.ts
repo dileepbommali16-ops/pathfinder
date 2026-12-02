@@ -68,16 +68,19 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     installMemoryBrowserGlobals();
   });
 
-  it("allows Boss mode ONLY for dileepbommali16@gmail.com", () => {
+  it("recognizes Boss via Dileep's Gmail, GitHub account, or full name while isolating non-owner accounts", () => {
     expect(isOwnerAccount("dileepbommali16@gmail.com")).toBe(true);
     expect(isOwnerAccount("DILEEPBOMMALI16@GMAIL.COM")).toBe(true);
+    expect(isOwnerAccount("dileepbommali16-ops@users.noreply.github.com", "dileepbommali16-ops")).toBe(true);
+    expect(isOwnerAccount("any@github.local", "Dileep Bommali")).toBe(true);
     expect(isOwnerAccount("dileep@pathfinder.ai")).toBe(false);
-    expect(isOwnerAccount("dileepbommali2005@gmail.com")).toBe(false);
-    expect(isOwnerAccount("priyankabommali2@gmail.com")).toBe(false);
+    expect(isOwnerAccount("priyankabommali2@gmail.com", "indala gayatri")).toBe(false);
+    expect(isOwnerAccount("guest@pathfinder.ai", "Guest Student")).toBe(false);
     expect(isOwnerAccount("")).toBe(false);
 
     expect(inferHonorific("dileepbommali16@gmail.com", "Dileep")).toBe("Boss");
-    expect(inferHonorific("dileep_friend@gmail.com", "Dileep")).toBe("Sir");
+    expect(inferHonorific("dileepbommali16-ops@users.noreply.github.com", "dileepbommali16-ops")).toBe("Boss");
+    expect(inferHonorific("arjun@gmail.com", "Arjun")).toBe("Sir");
     expect(inferHonorific("priyankabommali2@gmail.com", "indala gayatri")).toBe("Madam");
   });
 
@@ -214,11 +217,20 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(agentLayoutSrc).not.toContain("📎");
   });
 
-  it("greets Boss, Madam, Sir, and Guest cleanly, remembers Guest name permanently, and picks real Blueprints", () => {
+  it("greets Boss, Madam, Sir, and Guest cleanly, answers name & capabilities accurately, remembers Guest name, and picks Blueprints", () => {
     handleAuthLoginDetected("dileepbommali16@gmail.com", "Dileep");
-    const first = getCareerAgentResponse("hi", [], { branch: "CSE", cgpa: 8.5 }, "Boss");
-    expect(first.split("|||")[0]).toBe("Hi Boss! What's up?");
+    const first = getCareerAgentResponse("hello das", [], { branch: "CSE", cgpa: 8.5 }, "Boss");
+    expect(first.split("|||")[0]).toBe("Hi Boss! What can I do for you?");
     expect(first.toLowerCase()).not.toContain("co-pilot");
+
+    const nameReply = getCareerAgentResponse("what is ur name", [], { branch: "CSE" }, "Boss");
+    expect(nameReply.split("|||")[0]).toBe("I'm DAS, your assistant.");
+
+    const capReply = getCareerAgentResponse("what you will do", [], { branch: "CSE" }, "Boss");
+    expect(capReply.split("|||")[0]).toContain("Boss");
+    expect(capReply.split("|||")[0]).toContain("all 6 slides");
+    expect(capReply.split("|||")[0]).toContain("11-language online compiler");
+    expect(capReply.split("|||")[0]).toContain("GitHub Proof-of-Work");
 
     const second = getCareerAgentResponse(
       "hi baby",
@@ -230,11 +242,11 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
       "Boss"
     );
     expect(second.split("|||")[0]).toBe("Hi Boss, I'm here!");
-    expect(second.toLowerCase()).not.toContain("what's up");
+    expect(second.toLowerCase()).not.toContain("what can i do for you");
     expect(second.toLowerCase()).not.toContain("co-pilot");
 
     const madamFirst = getCareerAgentResponse("hi", [], { branch: "CSE" }, "Madam");
-    expect(madamFirst.split("|||")[0]).toBe("Hi Madam! What's up?");
+    expect(madamFirst.split("|||")[0]).toBe("Hi Madam! What can I do for you?");
     const madamSecond = getCareerAgentResponse(
       "hi baby",
       [{ role: "user", content: "hi" }, { role: "assistant", content: madamFirst.split("|||")[0] }],
@@ -243,8 +255,8 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     );
     expect(madamSecond.split("|||")[0]).toBe("Hi Madam, I'm here!");
 
-    const sirFirst = getCareerAgentResponse("hi", [], { branch: "CSE" }, "Sir");
-    expect(sirFirst.split("|||")[0]).toBe("Hi Sir! What's up?");
+    const sirFirst = getCareerAgentResponse("hello", [], { branch: "CSE" }, "Sir");
+    expect(sirFirst.split("|||")[0]).toBe("Hi Sir! What can I do for you?");
     const sirSecond = getCareerAgentResponse(
       "hi baby",
       [{ role: "user", content: "hi" }, { role: "assistant", content: sirFirst.split("|||")[0] }],
@@ -256,7 +268,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     localStorage.removeItem("das_guest_remembered_name");
     handleAuthLoginDetected("guest@pathfinder.ai", "Guest Student");
     const guestFirst = getCareerAgentResponse("hi", [], { branch: "CSE" }, "Guest");
-    expect(guestFirst.split("|||")[0]).toBe("Hi! Welcome to Pathfinder! May I know your name?");
+    expect(guestFirst.split("|||")[0]).toBe("Hi! What can I do for you? May I know your name?");
 
     const introTurn = getCareerAgentResponse(
       "Hi I am Deepika",

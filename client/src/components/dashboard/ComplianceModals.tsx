@@ -107,10 +107,10 @@ export const ComplianceModal: React.FC<ComplianceModalProps> = ({ isOpen, onClos
               <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-[#f8fafc] flex items-center gap-1.5">
                   <AlertCircle className="w-4 h-4 text-[#D4D4D8]" />
-                  2. Project Blueprint IP & Educational Licensing
+                  2. Open Educational Platform Licensing
                 </h3>
                 <p>
-                  All 28 engineering project blueprints and architecture pipelines are published under the MIT License for academic learning, portfolio building, and technical interview preparation.
+                  Pathfinder 2.0's 6-slide placement readiness workbench, interactive What-If ML simulator, coding evaluation rubrics, and 6-week sprint roadmaps are published under the MIT License for academic learning, portfolio verification, and technical interview preparation.
                 </p>
               </section>
 

@@ -185,8 +185,12 @@ export function runCodeWithParallelFallback({
         const stderr = (fbData.stderr || []).map((i: any) => i.text || "").join("\n").trim();
         const buildErr = (fbData.buildResult?.stderr || []).map((i: any) => i.text || "").join("\n").trim();
         const errCombined = stderr || buildErr;
-        const finalOutput = stdout || errCombined || "Program executed successfully (no stdout).";
-        const ok = !errCombined;
+        const exitOk = fbData.code === undefined || fbData.code === 0;
+        const finalOutput =
+          stdout ||
+          errCombined ||
+          (exitOk ? "Program executed successfully (no stdout)." : `Process exited with code ${fbData.code}.`);
+        const ok = !errCombined && exitOk;
         return {
           ok,
           output: finalOutput,

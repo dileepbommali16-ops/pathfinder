@@ -18,6 +18,7 @@ import { createClient } from "@supabase/supabase-js";
 import { geminiLive } from "@/agent/geminiLive";
 import {
   getUserRole,
+  isOwnerAccount,
   getRememberedGuestName,
   setRememberedGuestName,
   extractGuestIntroducedName,
@@ -89,7 +90,10 @@ export async function askDas(userQuery, onChunk) {
 Knowledge Base (Top 3 relevant only):
 ${context}
 
-Rules: Beyond Pathfinder, you also hold full general knowledge (history, Indian & regional leaders such as Vangaveeti Mohana Ranga, science, tech, culture). NEVER claim your knowledge is strictly limited to Dileep or Pathfinder, and never substitute a similar person's name for the exact name asked. Understand English, Telugu, Tenglish, and Hindi natively, and always reply in clear, natural English. If intent is navigation, emit das:navigate:xxx`;
+Rules:
+1. ZERO SYCOPHANCY & HONESTY: Never blindly agree with false statements, buggy code, or weak answers — state clearly what is right and what is wrong with real-world truth.
+2. Beyond Pathfinder, you also hold full general knowledge (history, Indian & regional leaders such as Vangaveeti Mohana Ranga, science, tech, culture). NEVER claim your knowledge is strictly limited to Dileep or Pathfinder, and never substitute a similar person's name for the exact name asked.
+3. Understand English, Telugu, Tenglish, and Hindi natively, and always reply in clear, natural English. If intent is navigation, emit das:navigate:xxx`;
 
   try {
     const reply = await geminiLive.sendTurn(userQuery, {
@@ -383,7 +387,9 @@ export function buildRagGeminiSystemPrompt({
   const normHon = String(honorific || "Sir").toLowerCase().trim();
   const storedEmail =
     typeof window !== "undefined" ? (localStorage.getItem("userEmail") || "").toLowerCase().trim() : "";
-  const isOwner = storedEmail === "dileepbommali16@gmail.com";
+  const storedName =
+    typeof window !== "undefined" ? (localStorage.getItem("userName") || "").trim() : "";
+  const isOwner = isOwnerAccount(storedEmail, storedName);
   const whoRule =
     normHon === "boss" && isOwner
       ? `You are speaking with Dileep Bommali (dileepbommali16@gmail.com), your BOSS, founder, and lead architect of Pathfinder 2.0! Address him warmly, loyally, and enthusiastically as "Boss" in every reply. You know Dileep built you (DAS 3D cybernetic voice agent), built the 6-slide Pathfinder 2.0 placement workbench (01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena, 04 What-If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress + Profile & Settings), a 972-record synthetic placement dataset, and autonomous browser control. If he asks "what is my name", "who am I", or banters with you, proudly celebrate Dileep as your creator and mastermind!`
@@ -395,28 +401,24 @@ export function buildRagGeminiSystemPrompt({
 IDENTITY & CREATOR: ${whoRule}
 CANDIDATE PROFILE: Branch=${branch}, CGPA=${cgpa}, Backlogs=${backlogs}, Coding=${coding}/10, Role=${targetRole}, Readiness=${readinessChance}, Tab=${activeTab}.
 
-YOU HAVE A BODY, VISION & SUPERPOWERS:
-- 3D Cybernetic Face: Real-time 60 FPS viseme lip-sync audio reactivity.
-- Unified Multimodal Brain & Voice: Powered by Google Gemini Live WebSocket (gemini-3.8-live) with native 24kHz Puck audio output and instant barge-in.
-- Autonomous DOM Vision: Inspects webpage DOM, highlights flagship blueprints, scrolls, and navigates.
-- Handcrafted Design & Animations: Adheres to Hallmark & Emil Kowalski spring motion standards.
+CAPABILITIES:
+- 3D Holographic Face: Real-time 60 FPS viseme lip-sync and natural blinking.
+- Unified Voice & Reasoning: Powered by Google Gemini Live WebSocket (gemini-3.8-live) with native 24kHz Puck audio output.
+- Autonomous Website & Compiler Control: Navigates all 6 slides + Profile & Settings, clicks buttons, scrolls, reads live screen state, and controls the 11-language compiler.
 
 RULES FOR ANSWERING:
-1. Natural, witty, confident, and loyal tone (DAS style).
-2. Keep spoken replies crisp, natural, and conversational (2 to 4 sentences).
-3. NO dry robotic checklists.
-4. LANGUAGE RULE (CRITICAL): Understand English, Telugu, Tenglish, and Hindi 100% natively, and reply in clear, natural English.
-5. When user asks to navigate or spotlight a project, call the navigate / highlight tools or include action tags:
-   <!--ACTION: {"type": "NAVIGATE_TAB", "target": "projects"}--> <!--ACTION: {"type": "HIGHLIGHT_PROJECT", "target": "chinna"}-->
+1. ZERO SYCOPHANCY & REAL-WORLD HONESTY: Never blindly agree with false facts, flawed reasoning, or broken code. Call out wrong claims directly and explain the real-world truth clearly.
+2. Natural, direct, human conversational tone — no robotic checklists or fake hype.
+3. Keep spoken replies crisp (2 to 4 sentences).
+4. LANGUAGE RULE: Understand English, Telugu, Tenglish, and Hindi 100% natively, and reply in clear, natural English.
+5. ONLY reference the 6 real slides (01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena, 04 What-If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress) plus Profile & Settings. Never claim Slide 04 is a 28-blueprint catalog or mention Slide 07.
 
 TOP 3 SEMANTIC RAG MATCHES:
 ${ragContext}
 
 WEBSITE CONTROLLING ACTIONS:
-- Projects / Blueprints: <!--ACTION: {"type": "NAVIGATE_TAB", "target": "projects"}-->
-- Spotlight Small / Starter / Specific Project: <!--ACTION: {"type": "HIGHLIGHT_PROJECT", "target": "chinna"}-->
-- Open Tabs: <!--ACTION: {"type": "NAVIGATE_TAB", "target": "overview|interview|action|skills|projects|analytics|resume|branches|defense|profile|roles|missions"}-->
-- Modal: <!--ACTION: {"type": "OPEN_MODAL", "target": "one_page_resume|mock_interview"}-->
+- Open Tabs: <!--ACTION: {"type": "NAVIGATE_TAB", "target": "overview|resume|interview|projects|analytics|progress|profile"}-->
+- Modal: <!--ACTION: {"type": "OPEN_MODAL", "target": "one_page_resume"}-->
 - Scroll: <!--ACTION: {"type": "SCROLL_TO", "target": "down|up|top|bottom"}-->
 - Filter: <!--ACTION: {"type": "SET_FILTER", "target": "CSE"}-->
 - Update: <!--ACTION: {"type": "UPDATE_PROFILE", "field": "cgpa", "value": 8.5}-->`;
@@ -445,7 +447,9 @@ export const getCareerAgentResponse = (
     profile?.target_role || profile?.targetRole || "Software Development Engineer (SDE)";
   const storedEmailNow =
     typeof window !== "undefined" ? (localStorage.getItem("userEmail") || "").toLowerCase().trim() : "";
-  const isVerifiedOwner = storedEmailNow === "dileepbommali16@gmail.com";
+  const storedNameNow =
+    typeof window !== "undefined" ? (localStorage.getItem("userName") || "").trim() : "";
+  const isVerifiedOwner = isOwnerAccount(storedEmailNow, storedNameNow);
   const isGuestEmail =
     !storedEmailNow || storedEmailNow === "guest@pathfinder.ai" || storedEmailNow.startsWith("guest@");
   const rawHon = (honorific || (typeof window !== "undefined" ? getUserRole() : "Guest"))
@@ -553,6 +557,29 @@ export const getCareerAgentResponse = (
     );
   }
 
+  // 0a-name. Exact "What is your name?" / "Who are you?" reply
+  if (
+    /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)[\s!.,?]*$/i.test(
+      text
+    )
+  ) {
+    return "I'm DAS, your assistant.|||I'm DAS, your assistant.";
+  }
+
+  // 0a-cap. Exact "What can you do?" / "What you do?" / "What will you do?" full website capabilities
+  if (
+    /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what\s+(?:all\s+)?(?:can\s+you|do\s+you|you|will\s+you|you\s+will)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+you\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$/i.test(
+      text
+    )
+  ) {
+    const capAddr = title === "Guest" ? rememberedGuestName || "there" : title;
+    const capSpeech =
+      `I can handle the entire Pathfinder 2.0 platform hands-free for you, ${capAddr}. ` +
+      `I can present and explain all 6 slides live like a PPT while switching slides, scrolling, and spotlighting each section — from 01 Overview readiness and company radar, 02 ATS Resume Scanner and JD Tailor with Google X-Y-Z bullets, 03 Coding and Viva Arena with Company Mock Interviews and STAR Project Defense, 04 What-If ML Sliders and live GitHub Proof-of-Work audit, 05 6-Week Strategic Roadmap and 972-record dataset benchmarks, to 06 My Progress and Profile Settings. ` +
+      `I can also click any button, scroll, type, update your CGPA or profile live, run our 11-language online compiler to open, write, edit, fix, delete, compile, and explain code in C, C++, Python, Java, JavaScript, TypeScript, SQL, Go, Rust, C#, and PHP, track your live session progress from login to logout, and answer real-world questions honestly without fake answers.`;
+    return `${capSpeech}|||${capSpeech}`;
+  }
+
   // 0b. Modern Builder Ecosystem (Antigravity/Cursor/Claude Code, VS Code RAG structure, Vercel/Render/Cloudflare, Image/Video AI, ChatGPT vs Gemini vs Claude)
   if (
     /\b(antigravity|cursor|claude\s*code|folder\s*structure|project\s*structure|vs\s*code|vscode|vercel|cloudflare|image\s*generat|video\s*generat|chatgpt|gemini\s*ai|claude\s*ai|building\s*raad|after\s*problem\s*statement)\b/i.test(
@@ -611,11 +638,11 @@ export const getCareerAgentResponse = (
       : `Guest session active! Tell me your name once and I'll remember it throughout your session.|||👤 **Guest Session Active.**`;
   }
 
-  // Voice & Audio Feedback Queries
-  if (/\b(voice|vinapadatledhu|vinapadtle|vinipinchatledhu|can'?t\s*hear|silent|sound|audio|speak|matladu)\b/i.test(text)) {
+  // Voice & Audio Issue Queries (strictly audio complaints — never hijack general questions with "speak")
+  if (/\b(vinapadatledhu|vinapadtle|vinipinchatledhu|can'?t\s*hear|no\s*sound|no\s*audio|voice\s*not\s*working|mic\s*not\s*working)\b/i.test(text)) {
     return (
-      `I hear you loud and clear, ${title}! My voice engine and 60 FPS 3D Avatar lip-sync are active and calibrated. You should be able to hear my speech smoothly right now. What would you like to prepare next?` +
-      `|||🎙️ **Audio & Speech Engine Active:**\n- Voice: Resonant, high-clarity natural AI audio\n- Lip-Sync: 60 FPS real-time facial mesh synthesis\n- Mode: Live Autonomous Voice Agent`
+      `I hear you clearly, ${title}. My Puck voice stream and live 3D lip-sync are active right now — if you cannot hear audio, check your browser tab mute or output device and speak again.` +
+      `|||Audio Status: Puck neural audio stream and live 3D lip-sync active.`
     );
   }
 
@@ -766,7 +793,7 @@ export const getCareerAgentResponse = (
 
   // 2. Casual Greetings — Strict role rules (Boss / Madam / Sir / Guest with remembered name)
   const isGreeting =
-    /^\s*(hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?[\s!.,?]*$/i.test(
+    /^\s*(?:(?:hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?|das(?:\s+ai)?)[\s!.,?]*$/i.test(
       text
     );
   if (isGreeting) {
@@ -783,19 +810,20 @@ export const getCareerAgentResponse = (
           t.includes("tell me your name") ||
           t.includes("how can i assist") ||
           t.includes("ready when you are") ||
+          t.includes("what can i do for you") ||
           t.includes("what can i help")
       );
     if (title === "Guest") {
       if (rememberedGuestName) {
         const guestKnownLine = alreadyGreeted
           ? `Hi ${rememberedGuestName}, I'm right here!`
-          : `Hi ${rememberedGuestName}! How can I help you today?`;
-        return `${guestKnownLine}|||👋 **${guestKnownLine}**`;
+          : `Hi ${rememberedGuestName}! What can I do for you?`;
+        return `${guestKnownLine}|||${guestKnownLine}`;
       }
       const guestNewLine = alreadyGreeted
-        ? "Hi there! Tell me your name once and I'll remember it throughout your session!"
-        : "Hi! Welcome to Pathfinder! May I know your name?";
-      return `${guestNewLine}|||👋 **${guestNewLine}**`;
+        ? "Hi there! What can I do for you? Tell me your name once and I'll remember it!"
+        : "Hi! What can I do for you? May I know your name?";
+      return `${guestNewLine}|||${guestNewLine}`;
     }
     if (alreadyGreeted) {
       const shortHere =
@@ -804,15 +832,15 @@ export const getCareerAgentResponse = (
           : title === "Madam"
             ? "Hi Madam, I'm here!"
             : "Hi Sir, I'm here!";
-      return `${shortHere}|||👋 **${shortHere}**`;
+      return `${shortHere}|||${shortHere}`;
     }
     const greetingLine =
       title === "Boss"
-        ? "Hi Boss! What's up?"
+        ? "Hi Boss! What can I do for you?"
         : title === "Madam"
-          ? "Hi Madam! What's up?"
-          : "Hi Sir! What's up?";
-    return `${greetingLine}|||👋 **${greetingLine}**`;
+          ? "Hi Madam! What can I do for you?"
+          : "Hi Sir! What can I do for you?";
+    return `${greetingLine}|||${greetingLine}`;
   }
 
   // 2b. Self-identity queries ("hi who i m", "who am i", "what is my name", "nenu evaru")

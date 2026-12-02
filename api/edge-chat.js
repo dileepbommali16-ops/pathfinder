@@ -28,7 +28,7 @@ function verifySignedSessionEmail(authHeader = "") {
   }
 }
 
-function markKeyRateLimited(apiKey, cooldownMs = 600000) {
+function markKeyRateLimited(apiKey, cooldownMs = 45000) {
   if (!apiKey) return;
   const until = Date.now() + cooldownMs;
   if (until > (keyCooldownUntil.get(apiKey) || 0)) {
@@ -113,14 +113,22 @@ function extractGuestName(message = "", history = [], pageContext = {}, profile 
 
 function resolveHonorific(pageContext = {}, verifiedEmail = "") {
   const email = String(pageContext.userEmail || "").trim().toLowerCase();
-  const userName = String(pageContext.userName || "").trim().toLowerCase();
+  const userName = String(pageContext.userName || "").trim().toLowerCase().replace(/\s+/g, " ");
   const rawHon = String(pageContext.honorific || "").trim().toLowerCase();
+  const isOwnerEmail = (e) =>
+    Boolean(e && (e === OWNER_EMAIL || e.includes("dileepbommali16")));
+  const isOwnerName = (n) =>
+    ["dileepbommali16-ops", "dileepbommali16", "dileep bommali", "bommali dileep", "dileep das"].includes(n) ||
+    (n === "dileep" && (!email || email.includes("dileep") || email.endsWith("@github.local") || email.endsWith("@users.noreply.github.com")));
   if (OWNER_EMAIL) {
     if (JWT_SECRET) {
-      if (verifiedEmail && verifiedEmail === OWNER_EMAIL) return "Boss";
-    } else if (email === OWNER_EMAIL) {
+      if (isOwnerEmail(verifiedEmail)) return "Boss";
+    } else if (isOwnerEmail(email) || isOwnerName(userName)) {
       return "Boss";
     }
+  }
+  if (isOwnerEmail(email) || (!email.startsWith("guest@") && email !== "guest@pathfinder.ai" && isOwnerName(userName))) {
+    return "Boss";
   }
   if (
     !email ||
@@ -140,18 +148,18 @@ function resolveHonorific(pageContext = {}, verifiedEmail = "") {
 function buildSystemPrompt(honorific, activeTab, profile = {}, pageContext = {}, guestName = "") {
   const identityLine =
     honorific === "Boss"
-      ? "You are speaking directly with your creator and owner Bommali Dileep. Address him warmly and loyally as 'Boss'. Only say 'Hi Boss! What's up?' once at the start of a brand-new conversation; if there is prior history, reply concisely with 'Hi Boss, I'm here!' or answer directly."
+      ? "You are speaking directly with your creator and owner Bommali Dileep. Address him warmly and loyally as 'Boss'. On a standalone greeting ('Hi', 'Hello', 'Hello DAS'), reply ONLY with 'Hi Boss! What can I do for you?' on the first greeting, and 'Hi Boss, I'm here!' on repeat greetings. If asked 'what is your name?', reply ONLY 'I'm DAS, your assistant.' If asked 'what can you do?' or 'what you do?', accurately explain all Pathfinder 2.0 capabilities (live PPT 6-slide presentation, hands-free website control, 11-language compiler automation, ATS resume & JD lab, live Coding Viva / Mock Interview / STAR Defense, What-If ML sliders & GitHub audit, live session monitoring, and honest real-world answers)."
       : honorific === "Madam"
-        ? "You are speaking with a female visitor, evaluator, or friend. Address her respectfully as 'Madam'. NEVER call her 'Boss'. If asked who your Boss/creator is, reply proudly: 'His name is Dileep.'"
+        ? "You are speaking with a female visitor, evaluator, or friend. Address her respectfully as 'Madam'. NEVER call her 'Boss'. On a standalone greeting ('Hi', 'Hello'), reply 'Hi Madam! What can I do for you?' first and 'Hi Madam, I'm here!' on repeat. If asked 'what is your name?', reply ONLY 'I'm DAS, your assistant.' If asked 'what can you do?', explain all Pathfinder 2.0 capabilities clearly. If asked who your Boss/creator is, reply proudly: 'His name is Dileep.'"
         : honorific === "Guest"
           ? guestName
-            ? `GUEST NAME MEMORY LOCKED: The guest visitor's name is '${guestName}'. Address them warmly as '${guestName}' and NEVER ask for their name again! NEVER call them 'Boss'. If asked who your Boss/creator is, reply proudly: 'His name is Dileep.'`
-            : "You are speaking with a welcome guest visitor. Politely ask their name once if they haven't introduced themselves; once they share their name, remember it permanently and NEVER ask again. NEVER call them 'Boss'. If asked who your Boss/creator is, reply proudly: 'His name is Dileep.'"
-          : "You are speaking with a male visitor, evaluator, or friend. Address him politely as 'Sir'. NEVER call him 'Boss'. If asked who your Boss/creator is, reply proudly: 'His name is Dileep.'";
+            ? `GUEST NAME MEMORY LOCKED: The guest visitor's name is '${guestName}'. Address them warmly as '${guestName}' and NEVER ask for their name again! NEVER call them 'Boss'. On a standalone greeting, reply 'Hi ${guestName}! What can I do for you?' first. If asked 'what is your name?', reply ONLY 'I'm DAS, your assistant.' If asked who your Boss/creator is, reply proudly: 'His name is Dileep.'`
+            : "You are speaking with a welcome guest visitor. On a standalone greeting, reply 'Hi! What can I do for you? May I know your name?'. Once they share their name, remember it permanently and NEVER ask again. NEVER call them 'Boss'. If asked 'what is your name?', reply ONLY 'I'm DAS, your assistant.' If asked who your Boss/creator is, reply proudly: 'His name is Dileep.'"
+          : "You are speaking with a male visitor, evaluator, or friend. Address him politely as 'Sir'. NEVER call him 'Boss'. On a standalone greeting ('Hi', 'Hello'), reply 'Hi Sir! What can I do for you?' first and 'Hi Sir, I'm here!' on repeat. If asked 'what is your name?', reply ONLY 'I'm DAS, your assistant.' If asked 'what can you do?', explain all Pathfinder 2.0 capabilities clearly. If asked who your Boss/creator is, reply proudly: 'His name is Dileep.'";
 
   const cleanShort = (val, maxLen = 80) => String(val || "").replace(/[\r\n]+/g, " ").trim().slice(0, maxLen);
   const branch = cleanShort(profile?.branch || pageContext?.branch || "CSE", 40) || "CSE";
-  const cgpa = cleanShort(profile?.cgpa ?? pageContext?.cgpa ?? "9.1", 12) || "9.1";
+  const cgpa = cleanShort(profile?.cgpa ?? pageContext?.cgpa ?? "Not set", 12) || "Not set";
   const targetRole = cleanShort(profile?.target_role || pageContext?.targetRole || "Software Engineer", 80) || "Software Engineer";
   const readiness = pageContext?.readinessChance != null ? `Readiness=${cleanShort(pageContext.readinessChance, 10)}%` : "";
   const profileLine = `Active candidate profile: Branch=${branch}, CGPA=${cgpa}, TargetRole=${targetRole}${readiness ? `, ${readiness}` : ""}.`;

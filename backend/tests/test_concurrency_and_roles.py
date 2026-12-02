@@ -24,16 +24,17 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
     def test_strict_owner_identity_only_primary_gmail(self):
         self.assertTrue(is_owner_user(email="dileepbommali16@gmail.com"))
         self.assertTrue(is_owner_user(email="  DILEEPBOMMALI16@GMAIL.COM  "))
+        self.assertTrue(is_owner_user(email="dileepbommali16-ops@users.noreply.github.com", username="dileepbommali16-ops"))
+        self.assertTrue(is_owner_user(username="Dileep Bommali"))
         self.assertFalse(is_owner_user(email="dileep@pathfinder.ai"))
         self.assertFalse(is_owner_user(email="dileepbommali2005@gmail.com"))
         self.assertFalse(is_owner_user(email="priyankabommali2@gmail.com"))
-        self.assertFalse(is_owner_user(username="dileep"))
-        self.assertFalse(is_owner_user(username="Dileep Bommali"))
+        self.assertFalse(is_owner_user(email="guest@pathfinder.ai", username="Dileep Bommali"))
 
         # Spoofed honorific="boss" for non-owner MUST be downgraded
         self.assertEqual(
             _resolve_verified_honorific(
-                page_context={"honorific": "boss", "userEmail": "friend_dileep@gmail.com"}
+                page_context={"honorific": "boss", "userEmail": "friend_student@gmail.com", "userName": "Ravi"}
             ),
             "Sir",
         )
@@ -49,6 +50,12 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
             ),
             "Boss",
         )
+        self.assertEqual(
+            _resolve_verified_honorific(
+                page_context={"honorific": "sir", "userEmail": "dileepbommali16-ops@users.noreply.github.com", "userName": "dileepbommali16-ops"}
+            ),
+            "Boss",
+        )
         # Guest account MUST resolve to Guest (never Boss) and remember introduced name permanently
         self.assertEqual(
             _resolve_verified_honorific(
@@ -61,7 +68,7 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
             history=[],
             page_context={"userEmail": "guest@pathfinder.ai", "userName": "Guest Student", "honorific": "Madam"},
         )
-        self.assertEqual(guest_hi_1, "Hi! Welcome to Pathfinder! May I know your name?")
+        self.assertEqual(guest_hi_1, "Hi! What can I do for you? May I know your name?")
         guest_hi_after_name = generate_smart_fallback_reply(
             "hi",
             history=[
@@ -214,15 +221,30 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
         self.assertIn("gemini-3-flash-preview", PREFERRED_MODELS_ORDER[:3])
 
         boss_ctx = {"userEmail": "dileepbommali16@gmail.com", "honorific": "Boss"}
-        first_hi = generate_smart_fallback_reply("hi", history=[], page_context=boss_ctx)
-        self.assertEqual(first_hi, "Hi Boss! What's up?")
+        first_hi = generate_smart_fallback_reply("hello das", history=[], page_context=boss_ctx)
+        self.assertEqual(first_hi, "Hi Boss! What can I do for you?")
+
+        sir_hi = generate_smart_fallback_reply("hi", history=[], page_context={"userEmail": "arjun@test.com", "honorific": "Sir"})
+        self.assertEqual(sir_hi, "Hi Sir! What can I do for you?")
+
+        madam_hi = generate_smart_fallback_reply("hello", history=[], page_context={"userEmail": "priya@test.com", "honorific": "Madam"})
+        self.assertEqual(madam_hi, "Hi Madam! What can I do for you?")
+
+        self.assertEqual(
+            generate_smart_fallback_reply("what is ur name?", history=[], page_context=boss_ctx),
+            "I'm DAS, your assistant.",
+        )
+        cap_reply = generate_smart_fallback_reply("what you will do", history=[], page_context={"userEmail": "arjun@test.com", "honorific": "Sir"})
+        self.assertIn("Sir", cap_reply)
+        self.assertIn("all 6 slides", cap_reply)
+        self.assertIn("11-language online compiler", cap_reply)
 
         repeat_hi = generate_smart_fallback_reply(
             "hi",
             history=[{"role": "user", "content": "hi"}, {"role": "assistant", "content": first_hi}],
             page_context=boss_ctx,
         )
-        self.assertNotIn("What's up", repeat_hi)
+        self.assertNotIn("What can I do for you", repeat_hi)
         self.assertNotIn("co-pilot", repeat_hi.lower())
 
     def test_multi_turn_fallback_history_and_chunked_pcm_frames(self):

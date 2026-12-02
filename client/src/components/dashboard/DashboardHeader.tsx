@@ -70,7 +70,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/[0.08] bg-[#050507]/88 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-4 px-5 sm:px-10">
+      <div className="mx-auto flex h-16 w-full max-w-[1760px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         {/* Left: Brand & Active Slide Breadcrumb */}
         <div className="flex min-w-0 items-center gap-3">
           <button
@@ -167,11 +167,11 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         </div>
       </div>
 
-      {/* Spacious 7-Slide Segmented Navigation Dock — Zero Icons */}
+      {/* Spacious 6-Slide Segmented Navigation Dock */}
       <div className="flex w-full items-center justify-between gap-2">
         <nav
           aria-label="Primary workspace navigation"
-          className="mx-auto hidden w-full max-w-[1400px] items-center gap-2 px-4 py-2 sm:px-10 md:grid md:grid-cols-6"
+          className="mx-auto hidden w-full max-w-[1760px] items-center gap-2 px-4 py-2 sm:px-6 lg:px-8 md:grid md:grid-cols-6"
         >
           {TABS.map((tab, idx) => {
             const isActive = activeTab === tab.id;

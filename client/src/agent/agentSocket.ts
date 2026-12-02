@@ -1,5 +1,6 @@
 import { audioEngine } from "./audioIO";
 import { codingStudioController } from "./codingStudioController";
+import { presenterEngine } from "./presenterEngine";
 import { API_BASE } from "@/lib/apiClient";
 import {
   getRememberedGuestName,
@@ -11,6 +12,7 @@ import {
   WebsiteControlArgs,
   navigateToBlueprintOnScreen,
   handleCodeGenerationAndCompiler,
+  runTool,
   CodeTaskPayload,
 } from "./toolRunner";
 
@@ -59,6 +61,33 @@ class DasAgentSocket {
     );
   }
 
+  public get isExecutingTool(): boolean {
+    return this.activeToolCallsCount > 0;
+  }
+
+  public onExecutionStateChange(cb: (executing: boolean) => void): () => void {
+    this.executionObservers.add(cb);
+    try {
+      cb(this.activeToolCallsCount > 0);
+    } catch { }
+    return () => {
+      this.executionObservers.delete(cb);
+    };
+  }
+
+  private setToolExecutionDelta(delta: number) {
+    const prev = this.activeToolCallsCount > 0;
+    this.activeToolCallsCount = Math.max(0, this.activeToolCallsCount + delta);
+    const next = this.activeToolCallsCount > 0;
+    if (prev !== next) {
+      this.executionObservers.forEach((cb) => {
+        try {
+          cb(next);
+        } catch { }
+      });
+    }
+  }
+
   public onAgentResponse(cb: () => void): () => void {
     this.responseObservers.add(cb);
     return () => {
@@ -92,6 +121,8 @@ class DasAgentSocket {
   private lastUnansweredSetAt = 0;
   private lastAudioChunkAt = 0;
   private responseObservers: Set<() => void> = new Set();
+  private executionObservers: Set<(executing: boolean) => void> = new Set();
+  private activeToolCallsCount = 0;
   private watchdogRetriedForText = false;
   private lastTextSentAt = 0;
   private healthListenersAttached = false;
@@ -130,13 +161,20 @@ class DasAgentSocket {
   private dedupeLiveTranscript(text: string): string {
     if (!text) return "";
     return text
+      .split("|||")[0]
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ")
+      .replace(/[*_`~#>]/g, " ")
+      .replace(/[ \t\r\n]+/g, " ")
       .replace(/\b([A-Za-z]{2,})(?:\s+\1\b)+/gi, "$1")
-      .replace(/([^.!?]{6,}[.!?])\s*\1+/gi, "$1");
+      .replace(/([^.!?]{6,}[.!?])\s*\1+/gi, "$1")
+      .trimStart();
   }
 
   public muteActiveTurn(cancelTour = true) {
     this.muteUntilNextSend = true;
     if (cancelTour && typeof window !== "undefined") {
+      presenterEngine.stop();
       window.dispatchEvent(new CustomEvent("das-cancel-tour"));
     }
     if (this.activeAudioTurnId !== null) {
@@ -183,6 +221,7 @@ class DasAgentSocket {
       if (revealed) return;
       revealed = true;
       onReveal?.();
+      presenterEngine.startTimedNarration(cleaned, () => audioEngine.getPlaybackProgressFraction());
     };
     this.cancelTtsFallback();
     const ac = new AbortController();
@@ -216,6 +255,7 @@ class DasAgentSocket {
     if (this.ws) {
       const stale = this.ws;
       this.ws = null;
+      this.setToolExecutionDelta(-999);
       try {
         stale.onopen = null;
         stale.onmessage = null;
@@ -302,7 +342,9 @@ class DasAgentSocket {
     {
       const storedEmail =
         typeof window !== "undefined" ? localStorage.getItem("userEmail") || "" : "";
-      const guestName = role === "guest" ? getRememberedGuestName() : "";
+      const storedName =
+        typeof window !== "undefined" ? localStorage.getItem("userName") || "" : "";
+      const effectiveName = role === "guest" ? getRememberedGuestName() : storedName;
       const qs = new URLSearchParams({ role });
       if (storedEmail) qs.set("email", storedEmail);
       const token =
@@ -310,7 +352,7 @@ class DasAgentSocket {
           ? localStorage.getItem("pathfinder_token") || sessionStorage.getItem("pathfinder_token") || ""
           : "";
       if (token) qs.set("token", token);
-      if (guestName) qs.set("name", guestName);
+      if (effectiveName) qs.set("name", effectiveName);
       this.ws = new WebSocket(`${RENDER_WS_URL}?${qs.toString()}`);
 
       // Guard against infinite CONNECTING hang during Render cold starts or mobile network handoffs
@@ -689,7 +731,7 @@ CORE AUTONOMOUS CAPABILITIES:
           if (!this.isSpeakingTurn) {
             this.isSpeakingTurn = true;
             if (!this.currentAgentTranscript) {
-              this.savedOnTranscript?.("🔊 DAS Speaking...");
+              this.savedOnTranscript?.("DAS Speaking...");
             }
           }
           return;
@@ -724,13 +766,15 @@ CORE AUTONOMOUS CAPABILITIES:
             this.currentAgentTranscript + data.text
           );
           audioEngine.updateLiveTranscript(this.currentAgentTranscript);
+          // Execute live PPT presentation choreography (slide switches + section spotlighting) IN SYNC while DAS speaks
+          presenterEngine.syncFromSpokenText(this.currentAgentTranscript);
           const hasAudioStreaming =
             this.audioChunksInTurn > 0 || this.isSpeakingTurn || audioEngine.isSpeaking();
           if (hasAudioStreaming) {
             this.pendingTranscriptSync = false;
             this.savedOnTranscript?.(this.currentAgentTranscript);
           } else {
-            // Buffer displaying reply text until the first audio chunk starts or rescue TTS plays
+            // Buffer briefly for streaming audio, but reveal clean text within 1.2s so HUD never freezes on "Thinking & Executing..."
             this.pendingTranscriptSync = true;
             this.clearAudioRescueTimer();
             const expectedTurnId = tId;
@@ -744,10 +788,9 @@ CORE AUTONOMOUS CAPABILITIES:
               ) {
                 const rescueTxt = this.currentAgentTranscript.trim();
                 if (rescueTxt) {
-                  this.triggerTextOnlyTts(rescueTxt, () => {
-                    this.pendingTranscriptSync = false;
-                    this.savedOnTranscript?.(this.currentAgentTranscript);
-                  });
+                  this.pendingTranscriptSync = false;
+                  this.savedOnTranscript?.(rescueTxt);
+                  this.triggerTextOnlyTts(rescueTxt);
                 }
               }
             }, 1200);
@@ -771,6 +814,7 @@ CORE AUTONOMOUS CAPABILITIES:
             return;
           }
           audioEngine.flushAudioPlayer();
+          presenterEngine.onSpeechEnded();
           this.lastTurnCompletedAt = Date.now();
           this.activeAudioTurnId = null;
           this.activeTranscriptTurnId = null;
@@ -792,16 +836,15 @@ CORE AUTONOMOUS CAPABILITIES:
             return;
           }
           if (!hadAudio && completedText && !audioEngine.isSpeaking()) {
-            this.triggerTextOnlyTts(completedText, () => {
-              this.pendingTranscriptSync = false;
-              this.savedOnTranscript?.(completedText);
-            });
+            this.pendingTranscriptSync = false;
+            this.savedOnTranscript?.(completedText);
+            this.triggerTextOnlyTts(completedText);
           } else if (this.pendingTranscriptSync && completedText) {
             this.pendingTranscriptSync = false;
             this.savedOnTranscript?.(completedText);
           } else if (!completedText && Date.now() - this.lastTextSentAt >= 6000) {
             this.pendingTranscriptSync = false;
-            this.savedOnTranscript?.(`DAS Ready. Speak or type your next command, ${this.roleHonorific}!`);
+            this.savedOnTranscript?.(`Ready whenever you are, ${this.roleHonorific}.`);
           } else {
             this.pendingTranscriptSync = false;
           }
@@ -879,6 +922,7 @@ CORE AUTONOMOUS CAPABILITIES:
           this.clearTurnWatchdog();
           this.notifyAgentResponse();
           const args = data.args || {};
+          this.setToolExecutionDelta(1);
           const sendToolResult = (result: any) => {
             if (!data.call_id || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
             try {
@@ -892,54 +936,64 @@ CORE AUTONOMOUS CAPABILITIES:
             } catch { }
           };
 
-          if (data.name === "control_website" || data.name === "navigate_ui") {
-            if (args.action === "guided_tour" && typeof window !== "undefined") {
-              const tourSlides = Array.isArray(args.slides) && args.slides.length > 0
-                ? args.slides
-                : ["overview", "resume", "interview", "projects", "analytics", "progress"];
-              window.dispatchEvent(
-                new CustomEvent("das-guided-tour", {
-                  detail: {
-                    slides: tourSlides,
-                    intervalMs: Number(args.interval_ms) || 6500,
-                  },
-                })
+          try {
+            if (data.name === "control_website" || data.name === "navigate_ui") {
+              if (args.action === "guided_tour" && typeof window !== "undefined") {
+                const tourSlides = Array.isArray(args.slides) && args.slides.length > 0
+                  ? args.slides
+                  : ["overview", "resume", "interview", "projects", "analytics", "progress"];
+                window.dispatchEvent(
+                  new CustomEvent("das-guided-tour", {
+                    detail: {
+                      slides: tourSlides,
+                      intervalMs: Number(args.interval_ms) || 6500,
+                    },
+                  })
+                );
+                sendToolResult({ ok: true, tour_started: true, slides: tourSlides });
+                return;
+              }
+              const uiRes = executeWebsiteControl(args as WebsiteControlArgs, this.savedNavigateFn);
+              sendToolResult(uiRes || { ok: true, navigated: true });
+            } else if (data.name === "select_project_blueprint" || data.name === "open_blueprint") {
+              const bpRes = navigateToBlueprintOnScreen(
+                String(args.project_id || args.projectId || args.query || args.blueprintNumber || "small"),
+                this.savedNavigateFn
               );
-              sendToolResult({ ok: true, tour_started: true, slides: tourSlides });
-              return;
+              sendToolResult(bpRes);
+            } else if (data.name === "update_student_profile") {
+              if (typeof window !== "undefined") {
+                window.dispatchEvent(
+                  new CustomEvent("das-update-profile", {
+                    detail: { field: args.field, value: args.value },
+                  })
+                );
+              }
+              sendToolResult({ ok: true, updated: true, field: args.field, value: args.value });
+            } else if (data.name === "coding_studio_control") {
+              const codeRes = await codingStudioController.execute(args);
+              sendToolResult(codeRes);
+            } else if (data.name === "write_and_compile_code") {
+              const compRes = await handleCodeGenerationAndCompiler(args, this.savedOnCodeReady);
+              sendToolResult(compRes);
+            } else if (data.name === "return_to_dashboard") {
+              const retMsg = args.message || `Back on your dashboard, ${this.roleHonorific}.`;
+              this.savedOnCodeReady?.(null as any);
+              void codingStudioController.execute({ action: "close" });
+              sendToolResult({ ok: true, returned_to_dashboard: true, message: retMsg });
+            } else if (
+              data.name === "click_element" ||
+              data.name === "list_clickables" ||
+              data.name === "type_text" ||
+              data.name === "scroll_page" ||
+              data.name === "read_page" ||
+              data.name === "navigate_dashboard_tab"
+            ) {
+              const domRes = runTool(data.name, args, this.savedNavigateFn);
+              sendToolResult(domRes);
             }
-            executeWebsiteControl(args as WebsiteControlArgs, this.savedNavigateFn);
-            sendToolResult({ ok: true, navigated: true });
-          } else if (data.name === "select_project_blueprint" || data.name === "open_blueprint") {
-            const bpRes = navigateToBlueprintOnScreen(
-              String(args.project_id || args.projectId || args.query || args.blueprintNumber || "small"),
-              this.savedNavigateFn
-            );
-            sendToolResult(bpRes);
-          } else if (data.name === "update_student_profile") {
-            if (typeof window !== "undefined") {
-              window.dispatchEvent(
-                new CustomEvent("das-update-profile", {
-                  detail: { field: args.field, value: args.value },
-                })
-              );
-            }
-            sendToolResult({ ok: true, updated: true, field: args.field, value: args.value });
-          } else if (data.name === "coding_studio_control") {
-            const codeRes = await codingStudioController.execute(args);
-            sendToolResult(codeRes);
-          } else if (data.name === "write_and_compile_code") {
-            const compRes = await handleCodeGenerationAndCompiler(args, this.savedOnCodeReady);
-            sendToolResult(compRes);
-          } else if (data.name === "return_to_dashboard") {
-            const retMsg = args.message || `Okay ${this.roleHonorific}, returning to your dashboard.`;
-            this.savedOnCodeReady?.(null as any);
-            void codingStudioController.execute({ action: "close" });
-            this.savedOnTranscript?.(retMsg);
-            if (this.audioChunksInTurn === 0 && !audioEngine.isSpeaking()) {
-              this.triggerTextOnlyTts(retMsg);
-            }
-            sendToolResult({ ok: true, message: retMsg });
+          } finally {
+            this.setToolExecutionDelta(-1);
           }
 
           if (!this.isSpeakingTurn && this.audioChunksInTurn === 0 && !this.currentAgentTranscript) {
@@ -955,8 +1009,8 @@ CORE AUTONOMOUS CAPABILITIES:
                 !audioEngine.isSpeaking()
               ) {
                 const doneMsg = isCodingTool
-                  ? `Compiler action completed on screen, ${this.roleHonorific}. Ask what you'd like to run or change next.`
-                  : `Opened on screen for you, ${this.roleHonorific}. What would you like me to explain next?`;
+                  ? `Done in the compiler, ${this.roleHonorific}. Tell me what you'd like to run or edit next.`
+                  : `Done on screen, ${this.roleHonorific}. What would you like me to walk through next?`;
                 this.savedOnTranscript?.(doneMsg);
               }
             }, rescueWaitMs);
@@ -990,7 +1044,7 @@ CORE AUTONOMOUS CAPABILITIES:
               if (!this.isSpeakingTurn) {
                 this.isSpeakingTurn = true;
                 if (!this.currentAgentTranscript) {
-                  this.savedOnTranscript?.("🔊 DAS Speaking...");
+                  this.savedOnTranscript?.("DAS Speaking...");
                 }
               }
             }
@@ -1039,10 +1093,9 @@ CORE AUTONOMOUS CAPABILITIES:
           this.audioChunksInTurn = 0;
           audioEngine.flushAudioPlayer();
           if (!hadAudio && completedText && !audioEngine.isSpeaking()) {
-            this.triggerTextOnlyTts(completedText, () => {
-              this.pendingTranscriptSync = false;
-              this.savedOnTranscript?.(completedText);
-            });
+            this.pendingTranscriptSync = false;
+            this.savedOnTranscript?.(completedText);
+            this.triggerTextOnlyTts(completedText);
           } else if (this.pendingTranscriptSync && completedText) {
             this.pendingTranscriptSync = false;
             this.savedOnTranscript?.(completedText);

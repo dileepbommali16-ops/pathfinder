@@ -5,9 +5,15 @@
 export type HonorificTitle = "Boss" | "Madam" | "Sir" | "Guest";
 export type HonorificKey = "boss" | "madam" | "sir" | "guest";
 
-// ONLY Dileep's verified primary Google account is recognized as Boss (Owner).
+// Dileep's verified owner accounts: primary Gmail, GitHub handle/email, or full owner name.
 export const OWNER_EMAIL = "dileepbommali16@gmail.com";
-export const OWNER_EMAILS = [OWNER_EMAIL];
+export const OWNER_GITHUB_HANDLE = "dileepbommali16-ops";
+export const OWNER_EMAILS = [
+  OWNER_EMAIL,
+  `${OWNER_GITHUB_HANDLE}@users.noreply.github.com`,
+  `${OWNER_GITHUB_HANDLE}@github.local`,
+  "dileepbommali16@users.noreply.github.com",
+];
 export const GUEST_NAME_STORAGE_KEY = "das_guest_remembered_name";
 
 const NON_NAME_WORDS = new Set([
@@ -245,11 +251,36 @@ function getOverrideMap(): Record<string, HonorificTitle> {
   }
 }
 
-export function isOwnerAccount(email?: string, _username?: string): boolean {
+export function isOwnerAccount(email?: string, username?: string): boolean {
   const e = (email || "").toLowerCase().trim();
-  // STRICT RULE: Only dileepbommali16@gmail.com is recognized as Boss (Owner).
-  // Any other account, username, or guest (even with "dileep" in the name) is treated as a regular visitor.
-  return e === OWNER_EMAIL;
+  const u = (username || "").toLowerCase().replace(/\s+/g, " ").trim();
+
+  // 1. Direct verified Gmail or GitHub noreply/handle email
+  if (OWNER_EMAILS.includes(e)) return true;
+  if (e && (e.startsWith("dileepbommali16@") || e.startsWith("dileepbommali16-ops@") || e.includes("dileepbommali16"))) {
+    return true;
+  }
+
+  // 2. Never escalate guest sessions or clearly female accounts
+  if (isGuestAccount(e, u)) return false;
+  if (e && isFemaleAccount(e, u)) return false;
+
+  // 3. Verified GitHub handle or Dileep's full name on a non-guest account
+  if (
+    u === OWNER_GITHUB_HANDLE ||
+    u === "dileepbommali16" ||
+    u === "dileep bommali" ||
+    u === "bommali dileep" ||
+    u === "dileep das" ||
+    u.includes("dileepbommali16")
+  ) {
+    return true;
+  }
+  // Standalone "dileep" name when no conflicting non-Dileep email is attached
+  if (u === "dileep" && (!e || e.includes("dileep") || e.endsWith("@github.local") || e.endsWith("@users.noreply.github.com"))) {
+    return true;
+  }
+  return false;
 }
 
 export function isFemaleAccount(email?: string, username?: string): boolean {
@@ -320,7 +351,7 @@ export function getUserRole(email?: string, username?: string): HonorificTitle {
       parsedPf?.name ||
       "");
 
-  if (isOwnerAccount(effectiveEmail)) return "Boss";
+  if (isOwnerAccount(effectiveEmail, effectiveName)) return "Boss";
   if (isGuestAccount(effectiveEmail, effectiveName)) return "Guest";
 
   if (typeof window !== "undefined") {
@@ -352,7 +383,7 @@ export function setHonorificPreference(role: HonorificTitle | "Auto", email?: st
 
   const activeEmail = email || localStorage.getItem("userEmail") || "";
   const activeName = localStorage.getItem("userName") || "";
-  const ownerVerified = isOwnerAccount(activeEmail);
+  const ownerVerified = isOwnerAccount(activeEmail, activeName);
   const guestVerified = isGuestAccount(activeEmail, activeName);
   const key = (activeEmail || activeName || "").toLowerCase().trim();
   const overrideMap = getOverrideMap();
@@ -417,7 +448,7 @@ export function handleAuthLoginDetected(
   const prevEmail =
     typeof window !== "undefined" ? (localStorage.getItem("userEmail") || "").trim().toLowerCase() : "";
   const accountChanged = Boolean(effectiveEmail && prevEmail && prevEmail !== effectiveEmail.toLowerCase());
-  const ownerVerified = isOwnerAccount(effectiveEmail);
+  const ownerVerified = isOwnerAccount(effectiveEmail, effectiveName);
   const guestVerified = isGuestAccount(effectiveEmail, effectiveName);
 
   if (typeof window !== "undefined" && (accountChanged || guestVerified)) {

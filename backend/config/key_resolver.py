@@ -112,6 +112,25 @@ def get_gemini_key_candidates() -> List[str]:
     return healthy + [k for _, k in cooled]
 
 
+def has_healthy_gemini_key() -> bool:
+    """Returns True if at least one configured Gemini API key is not currently in rate-limit cooldown."""
+    raw_candidates: List[str] = []
+    primary = os.environ.get("GEMINI_API_KEY", "").strip()
+    if primary and not _is_known_invalid(primary):
+        raw_candidates.append(primary)
+    for extra in _parse_extra_env_keys():
+        if extra not in raw_candidates:
+            raw_candidates.append(extra)
+    if not raw_candidates:
+        return False
+    now = time.monotonic()
+    with _KEY_LOCK:
+        for k in raw_candidates:
+            if _KEY_COOLDOWN_UNTIL.get(k, 0.0) <= now:
+                return True
+    return False
+
+
 def get_active_gemini_key() -> str:
     """Returns the highest-priority currently healthy Gemini API key."""
     candidates = get_gemini_key_candidates()

@@ -186,7 +186,7 @@ export const CompanyPlacementRadar: React.FC<CompanyPlacementRadarProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-          {["All", "Tier-1 MAANG", "Fintech Unicorn", "Premier Campus Drive"].map((cat) => (
+          {["All", "Tier-1 MAANG", "Fintech Unicorn", "Enterprise Cloud", "Premier Campus Drive"].map((cat) => (
             <button
               key={cat}
               type="button"

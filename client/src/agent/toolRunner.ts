@@ -20,7 +20,7 @@ export interface ToolCallPayload {
 /* DOM Helpers (Click, Type, Scroll, Read Page)                        */
 /* ------------------------------------------------------------------ */
 const CLICKABLE =
-  'button, a[href], [role="button"], [role="tab"], [role="menuitem"], [data-das], input, textarea, select, summary, [onclick]';
+  'button, a[href], [role="button"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"], [role="option"], [role="slider"], [data-das], [data-agent-id], input, textarea, select, summary, [onclick]';
 
 const norm = (s?: string | null) => (s || "").toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -35,10 +35,19 @@ function isVisible(el: HTMLElement): boolean {
 
 function labelOf(el: HTMLElement): string {
   const f = el as HTMLInputElement;
+  let associatedLabel = "";
+  if (el.id && typeof document !== "undefined") {
+    try {
+      const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`) as HTMLElement | null;
+      associatedLabel = (lbl?.innerText || "").trim();
+    } catch { }
+  }
   return (
     el.getAttribute("data-das") ||
+    el.getAttribute("data-agent-id") ||
     el.getAttribute("aria-label") ||
     el.getAttribute("title") ||
+    associatedLabel ||
     (el.innerText || "").trim().slice(0, 60) ||
     f.placeholder ||
     f.name ||
@@ -213,12 +222,12 @@ export function extractRequestedSlides(rawText: string): string[] {
   const clean = norm(rawText);
   if (!clean) return [];
 
-  // 1. Explicit full 6-slide tour requests
+  // 1. Explicit full 6-slide tour / live PPT presentation requests
   if (
-    /\b(?:all\s+(?:the\s+)?(?:6|six)?\s*slides?|every\s+slide|each\s+slide|explain\s+everything|one\s+by\s+one|on\s+by\s+one|guided\s+tour|tour\s+(?:the\s+)?(?:web|site|app|platform|dashboard)|anni\s+slid\w*|prathi\s+slid\w*)\b/.test(
+    /\b(?:all\s+(?:the\s+)?(?:6|six)?\s*slides?|every\s+slide|each\s+slide|explain\s+everything|one\s+by\s+one|on\s+by\s+one|guided\s+tour|tour\s+(?:the\s+)?(?:website|web|site|app|platform|dashboard)|present\s+(?:the\s+|this\s+)?(?:website|web|site|app|platform|dashboard|pathfinder|all)|ppt\s+presentation|give\s+(?:a\s+)?(?:full\s+)?(?:presentation|demo)|demo\s+(?:the\s+|this\s+)?(?:website|web|site|app|platform|pathfinder)|website\s+present\s+chey|explain\s+chesi\s+chupinchu|demo\s+ivvu|anni\s+slid\w*|prathi\s+slid\w*)\b/.test(
       clean
     ) ||
-    /\b(?:explain|walk\s+through|show|go\s+through)\s+(?:all\s+)(?:the\s+)?(?:6\s+|six\s+)?slides?\b/.test(
+    /\b(?:explain|walk\s+through|show|go\s+through|present)\s+(?:all\s+)(?:the\s+)?(?:6\s+|six\s+)?slides?\b/.test(
       clean
     )
   ) {
@@ -518,12 +527,50 @@ export function tryExecuteClientAutomationIntent(
     return true;
   }
 
-  // Blueprints picker & "take me to that project and explain how to build" intent
+  if (/\b(?:next|switch\s+to\s+next)\s+language\b/i.test(clean)) {
+    void codingStudioController.execute({ action: "next_language" });
+    return true;
+  }
+  if (/\b(?:previous|prev|last)\s+language\b/i.test(clean)) {
+    void codingStudioController.execute({ action: "prev_language" });
+    return true;
+  }
+  if (/\b(?:back\s+to\s+front|last\s+to\s+first|reverse\s+tour)\b/i.test(clean)) {
+    executeWebsiteControl({ action: "back_to_front" }, navigateFn);
+    return true;
+  }
+  if (/\b(?:front\s+to\s+back|first\s+to\s+last|full\s+website\s+tour)\b/i.test(clean)) {
+    executeWebsiteControl({ action: "front_to_back" }, navigateFn);
+    return true;
+  }
+  if (/^\s*(?:go\s+to\s+)?(?:next|forward)\s+slide\b/i.test(clean)) {
+    executeWebsiteControl({ action: "next_slide" }, navigateFn);
+    return true;
+  }
+  if (/^\s*(?:go\s+to\s+)?(?:previous|prev|back)\s+slide\b/i.test(clean)) {
+    executeWebsiteControl({ action: "prev_slide" }, navigateFn);
+    return true;
+  }
+  if (/^\s*(?:go\s+to\s+)?(?:first\s+slide|start\s+slide)\b/i.test(clean)) {
+    executeWebsiteControl({ action: "first_slide" }, navigateFn);
+    return true;
+  }
+  if (/^\s*(?:go\s+to\s+)?(?:last\s+slide|final\s+slide)\b/i.test(clean)) {
+    executeWebsiteControl({ action: "last_slide" }, navigateFn);
+    return true;
+  }
+  const scrollMatch = clean.match(/\bscroll\s+(?:to\s+(?:the\s+)?)?(top|bottom|up|down)\b/i);
+  if (scrollMatch) {
+    runTool("scroll_page", { direction: scrollMatch[1].toLowerCase() }, navigateFn);
+    return true;
+  }
+
+  // Portfolio project / blueprint picker (requires explicit project/blueprint/capstone keyword so coding problems aren't hijacked)
   const isSpecificBlueprintIntent =
-    /\b(?:pick|select|choose|suggest|recommend|give|find|explain|build|chupinchu|ivvu|teesukellu|theesukellu)\b[\s\S]*\b(?:small|chinna|starter|easy|beginner|intermediate|advanced|hardware|iot|rag|graphrag|robotics|solar|drone|bitcoin|satellite|project|blueprint)\b/.test(
+    /\b(?:pick|select|choose|suggest|recommend|give|find|explain|build|chupinchu|ivvu|teesukellu|theesukellu)\b[\s\S]*\b(?:project|blueprint|capstone|portfolio)\b/.test(
       clean
     ) ||
-    /\b(?:small|chinna|starter|easy|beginner|rag|graphrag|hardware|iot)\s+(?:project|blueprint)s?\b/.test(
+    /\b(?:small|chinna|starter|easy|beginner|rag|graphrag|hardware|iot|solar|drone|robotics)\s+(?:project|blueprint|capstone)s?\b/.test(
       clean
     ) ||
     /\bblueprint\s*#?\s*\d{1,2}\b/.test(clean);
@@ -819,15 +866,30 @@ export function executeBrowserTool(
 }
 
 export interface WebsiteControlArgs {
-  action: "navigate" | "scroll" | "click" | "highlight";
+  action:
+    | "navigate"
+    | "scroll"
+    | "click"
+    | "highlight"
+    | "next_slide"
+    | "prev_slide"
+    | "previous_slide"
+    | "first_slide"
+    | "last_slide"
+    | "front_to_back"
+    | "back_to_front"
+    | "focus_das"
+    | "show_dashboard"
+    | string;
   route?: string;
   selector?: string;
+  direction?: "up" | "down" | "top" | "bottom" | string;
 }
 
 export function executeWebsiteControl(
   args: WebsiteControlArgs,
   navigateFn?: (route: string) => void
-) {
+): { ok: boolean; action?: string; route?: string; explain?: string; [key: string]: any } {
   const act = (args.action || "").toLowerCase().trim();
   const rawRoute = (args.route || "").trim();
   const routeNorm = rawRoute.toLowerCase().replace(/^\/+/, "");
@@ -835,11 +897,58 @@ export function executeWebsiteControl(
   // 0. Focus on DAS / Show Dashboard automation
   if (act === "focus_das" || routeNorm === "focus_on_das" || routeNorm === "focus-on-das") {
     emitCustomEvent("das-toggle-focus", { focus: true });
-    return;
+    return { ok: true, action: "focus_das", explain: "Focused on DAS 3D Mentor." };
   }
   if (act === "show_dashboard" || routeNorm === "show_dashboard" || routeNorm === "show-dashboard") {
     emitCustomEvent("das-toggle-focus", { focus: false });
-    return;
+    return { ok: true, action: "show_dashboard", explain: "Returned focus to dashboard." };
+  }
+
+  // 0b. Relative slide navigation & full front-to-back / back-to-front tours
+  if (act === "front_to_back" || act === "back_to_front") {
+    const slides =
+      act === "back_to_front"
+        ? [...WORKSPACE_SLIDE_ORDER].reverse()
+        : [...WORKSPACE_SLIDE_ORDER];
+    emitCustomEvent("das-toggle-focus", { focus: false });
+    emitCustomEvent("das-guided-tour", { slides, intervalMs: 6500 });
+    return { ok: true, action: act, slides, explain: `Started ${act} tour.` };
+  }
+  if (
+    act === "next_slide" ||
+    act === "prev_slide" ||
+    act === "previous_slide" ||
+    act === "first_slide" ||
+    act === "last_slide"
+  ) {
+    const currentTab =
+      (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__?.activeTab) || "overview";
+    const curIdx = Math.max(
+      0,
+      WORKSPACE_SLIDE_ORDER.indexOf(currentTab as (typeof WORKSPACE_SLIDE_ORDER)[number])
+    );
+    const total = WORKSPACE_SLIDE_ORDER.length;
+    const nextTab =
+      act === "next_slide"
+        ? WORKSPACE_SLIDE_ORDER[(curIdx + 1) % total]
+        : act === "prev_slide" || act === "previous_slide"
+          ? WORKSPACE_SLIDE_ORDER[(curIdx - 1 + total) % total]
+          : act === "first_slide"
+            ? WORKSPACE_SLIDE_ORDER[0]
+            : WORKSPACE_SLIDE_ORDER[total - 1];
+    emitCustomEvent("das-toggle-focus", { focus: false });
+    goToTab(nextTab, navigateFn);
+    return { ok: true, action: act, route: nextTab, explain: `Switched to slide ${nextTab}.` };
+  }
+
+  // 0c. Directional scrolling (never fuzzy-click a button on 'up'/'down'/'top'/'bottom'!)
+  const dirCandidate = norm(args.direction || (act === "scroll" ? args.selector : ""));
+  if (
+    act === "scroll" &&
+    (dirCandidate === "up" || dirCandidate === "down" || dirCandidate === "top" || dirCandidate === "bottom")
+  ) {
+    const scrollRes = runTool("scroll_page", { direction: dirCandidate }, navigateFn);
+    return { ok: Boolean(scrollRes.ok), action: "scroll", direction: dirCandidate, explain: scrollRes.explain };
   }
 
   // 1. Navigate to target slide / tab / route cleanly
@@ -892,7 +1001,8 @@ export function executeWebsiteControl(
 
   // 2. Scroll to or click DOM element on the page (supports CSS selector OR visible label)
   if (args.selector) {
-    setTimeout(() => {
+    const resolveTarget = (): HTMLElement | null => {
+      if (typeof document === "undefined") return null;
       let el: HTMLElement | null = null;
       try {
         el = document.querySelector(args.selector!) as HTMLElement | null;
@@ -902,21 +1012,53 @@ export function executeWebsiteControl(
       if (!el) {
         el = findByLabel(args.selector!);
       }
-      if (!el) return;
+      return el;
+    };
 
+    const actOnEl = (el: HTMLElement) => {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
-
-      el.style.transition = "all 0.4s ease";
+      el.style.transition = "box-shadow 0.4s ease";
       el.style.boxShadow = "0 0 28px rgba(253, 0, 83, 0.65)";
-      setTimeout(() => {
+      window.setTimeout(() => {
         el.style.boxShadow = "";
-      }, 2500);
-
+      }, 2200);
       if (act === "click") {
         realClick(el);
       }
+    };
+
+    if (!rawRoute) {
+      const immediate = resolveTarget();
+      if (immediate) {
+        actOnEl(immediate);
+        return {
+          ok: true,
+          action: act || "click",
+          clicked: labelOf(immediate) || args.selector,
+          explain: `${act === "click" ? "Clicked" : "Scrolled to"} "${labelOf(immediate) || args.selector}".`,
+        };
+      }
+      if (act === "click") {
+        return {
+          ok: false,
+          action: "click",
+          explain: `Could not find "${args.selector}" on the current screen.`,
+        };
+      }
+    }
+
+    setTimeout(() => {
+      const el = resolveTarget();
+      if (el) actOnEl(el);
     }, 350);
   }
+
+  return {
+    ok: true,
+    action: act || "navigate",
+    route: rawRoute || undefined,
+    explain: rawRoute ? `Navigated to ${rawRoute}.` : "Completed website action.",
+  };
 }
 
 export async function executeWebsiteTool(

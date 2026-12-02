@@ -75,7 +75,7 @@ TABS_KNOWLEDGE: Dict[str, Dict[str, Any]] = {
             "Live GitHub Proof-of-Work Audit: Inspects public GitHub repos, commits, languages, and stars to cross-verify claimed resume skills.",
             "Verified Proof PDF Export: Generates a recruiter-ready verification summary report."
         ],
-        "data_sources": "Live Random Forest + evidence rubric inference via /api/predict and real-time public GitHub API inspection via /api/github/verify.",
+        "data_sources": "Live Random Forest + evidence rubric inference via /api/predict and real-time public GitHub API inspection via /api/verify-github.",
         "how_to_use": "Drag the counterfactual sliders to test what lifts your readiness score most, enter a GitHub username to audit real proof-of-work, and export your Verified Proof PDF.",
         "limitations": "GitHub audit inspects public repositories only; private repositories require public mirrors or README summaries to be evaluated."
     },
@@ -692,7 +692,7 @@ def get_site_knowledge_context(active_tab: Optional[str] = None, page_context: O
         "benchmarking, and AI career coaching platform designed for engineering students.",
         f"ARCHITECTURE STACK: {PLATFORM_ARCHITECTURE['frontend']} | {PLATFORM_ARCHITECTURE['backend']} | {PLATFORM_ARCHITECTURE['database']} | ML: {PLATFORM_ARCHITECTURE['ml_engine']}",
         "PROVENANCE OF STATISTICS: Dataset is a 972-record synthetic placement dataset, generated to demonstrate the pipeline, mapped across 9 departments (CSE, IT, ECE, EEE, MECH, CIVIL, AIML, CSD, CSM) for 2024 to 2026 (324 records/year). Highest package is 44.9 LPA (CSM), followed by 44.6 LPA (AIML) and 44.0 LPA (CSE); 2026 slice placement rate is 50.9% (42.5% overall across all 972 records).",
-        "PREDICTION MODEL: Placement probability is calculated using a trained RandomForestClassifier (88% cross-validation accuracy on the synthetic dataset) based on 5 features: CGPA, Backlogs, Internships, Coding Confidence, Communication Rating.",
+        "PREDICTION MODEL: Placement probability is a hybrid score blending a trained RandomForestClassifier (88% cross-validation accuracy on the synthetic dataset; 5 numeric features: CGPA, Backlogs, Internships, Coding Confidence, Communication Rating — 35% weight) with an evidence rubric (65% weight checking projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, and target role).",
         ""
     ]
 
@@ -983,16 +983,13 @@ When building and defending this architecture, avoid these critical mistakes:
     intro = ""
     if is_telugu:
         intro = (
-            f"🔥 **Namaste bro! Super choice!** Ee project `{title}` ({ps_code}) chala high-impact production architecture!\n"
-            f"Idhi portfolio lo leda technical interview lo explain chesthe recruiters and judges ki solid impression ivvadam guarantee. "
-            f"First to last complete ga ela build cheyyalo, system pipeline, hardware/software stack, "
-            f"6-phase build order inka technical defense tips motham A-to-Z detail ga kindha ichanu chudu:\n\n"
+            f"Project `{title}` ({ps_code}) is a strong {cat} architecture to build and defend in technical interviews. "
+            f"Here is the complete A-to-Z build plan, tech stack rationale, pipeline, and viva defense strategy:\n\n"
         )
     else:
         intro = (
-            f"🚀 **Outstanding choice!** Project **'{title}'** ({ps_code}) is a premier {cat} engineering architecture blueprint. "
-            f"Here is your complete A-to-Z production blueprint engineered for portfolio excellence "
-            f"and technical interview viva defense:\n\n"
+            f"Project **'{title}'** ({ps_code}) is a solid {cat} engineering architecture to build and defend in technical rounds. "
+            f"Here is your A-to-Z build roadmap, stack rationale, pitfalls, and viva defense guide:\n\n"
         )
 
     roadmap_parts = [r.strip() for r in roadmap.split(";") if r.strip()]
@@ -1136,18 +1133,41 @@ def answer_builder_or_monitor_question(
         "evaru login",
     )
     if any(t in low for t in monitor_triggers):
-        lines = [f"👁️ **Live Session & Screen Status, {honorific}**"]
+        lines = [f"**Live Session & Activity Status ({honorific})**"]
         if user_name or user_email:
             acct = f"{user_name}" + (f" (`{user_email}`)" if user_email else "")
-            lines.append(f"- **Signed-in Account**: {acct} — addressed as **{honorific}**")
+            lines.append(f"- **Signed-in Account**: {acct} ({honorific})")
         else:
-            lines.append(f"- **Signed-in Account**: Active Visitor — addressed as **{honorific}**")
-        lines.append(f"- **Current Slide / Tab**: `{tab_title}` (`{tab_id}`)")
+            lines.append(f"- **Signed-in Account**: Active Visitor ({honorific})")
+        lines.append(f"- **Current Slide**: `{tab_title}` (`{tab_id}`)")
+        if ctx.get("readinessChance") is not None:
+            lines.append(
+                f"- **Profile Snapshot**: Readiness `{ctx.get('readinessChance')}%` | CGPA `{ctx.get('cgpa', 'N/A')}` | Branch `{ctx.get('branch', 'N/A')}` | Backlogs `{ctx.get('backlogs', 0)}` | Target `{ctx.get('targetRole', 'N/A')}`"
+            )
+        perf_bits = []
+        if ctx.get("bestAts") is not None:
+            perf_bits.append(f"Best ATS {ctx.get('bestAts')}/100")
+        if ctx.get("arenaAvg") is not None:
+            perf_bits.append(f"Coding Arena Avg {ctx.get('arenaAvg')}%")
+        if ctx.get("interviewAvg") is not None:
+            perf_bits.append(f"Interview Avg {ctx.get('interviewAvg')}%")
+        if ctx.get("roadmapWeeksDone"):
+            perf_bits.append(f"Roadmap {ctx.get('roadmapWeeksDone')}/6 weeks")
+        if perf_bits:
+            lines.append(f"- **Live Performance**: {' | '.join(perf_bits)}")
+        if ctx.get("compilerOpen"):
+            lines.append(
+                f"- **Online Compiler**: Open ({ctx.get('compilerLanguage', 'python')}, {ctx.get('compilerLines', 0)} lines)"
+            )
+        visited = ctx.get("visitedSlides")
+        if isinstance(visited, list) and visited:
+            lines.append(f"- **Slides Visited This Session**: `{' -> '.join(str(v) for v in visited[-6:])}`")
+        if ctx.get("lastClicked"):
+            lines.append(f"- **Last Action**: `{ctx.get('lastClicked')}`")
         if card_ctx:
-            lines.append(f"- **Focused Card / Project**: `{card_ctx}`")
+            lines.append(f"- **Focused Card**: `{card_ctx}`")
         lines.append(
-            "- **How I Can Help Right Now**: Ask me to explain any metric or blueprint on this screen, "
-            "design the VS Code folder structure, pick the right AI IDE/model, or walk through deployment!"
+            "- **Next Step**: Tell me which slide to explain, which button to click, or what code to write and compile."
         )
         return "\n".join(lines)
 
