@@ -17,6 +17,10 @@ function getKeyCandidates() {
     process.env.GOOGLE_API_KEY,
     process.env.GEMINI_API_KEY_FALLBACK,
     process.env.GEMINI_API_KEYS,
+    process.env.GEMINI_API_KEY_2,
+    process.env.GEMINI_API_KEY_3,
+    process.env.GEMINI_API_KEY_4,
+    process.env.GEMINI_API_KEY_5,
   ]) {
     if (!rawEnv) continue;
     for (const part of String(rawEnv).split(/[,;\r\n]+/)) {

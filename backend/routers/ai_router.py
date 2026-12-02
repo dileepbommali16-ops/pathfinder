@@ -195,34 +195,46 @@ async def chat_stream_endpoint(request_body: ChatRequest, request: Request):
 @ai_router.post("/api/roadmap", response_model=Roadmap)
 @ai_router.post("/api/ai/roadmap", response_model=Roadmap)
 async def roadmap_endpoint(payload: Dict[str, Any]):
-    """Generates structured 4-week preparation milestones for student candidate."""
+    """Generates structured 6-week preparation milestones for student candidate."""
     target_role = payload.get("target_role", "Software Development Engineer (SDE)")
     branch = payload.get("branch", "CSE")
     skills = payload.get("skills", ["Python", "Data Structures"])
 
     prompt = (
-        f"Generate a customized, rigorous 4-week placement study roadmap for a student in {branch} "
+        f"Generate a customized, rigorous 6-week placement study roadmap for a student in {branch} "
         f"targeting the role '{target_role}'. Current skills: {', '.join(skills)}. "
-        f"Return JSON with 'headline' (string), 'skill_gaps' (array of strings), and 'weekly_actions' (array of 4 strings)."
+        f"Return JSON with 'headline' (string mentioning 6-Week plan), 'skill_gaps' (array of 3-4 strings), "
+        f"and 'weekly_actions' (array of EXACTLY 6 strings, formatted as 'Week 1: ...' through 'Week 6: ...')."
     )
 
     result = await asyncio.to_thread(generate_structured_ai, prompt, Roadmap)
-    if result:
+    if result and len(getattr(result, "weekly_actions", []) or []) >= 6:
+        result.weekly_actions = list(result.weekly_actions)[:6]
+        return result
+
+    default_weeks = [
+        "Week 1: Core DSA mastery (Arrays, Strings, Two-Pointers, HashMaps). Solve 15 timed LeetCode problems.",
+        "Week 2: Trees, Graphs, Sliding Window, and Monotonic Stack patterns with Big-O complexity notes.",
+        "Week 3: Build or upgrade a flagship full-stack/backend capstone project with REST API, database, Docker, and tests.",
+        "Week 4: Deep-dive Core CS fundamentals — OS (threads, deadlocks), DBMS (indexing, ACID), and Computer Networks.",
+        "Week 5: Complete 3 timed mock coding interviews, System Design drills, and 4 STAR behavioral stories.",
+        "Week 6: Tailor ATS resume bullets using Google X-Y-Z metrics, verify GitHub README proof, and apply with referrals.",
+    ]
+    if result and getattr(result, "weekly_actions", None):
+        padded = list(result.weekly_actions)
+        for idx in range(len(padded), 6):
+            padded.append(default_weeks[idx])
+        result.weekly_actions = padded[:6]
         return result
 
     return Roadmap(
-        headline=f"Accelerated 4-Week Milestone Plan: {target_role}",
+        headline=f"6-Week Strategic Placement Acceleration Plan: {target_role}",
         skill_gaps=[
             f"Advanced Algorithms & LeetCode medium patterns for {target_role}",
             "System Design foundational patterns & low-latency caching",
             "Behavioral STAR interview formulation"
         ],
-        weekly_actions=[
-            "Week 1: Core DSA mastery (Arrays, Two-Pointers, Trees, HashMaps). Complete 15 LeetCode problems.",
-            "Week 2: Deep-dive into Operating Systems, DBMS transactions, and Computer Networks.",
-            "Week 3: Build or refine an end-to-end full-stack capstone project featuring Docker & CI/CD.",
-            "Week 4: Mock technical and HR interviews, resume ATS polishing, and daily timed coding tests."
-        ]
+        weekly_actions=default_weeks,
     )
 
 
@@ -235,7 +247,7 @@ async def cohort_insight_endpoint(
     gender: Optional[str] = "All",
     skill: Optional[str] = "All"
 ):
-    """Generates qualitative AI analysis explaining placement distribution patterns."""
+    """Generates qualitative AI analysis explaining placement distribution patterns grounded in real dataset stats."""
     if request.method == "POST":
         try:
             body = await request.json()
@@ -246,14 +258,6 @@ async def cohort_insight_endpoint(
                 skill = body.get("skill", skill)
         except Exception:
             pass
-    prompt = (
-        f"Provide analytical recruitment insight for cohort year {year}, branch {branch}, "
-        f"skill level {skill}. Return JSON with 'headline', 'summary' (2-3 sentences), "
-        f"and 'actions' (3 tactical candidate recommendations)."
-    )
-    result = await asyncio.to_thread(generate_structured_ai, prompt, CohortInsight)
-    if result:
-        return result
 
     eff_year = 2026 if year is None else year
     eff_branch = branch or "All"
@@ -270,6 +274,19 @@ async def cohort_insight_endpoint(
     avg_cgpa = float(stats.get("avg_cgpa", 0.0))
     max_lpa = float(stats.get("highest_package", 0.0))
     year_label = "All Years" if eff_year == 0 else str(eff_year)
+
+    prompt = (
+        f"Provide grounded student-facing placement insight for Pathfinder's 972-record synthetic placement dataset "
+        f"slice: year={year_label}, branch={eff_branch}, gender={eff_gender}, skill={eff_skill}. "
+        f"Exact computed slice telemetry: {total_rec} records, {rate:.1f}% placement rate, "
+        f"avg CGPA {avg_cgpa:.2f}, peak package {max_lpa:.1f} LPA. "
+        f"Explicitly cite these exact slice figures in the summary (note it is a synthetic benchmark dataset). "
+        f"Return JSON with 'headline', 'summary' (2-3 crisp sentences), "
+        f"and 'actions' (3 concrete tactical recommendations for candidates in this slice)."
+    )
+    result = await asyncio.to_thread(generate_structured_ai, prompt, CohortInsight)
+    if result:
+        return result
 
     if total_rec > 0:
         summary = (

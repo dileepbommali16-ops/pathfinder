@@ -1087,6 +1087,77 @@ class TestAPIEndpoints(unittest.TestCase):
         finally:
             ge._GEMINI_DIRECT_GEO_BLOCKED_UNTIL = prev_until
 
+    def test_key_resolver_reads_gemini_api_key_4_and_profile_syncs_languages(self):
+        import os
+        from unittest.mock import patch
+        from backend.config import key_resolver as kr
+        from backend.models.schemas import StudentProfile
+
+        kr.clear_gemini_key_cooldowns()
+        try:
+            with patch.dict(
+                os.environ,
+                {
+                    "GEMINI_API_KEY": "test_key_one",
+                    "GEMINI_API_KEY_2": "test_key_two",
+                    "GEMINI_API_KEY_3": "test_key_three",
+                    "GEMINI_API_KEY_4": "test_key_four",
+                },
+                clear=False,
+            ):
+                keys = kr.get_gemini_key_candidates()
+                self.assertIn("test_key_four", keys)
+        finally:
+            kr.clear_gemini_key_cooldowns()
+
+        prof = StudentProfile.model_validate({"languages": ["Python", "TypeScript", "C++"]})
+        self.assertEqual(prof.programming_languages, ["Python", "TypeScript", "C++"])
+
+    def test_ats_score_zero_does_not_penalize_and_roadmap_returns_six_weeks(self):
+        from backend.ml_engine import _evaluate_senior_hiring_calibration
+
+        score_none, _, _, prios_none = _evaluate_senior_hiring_calibration(
+            cgpa=8.1,
+            backlogs=0,
+            internships=1,
+            communication=7.5,
+            coding=7.5,
+            projects_count=3,
+            skills=["Python", "React", "SQL", "Docker"],
+            github_url="https://github.com/dileepbommali16-ops",
+            github_verified_score=80,
+            ats_score=None,
+        )
+        score_zero, _, _, prios_zero = _evaluate_senior_hiring_calibration(
+            cgpa=8.1,
+            backlogs=0,
+            internships=1,
+            communication=7.5,
+            coding=7.5,
+            projects_count=3,
+            skills=["Python", "React", "SQL", "Docker"],
+            github_url="https://github.com/dileepbommali16-ops",
+            github_verified_score=80,
+            ats_score=0,
+        )
+        self.assertEqual(score_none, score_zero)
+        self.assertFalse(any("scored 0/100" in p for p in prios_zero))
+
+        from unittest.mock import patch
+        from backend.models import Roadmap
+
+        with patch(
+            "backend.routers.ai_router.generate_structured_ai",
+            return_value=Roadmap(
+                headline="6-Week Plan",
+                skill_gaps=["DSA", "System Design"],
+                weekly_actions=["Week 1: Arrays", "Week 2: Trees", "Week 3: API", "Week 4: CS"],
+            ),
+        ):
+            rm = self.client.post("/api/ai/roadmap", json={"branch": "CSE", "target_role": "SDE"})
+            self.assertEqual(rm.status_code, 200, rm.text)
+            self.assertEqual(len(rm.json()["weekly_actions"]), 6)
+
 
 if __name__ == "__main__":
     unittest.main()

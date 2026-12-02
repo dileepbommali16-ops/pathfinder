@@ -24,6 +24,8 @@ function getKeyCandidates() {
     process.env.GEMINI_API_KEYS,
     process.env.GEMINI_API_KEY_2,
     process.env.GEMINI_API_KEY_3,
+    process.env.GEMINI_API_KEY_4,
+    process.env.GEMINI_API_KEY_5,
   ]) {
     if (!rawEnv) continue;
     for (const part of String(rawEnv).split(/[,;\r\n]+/)) {
@@ -213,7 +215,9 @@ export async function POST(req) {
 
       if (!resp.ok) {
         const errTxt = await resp.text().catch(() => "");
+        let retryableKey = false;
         if (resp.status === 429) {
+          retryableKey = true;
           markKeyRateLimited(apiKey, 45000);
           console.warn(`[edge-gemini] ${model} HTTP 429; rotating key.`);
         } else if (
@@ -221,11 +225,14 @@ export async function POST(req) {
           resp.status === 403 ||
           (resp.status === 400 && /api key not valid/i.test(errTxt))
         ) {
+          retryableKey = true;
           markKeyRateLimited(apiKey, 3600000);
         } else {
           console.warn(`[edge-gemini] ${model} HTTP ${resp.status}: ${errTxt.slice(0, 140)}`);
         }
-        throw new Error(`${model}:HTTP_${resp.status}`);
+        const err = new Error(`${model}:HTTP_${resp.status}`);
+        err.retryableKey = retryableKey;
+        throw err;
       }
 
       const data = await resp.json();
@@ -239,33 +246,60 @@ export async function POST(req) {
       return { text, model, apiKey };
     };
 
-    const wave1 = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
-    if (requestedModel && !wave1.includes(requestedModel) && !/^gemma-/i.test(requestedModel)) {
-      wave1.unshift(requestedModel);
-    }
-    const wave2 = ["gemini-4-hydrogen", "gemini-flash-latest"];
+    const isStructuredJson = Boolean(responseMimeType && /json/i.test(responseMimeType));
     const hasInlineMedia = contents.some(
       (turn) => Array.isArray(turn?.parts) && turn.parts.some((p) => p && (p.inlineData || p.inline_data))
     );
+
+    // Wave 1: Race lowest-latency reliable current models across distinct healthy keys.
+    // Avoid racing gemini-3.1-flash-lite in Wave 1 ahead of 3.5-flash-lite/3.6-flash due to frequent 503 spikes.
+    const wave1 = ["gemini-3.5-flash-lite", "gemini-3.6-flash"];
+    if (
+      requestedModel &&
+      !wave1.includes(requestedModel) &&
+      !/^gemma-/i.test(requestedModel) &&
+      !/^gemini-3\.1-flash-lite$/i.test(requestedModel)
+    ) {
+      wave1.unshift(requestedModel);
+    }
+    const wave2 = ["gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-4-hydrogen", "gemini-flash-latest"];
     if (!hasInlineMedia) {
       wave2.push("gemma-4-31b-it");
     }
 
     const raceModels = async (models, timeoutMs) => {
       const keyPool = getKeyCandidates();
-      for (const apiKey of keyPool.slice(0, 4)) {
+      if (keyPool.length === 0) return null;
+      // Only retry across additional key rounds if the wave failed due to key quota/auth (429/401/403),
+      // never waste 4x timeout looping on upstream 503 overload or AbortError timeouts.
+      const maxRounds = Math.min(2, keyPool.length);
+      for (let round = 0; round < maxRounds; round++) {
+        const roundKeys = getKeyCandidates();
+        if (roundKeys.length === 0) return null;
         try {
-          return await Promise.any(models.map((m) => callModelOnce(apiKey, m, timeoutMs)));
-        } catch {
-          // Rotate to next healthy key in pool
+          return await Promise.any(
+            models.map((m, idx) => {
+              const assignedKey = roundKeys[(round + idx) % roundKeys.length];
+              return callModelOnce(assignedKey, m, timeoutMs);
+            })
+          );
+        } catch (aggErr) {
+          const errs = Array.isArray(aggErr?.errors) ? aggErr.errors : [];
+          const hasRetryableKeyErr = errs.some((e) => Boolean(e?.retryableKey));
+          if (!hasRetryableKeyErr) {
+            return null;
+          }
         }
       }
       return null;
     };
 
-    let winner = await raceModels(wave1.slice(0, 2), hasInlineMedia ? 8500 : 5500);
+    const wave1TimeoutMs = hasInlineMedia || isStructuredJson ? 9500 : 5500;
+    const wave2TimeoutMs = hasInlineMedia || isStructuredJson ? 9500 : 7000;
+
+    let winner = await raceModels(wave1.slice(0, 2), wave1TimeoutMs);
     if (!winner) {
-      winner = await raceModels(wave2, hasInlineMedia ? 9500 : 7000);
+      winner = await raceModels(wave2, wave2TimeoutMs);
     }
 
     if (winner?.text) {

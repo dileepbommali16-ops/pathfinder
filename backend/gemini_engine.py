@@ -595,7 +595,7 @@ def call_gemini_via_edge_relay(
         },
         method="POST",
     )
-    effective_timeout = max(5.5, min(14.0, float(timeout_sec) + 4.0))
+    effective_timeout = max(7.0, min(18.0, float(timeout_sec) + 4.0))
     with urllib.request.urlopen(req, timeout=effective_timeout) as resp:
         res = json.loads(resp.read().decode("utf-8"))
         text = res.get("text")
@@ -619,20 +619,18 @@ def call_gemini_rest(
     global _GEMINI_DIRECT_GEO_BLOCKED_UNTIL
 
     if _GEMINI_DIRECT_GEO_BLOCKED_UNTIL > time.monotonic() and _resolve_edge_gemini_relay_url():
-        try:
-            relayed = call_gemini_via_edge_relay(
-                model=model,
-                contents=contents,
-                sys_instruction=sys_instruction,
-                temperature=temperature,
-                max_output_tokens=max_output_tokens,
-                timeout_sec=timeout_sec,
-                response_mime_type=response_mime_type,
-            )
-            if relayed:
-                return relayed
-        except Exception as relay_err:
-            logger.warning(f"[Gemini Engine] Edge relay fast-path error for '{model}': {relay_err}")
+        relayed = call_gemini_via_edge_relay(
+            model=model,
+            contents=contents,
+            sys_instruction=sys_instruction,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            timeout_sec=timeout_sec,
+            response_mime_type=response_mime_type,
+        )
+        if relayed:
+            return relayed
+        return None
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     m_low = model.lower()
@@ -1822,7 +1820,8 @@ def _build_rest_user_parts(json_prompt: str, pdf_bytes: Optional[bytes]) -> Opti
 
 
 def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Optional[bytes] = None) -> BaseModel:
-    t_deadline = time.perf_counter() + (13.5 if _resolve_edge_gemini_relay_url() else 9.5)
+    relay_enabled = bool(_resolve_edge_gemini_relay_url())
+    t_deadline = time.perf_counter() + (19.0 if relay_enabled else 9.5)
     api_keys = _resolve_gemini_api_keys()
     json_prompt = _format_json_schema_prompt(prompt, schema)
     rest_parts = _build_rest_user_parts(json_prompt, pdf_bytes)
@@ -1845,9 +1844,9 @@ def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Opti
                         sys_instruction="Return ONLY valid raw JSON matching the requested schema.",
                         api_key=cur_key,
                         temperature=0.25,
-                        max_output_tokens=1400,
+                        max_output_tokens=1600,
                         include_thinking=False,
-                        timeout_sec=min(6.5, remaining),
+                        timeout_sec=min(14.0 if relay_enabled else 6.5, remaining),
                         response_mime_type="application/json",
                     )
                     raw_dict = _extract_json_object(text or "")
@@ -1858,6 +1857,9 @@ def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Opti
                     break
                 except Exception as exc:
                     err_low = str(exc).lower()
+                    if relay_enabled and _GEMINI_DIRECT_GEO_BLOCKED_UNTIL > time.monotonic():
+                        _handle_gemini_error(model, exc, "[Structured AI] Relay", api_key=cur_key)
+                        break
                     if any(tok in err_low for tok in ("api key not valid", "401", "403", "permission")):
                         mark_gemini_key_rate_limited(cur_key, 3600.0)
                         if any(k not in tried_keys for k in _resolve_gemini_api_keys()):
@@ -1869,6 +1871,8 @@ def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Opti
                             continue
                     _handle_gemini_error(model, exc, "[Structured AI] REST", api_key=cur_key)
                     break
+            if relay_enabled and _GEMINI_DIRECT_GEO_BLOCKED_UNTIL > time.monotonic():
+                break
 
     client = get_gemini_client()
     if client and genai and types and time.perf_counter() < t_deadline and _GEMINI_DIRECT_GEO_BLOCKED_UNTIL <= time.monotonic():
@@ -1937,7 +1941,8 @@ def generate_strict_json_evaluation(
     if not api_keys:
         return None, None, "GEMINI_API_KEY not configured"
 
-    t_deadline = time.perf_counter() + (13.5 if _resolve_edge_gemini_relay_url() else 9.5)
+    relay_enabled = bool(_resolve_edge_gemini_relay_url())
+    t_deadline = time.perf_counter() + (19.0 if relay_enabled else 9.5)
     last_error = "No Gemini models available"
     json_prompt = _format_json_schema_prompt(prompt, schema)
     rest_parts = _build_rest_user_parts(json_prompt, pdf_bytes)
@@ -1962,9 +1967,9 @@ def generate_strict_json_evaluation(
                         sys_instruction=system_instruction,
                         api_key=cur_key,
                         temperature=0.15,
-                        max_output_tokens=1200,
+                        max_output_tokens=1600,
                         include_thinking=False,
-                        timeout_sec=min(6.5, remaining),
+                        timeout_sec=min(14.0 if relay_enabled else 6.5, remaining),
                         response_mime_type="application/json",
                     )
                     raw_dict = _extract_json_object(text or "")
@@ -1976,6 +1981,9 @@ def generate_strict_json_evaluation(
                     break
                 except Exception as exc:
                     err_low = str(exc).lower()
+                    if relay_enabled and _GEMINI_DIRECT_GEO_BLOCKED_UNTIL > time.monotonic():
+                        last_error = _handle_gemini_error(model, exc, "[Strict Evaluation] Relay", api_key=cur_key)
+                        break
                     if any(tok in err_low for tok in ("api key not valid", "401", "403", "permission")):
                         mark_gemini_key_rate_limited(cur_key, 3600.0)
                         if any(k not in tried_keys for k in _resolve_gemini_api_keys()):
@@ -1989,6 +1997,8 @@ def generate_strict_json_evaluation(
                             continue
                     last_error = _handle_gemini_error(model, exc, "[Strict Evaluation] REST", api_key=cur_key)
                     break
+            if relay_enabled and _GEMINI_DIRECT_GEO_BLOCKED_UNTIL > time.monotonic():
+                break
 
     # 2. SDK path (required for binary PDF bytes or secondary retry if budget remains)
     client = get_gemini_client()

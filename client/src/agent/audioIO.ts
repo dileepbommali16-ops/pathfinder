@@ -1373,12 +1373,26 @@ class AudioEngine {
           (import.meta as any).env?.VITE_BACKEND_URL ||
           (isLocalDev ? "" : "https://pathfinder-backend-sg.onrender.com");
 
+    const canUseSameOriginEdge =
+      !isLocalDev &&
+      Boolean(
+        window.location?.hostname &&
+        window.location.hostname !== "localhost" &&
+        window.location.hostname !== "127.0.0.1"
+      );
+    const isKnownGeoBlockedSg =
+      canUseSameOriginEdge && effectiveApiBase.includes("pathfinder-backend-sg.onrender.com");
+    const prefetchUrl =
+      isKnownGeoBlockedSg || (canUseSameOriginEdge && Date.now() < this.renderTtsGeoBlockedUntil)
+        ? "/api/edge-tts"
+        : `${effectiveApiBase}/api/voice/tts`;
+
     for (const raw of texts) {
       const cleaned = this.normalizePuckTtsText(raw);
       if (!cleaned || this.prefetchedTtsCache.has(cleaned)) continue;
-      if (Date.now() < this.renderTtsGeoBlockedUntil) break;
+      if (prefetchUrl.includes("/api/voice/tts") && Date.now() < this.renderTtsGeoBlockedUntil) break;
       try {
-        const resp = await fetch(`${effectiveApiBase}/api/voice/tts`, {
+        const resp = await fetch(prefetchUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: cleaned, voice: "Puck" }),
@@ -1386,7 +1400,7 @@ class AudioEngine {
         if (!resp.ok) break;
         const data = await resp.json();
         if (data?.geo_blocked) {
-          this.markRenderTtsGeoBlocked(300_000);
+          this.markRenderTtsGeoBlocked(1_800_000);
           break;
         }
         if (data?.status === "ok" && data?.pcm_base64) {
@@ -1535,7 +1549,7 @@ class AudioEngine {
       return false;
     };
 
-    // Tier 0: Direct Ephemeral-Token models/gemini-3.8-live WebSocket (100% EXACT native 24kHz Puck voice,
+    // Tier 0: Direct Ephemeral-Token models/gemini-3.8-live WebSocket (100% EXACT native 24kHz calm Puck voice,
     // ~0.5s latency, zero unary voice timbre drift, zero 10/day unary TTS quota burn)
     const directLiveSock = typeof window !== "undefined" ? (window as any).dasSocket : null;
     if (
@@ -1552,14 +1566,35 @@ class AudioEngine {
         this.pendingUnlockSpeech = { text: cleaned, apiBase: effectiveApiBase };
         return false;
       }
-      directLiveSock.speakVerbatim(cleaned, "coach_read", options?.onPlaybackStart);
-      return true;
+      const liveStarted = await new Promise<boolean>((resolve) => {
+        let done = false;
+        const finish = (ok: boolean) => {
+          if (done) return;
+          done = true;
+          window.clearTimeout(watchdog);
+          options?.signal?.removeEventListener("abort", onAbort);
+          resolve(ok);
+        };
+        const onAbort = () => finish(false);
+        options?.signal?.addEventListener("abort", onAbort, { once: true });
+        const watchdog = window.setTimeout(() => finish(false), 2600);
+        directLiveSock.speakVerbatim(cleaned, "coach_read", () => {
+          options?.onPlaybackStart?.();
+          finish(true);
+        });
+      });
+      if (liveStarted) return true;
+      if (speakSeq !== this.ttsSpeakSeq || options?.signal?.aborted || (options?.shouldContinue && !options.shouldContinue())) {
+        return false;
+      }
     }
 
-    // Tier 1: Always hit backend /api/voice/tts FIRST so EVERY user hears genuine gemini-3.8-live Puck voice
+    // Tier 1: Hit backend /api/voice/tts FIRST when not on geo-blocked Render SG
     const liveTtsTimeoutMs = Math.max(9500, Math.min(20000, Math.round(cleaned.length * 16 + 5000)));
     const skipGeoBlockedRender =
-      canUseSameOriginEdge && Date.now() < this.renderTtsGeoBlockedUntil;
+      canUseSameOriginEdge &&
+      (Date.now() < this.renderTtsGeoBlockedUntil ||
+        effectiveApiBase.includes("pathfinder-backend-sg.onrender.com"));
     if (!skipGeoBlockedRender) {
       if (await tryTtsEndpoint(`${effectiveApiBase}/api/voice/tts`, liveTtsTimeoutMs)) {
         return true;
@@ -1570,9 +1605,9 @@ class AudioEngine {
       return false;
     }
 
-    // Tier 2: Vercel US same-origin /api/edge-tts fallback (genuine Gemini 3.8 Puck PCM, zero Render geo-block)
+    // Tier 2: Vercel same-origin /api/edge-tts fallback (genuine Gemini 3.8 calm Puck PCM, zero Render geo-block)
     if (canUseSameOriginEdge) {
-      if (await tryTtsEndpoint("/api/edge-tts", 11000)) {
+      if (await tryTtsEndpoint("/api/edge-tts", 9500)) {
         return true;
       }
     }
@@ -1676,7 +1711,7 @@ class AudioEngine {
     this.ttsStartPerfMs = nowPerf + speechSpan.startMs;
     this.ttsDurationMs = Math.max(120, speechSpan.durationMs);
     this.playingUntilPerfMs = nowPerf + buffer.duration * 1000;
-    this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 480);
+    this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 260);
     src.onended = () => {
       if (this.wholePcmSource === src) {
         const endNow = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -1684,7 +1719,7 @@ class AudioEngine {
         this.ttsTimeline = null;
         this.ttsDurationMs = 0;
         this.playingUntilPerfMs = 0;
-        this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, endNow + 480);
+        this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, endNow + 260);
         this.notifySpeakingListeners();
         onEnded?.();
       }
@@ -1789,7 +1824,7 @@ class AudioEngine {
     const nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
     const totalRemainingMs = Math.max(0, (this.nextPlayTime - currentTime) * 1000);
     this.playingUntilPerfMs = Math.max(this.playingUntilPerfMs, nowPerf + totalRemainingMs);
-    this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 480);
+    this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 260);
 
     source.onended = () => {
       this.activeSources = this.activeSources.filter((s) => s !== source);
@@ -1995,7 +2030,7 @@ class AudioEngine {
       this.speechFramesInUtterance += 1;
       this.postSpeechSilenceMs = 0;
       if (this.inUtterance || this.speechOnsetFrames >= 2 || rms >= speechThreshold * 1.2) {
-        this.gateHoldMs = 650;
+        this.gateHoldMs = 400;
       }
     } else {
       this.speechOnsetFrames = Math.max(0, this.speechOnsetFrames - 1);
@@ -2007,7 +2042,7 @@ class AudioEngine {
       }
     }
     const gateOpen =
-      this.gateHoldMs > 0 || (this.speechFramesInUtterance >= 3 && this.postSpeechSilenceMs < 1050);
+      this.gateHoldMs > 0 || (this.speechFramesInUtterance >= 3 && this.postSpeechSilenceMs < 520);
 
     // Smooth adaptive speech boost so soft earphone/laptop voices reach clear Gemini Live & fallback STT levels
     if (gateOpen && rms >= speechThreshold && rms < 0.10) {
@@ -2088,8 +2123,8 @@ class AudioEngine {
       return;
     }
 
-    // Hybrid VAD end-of-speech flush ONLY after sustained 1.05s natural silence so users finish full sentences cleanly
-    if (this.speechFramesInUtterance >= 3 && this.postSpeechSilenceMs >= 1050) {
+    // Hybrid VAD end-of-speech flush after 520ms crisp natural silence for instant reply start without cutting words
+    if (this.speechFramesInUtterance >= 3 && this.postSpeechSilenceMs >= 520) {
       this.speechFramesInUtterance = 0;
       this.postSpeechSilenceMs = 0;
       this.gateHoldMs = 0;

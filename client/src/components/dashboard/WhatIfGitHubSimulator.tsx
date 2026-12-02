@@ -179,7 +179,9 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
             projects_count: projectsCount,
             skills: combinedSkills,
             certifications: Array.isArray(profile?.certifications) ? profile.certifications : [],
-            ats_score: Number(profile?.atsScore ?? 0),
+            ...(profile?.atsScore != null && Number(profile.atsScore) > 0
+                ? { ats_score: Number(profile.atsScore) }
+                : {}),
             tenth_percentage: Number(profile?.tenthPercentage ?? 0),
             twelfth_percentage: Number(profile?.twelfthPercentage ?? 0),
             target_role: profile?.targetRole || "Software Development Engineer (SDE)",
@@ -643,16 +645,21 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                             { label: "Internships", value: internships, display: String(internships), min: 0, max: 5, step: 1, onChange: setInternships },
                             { label: "Deployed Projects", value: projectsCount, display: String(projectsCount), min: 0, max: 10, step: 1, onChange: setProjectsCount },
                             { label: "Active Backlogs", value: backlogs, display: String(backlogs), min: 0, max: 5, step: 1, onChange: setBacklogs },
-                        ].map((item) => (
+                        ].map((item) => {
+                            const fieldId = `whatif-slider-${item.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+                            return (
                             <div
                                 key={item.label}
                                 className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5"
                             >
                                 <div className="mb-2 flex items-center justify-between text-xs">
-                                    <span className="font-medium text-[#A1A1AA]">{item.label}</span>
+                                    <label htmlFor={fieldId} className="font-medium text-[#A1A1AA]">{item.label}</label>
                                     <span className="font-mono font-semibold tabular-nums text-[#FAFAFA]">{item.display}</span>
                                 </div>
                                 <input
+                                    id={fieldId}
+                                    name={fieldId}
+                                    aria-label={item.label}
                                     type="range"
                                     min={item.min}
                                     max={item.max}
@@ -662,7 +669,8 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                     className="h-1.5 w-full cursor-pointer accent-white"
                                 />
                             </div>
-                        ))}
+                            );
+                        })}
                     </div>
 
                     {/* High-Impact Skill Toggles */}
@@ -749,6 +757,9 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
 
                     <form onSubmit={runGitHubVerify} className="flex gap-2">
                         <input
+                            id="github-proof-username"
+                            name="githubProofUsername"
+                            aria-label="GitHub username or repository URL"
                             type="text"
                             value={githubInput}
                             onChange={(e) => setGithubInput(e.target.value)}

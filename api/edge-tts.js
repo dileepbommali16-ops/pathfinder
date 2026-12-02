@@ -45,6 +45,10 @@ function getKeyCandidates() {
     process.env.GOOGLE_API_KEY,
     process.env.GEMINI_API_KEY_FALLBACK,
     process.env.GEMINI_API_KEYS,
+    process.env.GEMINI_API_KEY_2,
+    process.env.GEMINI_API_KEY_3,
+    process.env.GEMINI_API_KEY_4,
+    process.env.GEMINI_API_KEY_5,
   ]) {
     if (!rawEnv) continue;
     for (const part of String(rawEnv).split(/[,;\r\n]+/)) {
@@ -176,102 +180,226 @@ export async function POST(request) {
       return Response.json({ status: "unavailable", detail: "API key not configured." }, { status: 503 });
     }
 
-    // Strictly GA Gemini 3.8 Puck TTS models only (never fall back to older preview voices with different timbre)
+    // Strictly GA Gemini 3.8 Puck TTS models only (never fall back to older preview voices with different timbre).
+    // Uses official /v1beta/interactions speech_metadata style for calm, warm, unhurried male Puck delivery,
+    // with automatic :generateContent fallback and parallel multi-key racing so 429 keys never add latency.
     const ttsModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+    const CALM_PUCK_STYLE =
+      "warm, calm, clear, unhurried natural male conversational pace, steady and friendly";
 
-    for (const apiKey of keys) {
-      let model429s = 0;
-      for (const model of ttsModels) {
-        if (isModelKeyCooled(apiKey, model)) {
-          model429s += 1;
-          continue;
+    const extractInteractionAudioB64 = (data) => {
+      if (typeof data?.output_audio?.data === "string" && data.output_audio.data.length > 0) {
+        return [data.output_audio.data];
+      }
+      const b64List = [];
+      const steps = Array.isArray(data?.steps) ? data.steps : [];
+      for (const step of steps) {
+        const items = Array.isArray(step?.content) ? step.content : [];
+        for (const item of items) {
+          if (item?.type === "audio" && typeof item?.data === "string" && item.data.length > 0) {
+            b64List.push(item.data);
+          }
         }
-        try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-          const resp = await fetch(url, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": apiKey,
-            },
-            signal: AbortSignal.timeout(9500),
-            body: JSON.stringify({
-              contents: [{ role: "user", parts: [{ text }] }],
-              generationConfig: {
-                responseModalities: ["AUDIO"],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName: "Puck",
+      }
+      if (b64List.length > 0) return b64List;
+      const outputs = Array.isArray(data?.outputs) ? data.outputs : [];
+      for (const item of outputs) {
+        if (item?.type === "audio" && typeof item?.data === "string" && item.data.length > 0) {
+          b64List.push(item.data);
+        }
+      }
+      return b64List;
+    };
+
+    const extractGenerateContentAudioB64 = (data) => {
+      const b64List = [];
+      const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
+      for (const cand of candidates) {
+        const parts = Array.isArray(cand?.content?.parts) ? cand.content.parts : [];
+        for (const part of parts) {
+          const b64 = part?.inlineData?.data;
+          if (typeof b64 === "string" && b64.length > 0) {
+            b64List.push(b64);
+          }
+        }
+      }
+      return b64List;
+    };
+
+    const mergeB64ToPayload = (b64List, model, apiKey) => {
+      const pcmParts = [];
+      let sampleRate = 24000;
+      for (const b64 of b64List) {
+        const rawBuf = Buffer.from(b64, "base64");
+        const { pcm, sampleRate: detectedRate } = stripWavHeaderToPcm(rawBuf);
+        if (pcm.length > 0) {
+          sampleRate = detectedRate;
+          pcmParts.push(pcm);
+        }
+      }
+      if (pcmParts.length === 0) return null;
+      const merged = applyEdgeFade(Buffer.concat(pcmParts), sampleRate);
+      return {
+        apiKey,
+        payload: {
+          pcm_base64: merged.toString("base64"),
+          sample_rate: sampleRate,
+          voice: "Puck",
+          provider: "gemini-3.8-edge-puck",
+          model,
+        },
+      };
+    };
+
+    const synthesizeOnce = async (apiKey, model, timeoutMs) => {
+      // 1. Official /v1beta/interactions API with calm speech_metadata style control
+      const interResp = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({
+          model,
+          input: [
+            {
+              type: "user_input",
+              content: [
+                {
+                  type: "text",
+                  text,
+                  annotations: [
+                    {
+                      type: "speech_metadata",
+                      style: CALM_PUCK_STYLE,
                     },
-                  },
+                  ],
+                },
+              ],
+            },
+          ],
+          response_format: { type: "audio" },
+          generation_config: {
+            speech_config: [{ voice: "Puck" }],
+          },
+        }),
+      });
+
+      if (interResp.ok) {
+        const data = await interResp.json();
+        const result = mergeB64ToPayload(extractInteractionAudioB64(data), model, apiKey);
+        if (result) return result;
+      } else {
+        const errTxt = await interResp.text().catch(() => "");
+        if (interResp.status === 429) {
+          markModelKeyRateLimited(apiKey, model, 45000);
+          console.warn(`[edge-tts] ${model} HTTP 429 quota failover; rotating key/model.`);
+          throw new Error(`${model}:HTTP_429`);
+        }
+        if (
+          interResp.status === 401 ||
+          interResp.status === 403 ||
+          (interResp.status === 400 && /api key not valid/i.test(errTxt))
+        ) {
+          markKeyRateLimited(apiKey, 3600000);
+          throw new Error(`${model}:AUTH_${interResp.status}`);
+        }
+        // Only fall through to :generateContent if /interactions returned schema/endpoint mismatch (400/404)
+        if (interResp.status !== 400 && interResp.status !== 404) {
+          console.warn(`[edge-tts] ${model} interactions HTTP ${interResp.status}: ${errTxt.slice(0, 140)}`);
+          throw new Error(`${model}:HTTP_${interResp.status}`);
+        }
+      }
+
+      // 2. Clean :generateContent fallback (strictly locked to voiceName: "Puck")
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text }] }],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: {
+                  voiceName: "Puck",
                 },
               },
-            }),
-          });
-          if (!resp.ok) {
-            const errTxt = await resp.text().catch(() => "");
-            if (resp.status === 429) {
-              model429s += 1;
-              markModelKeyRateLimited(apiKey, model, 45000);
-              console.warn(`[edge-tts] ${model} HTTP 429 quota failover; trying next TTS model.`);
-              continue;
-            }
-            console.warn(`[edge-tts] ${model} HTTP ${resp.status}: ${errTxt.slice(0, 160)}`);
-            if (resp.status === 401 || resp.status === 403 || (resp.status === 400 && /api key not valid/i.test(errTxt))) {
-              markKeyRateLimited(apiKey, 3600000);
-              break;
-            }
-            continue;
-          }
+            },
+          },
+        }),
+      });
+      if (!resp.ok) {
+        const errTxt = await resp.text().catch(() => "");
+        if (resp.status === 429) {
+          markModelKeyRateLimited(apiKey, model, 45000);
+          console.warn(`[edge-tts] ${model} HTTP 429 quota failover; trying next TTS model.`);
+        } else if (
+          resp.status === 401 ||
+          resp.status === 403 ||
+          (resp.status === 400 && /api key not valid/i.test(errTxt))
+        ) {
+          markKeyRateLimited(apiKey, 3600000);
+        } else {
+          console.warn(`[edge-tts] ${model} HTTP ${resp.status}: ${errTxt.slice(0, 160)}`);
+        }
+        throw new Error(`${model}:HTTP_${resp.status}`);
+      }
 
-          const data = await resp.json();
-          const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
-          const pcmParts = [];
-          let sampleRate = 24000;
+      const data = await resp.json();
+      const result = mergeB64ToPayload(extractGenerateContentAudioB64(data), model, apiKey);
+      if (!result) throw new Error(`${model}:EMPTY`);
+      return result;
+    };
 
-          for (const cand of candidates) {
-            const parts = Array.isArray(cand?.content?.parts) ? cand.content.parts : [];
-            for (const part of parts) {
-              const b64 = part?.inlineData?.data;
-              if (typeof b64 === "string" && b64.length > 0) {
-                const rawBuf = Buffer.from(b64, "base64");
-                const { pcm, sampleRate: detectedRate } = stripWavHeaderToPcm(rawBuf);
-                if (pcm.length > 0) {
-                  sampleRate = detectedRate;
-                  pcmParts.push(pcm);
-                }
-              }
-            }
-          }
+    // Wave 1: Race up to 2 healthy keys on primary gemini-3.8-flash-tts simultaneously (~1.2-2.5s)
+    const primaryKeys = keys.filter((k) => !isModelKeyCooled(k, ttsModels[0]));
+    const liteKeys = keys.filter((k) => !isModelKeyCooled(k, ttsModels[1]));
+    const wave1Tasks = (primaryKeys.length > 0 ? primaryKeys : keys)
+      .slice(0, 2)
+      .map((k) => synthesizeOnce(k, ttsModels[0], 6000));
 
-          if (pcmParts.length > 0) {
-            preferredKey = apiKey;
-            const merged = applyEdgeFade(Buffer.concat(pcmParts), sampleRate);
-            const payload = {
-              pcm_base64: merged.toString("base64"),
-              sample_rate: sampleRate,
-              voice: "Puck",
-              provider: "gemini-3.8-edge-puck",
-              model,
-            };
-            setCachedTts(text, payload);
-            return Response.json({
-              status: "ok",
-              ...payload,
-            });
-          }
-        } catch (err) {
-          if (err?.name === "TimeoutError" || err?.name === "AbortError") {
-            console.warn(`[edge-tts] ${model} timed out; trying fallback.`);
-            continue;
-          }
-          console.warn(`[edge-tts] ${model} retry notice:`, err?.name || "request_failed");
+    let winner = null;
+    if (wave1Tasks.length > 0) {
+      try {
+        winner = await Promise.any(wave1Tasks);
+      } catch {
+        // Proceed to Wave 2 with remaining healthy keys + gemini-3.8-flash-lite-tts
+      }
+    }
+
+    if (!winner) {
+      const wave2Tasks = [];
+      const extraPrimary = primaryKeys.slice(2, 4);
+      for (const k of extraPrimary) {
+        wave2Tasks.push(synthesizeOnce(k, ttsModels[0], 6000));
+      }
+      const litePool = (liteKeys.length > 0 ? liteKeys : keys).slice(0, 2);
+      for (const k of litePool) {
+        wave2Tasks.push(synthesizeOnce(k, ttsModels[1], 6000));
+      }
+      if (wave2Tasks.length > 0) {
+        try {
+          winner = await Promise.any(wave2Tasks);
+        } catch {
+          // All TTS waves exhausted
         }
       }
-      if (model429s >= ttsModels.length) {
-        markKeyRateLimited(apiKey, 45000);
-      }
+    }
+
+    if (winner?.payload) {
+      preferredKey = winner.apiKey;
+      setCachedTts(text, winner.payload);
+      return Response.json({
+        status: "ok",
+        ...winner.payload,
+      });
     }
 
     return Response.json({ status: "fallback_live", text, voice: "Puck", provider: "gemini-3.8-edge-puck" });

@@ -168,9 +168,12 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
             </div>
             <p className="mt-2 text-xs leading-relaxed text-[#A1A1AA] sm:text-sm">
               {viewMode === "explorer"
-                ? `Based on a 972-record synthetic placement dataset, generated to demonstrate the pipeline, across ${analytics?.branch_distribution?.length ||
-                branches.filter((b) => b !== "All").length
-                } engineering branches`
+                ? (() => {
+                    const branchCount =
+                      analytics?.branch_distribution?.length ||
+                      branches.filter((b) => b !== "All").length;
+                    return `Based on a 972-record synthetic placement dataset, generated to demonstrate the pipeline, across ${branchCount} engineering ${branchCount === 1 ? "branch" : "branches"}`;
+                  })()
                 : "Structured summary tables, branch rollups, and CSV exports across all filtered cohort records"}
             </p>
           </div>

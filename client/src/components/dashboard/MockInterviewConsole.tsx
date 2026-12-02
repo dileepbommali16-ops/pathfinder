@@ -294,47 +294,42 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
     }
 
     setIsLoadingVoice(true);
-    const canUseSameOriginEdge =
-      typeof window !== "undefined" &&
-      Boolean(window.location?.hostname?.endsWith(".vercel.app"));
-    const ttsUrls = [
-      `${API_BASE}/api/voice/tts`,
-      ...(canUseSameOriginEdge ? ["/api/edge-tts"] : []),
-    ];
-    for (const url of ttsUrls) {
-      try {
-        const resp = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: answerText, voice: "Puck" }),
-        });
-        if (speakGenRef.current !== gen) return;
-        if (resp.ok) {
-          const data = await resp.json();
-          if (data?.status === "ok" && data?.pcm_base64) {
-            const rate = Number(data.sample_rate) || 24000;
-            ttsCacheRef.current.set(answerText, { pcm: data.pcm_base64, rate });
+    try {
+      const played = await audioEngine.speakTextPuckOrLocal(answerText, API_BASE, {
+        shouldContinue: () => speakGenRef.current === gen,
+        onPlaybackStart: () => {
+          if (speakGenRef.current === gen) {
             setIsLoadingVoice(false);
             setIsSpeaking(true);
-            const played = await audioEngine.playWholePcmBase64(
-              data.pcm_base64,
-              rate,
-              () => {
-                if (speakGenRef.current === gen) setIsSpeaking(false);
-              },
-              answerText
-            );
-            if (played) return;
           }
-        }
-      } catch {
-        // Try next strictly-Puck endpoint
+        },
+      });
+      if (speakGenRef.current !== gen) return;
+      setIsLoadingVoice(false);
+      if (!played) {
+        setIsSpeaking(false);
+      } else {
+        let sawSpeaking = audioEngine.isSpeaking();
+        let unsub: (() => void) | null = null;
+        unsub = audioEngine.onSpeakingStateChange((speaking) => {
+          if (speaking) {
+            sawSpeaking = true;
+          } else if (sawSpeaking || speakGenRef.current !== gen) {
+            if (speakGenRef.current === gen) setIsSpeaking(false);
+            const fn = unsub;
+            unsub = null;
+            if (fn) {
+              queueMicrotask(fn);
+            }
+          }
+        });
+      }
+    } catch {
+      if (speakGenRef.current === gen) {
+        setIsLoadingVoice(false);
+        setIsSpeaking(false);
       }
     }
-
-    if (speakGenRef.current !== gen) return;
-    setIsLoadingVoice(false);
-    (window as any).dasSocket?.speakVerbatim?.(answerText);
   };
 
   const stopSpeaking = () => {
@@ -686,7 +681,17 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
               <span className="text-[11px] text-[#8A8A92]">
-                Tip: Use <strong className="font-medium text-[#D4D4D8]">Fill benchmark answer</strong>{" "}
+                Tip: Use{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserAnswer(currentQ.benchmarkAnswer);
+                    if (!timerActive) setTimerActive(true);
+                  }}
+                  className="font-medium text-[#D4D4D8] underline decoration-white/30 underline-offset-2 hover:text-[#FAFAFA] cursor-pointer"
+                >
+                  Fill benchmark answer
+                </button>{" "}
                 for instant demo evaluation.
               </span>
 

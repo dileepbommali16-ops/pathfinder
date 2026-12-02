@@ -58,7 +58,7 @@ import {
 
 function getInitialGreeting(roleKey: HonorificKey): string {
   void roleKey;
-  return "DAS Ready — Say 'Hi' or ask anything.";
+  return "Ready — Say 'Hi' or ask anything.";
 }
 
 function isPureHiGreeting(text: string): boolean {
@@ -649,6 +649,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       latestTranscript === "[Interrupted — Listening...]" ||
       latestTranscript === "Mic paused." ||
       latestTranscript.startsWith("DAS Ready") ||
+      latestTranscript.startsWith("Ready —") ||
+      latestTranscript.startsWith("Online —") ||
       latestTranscript.startsWith("Listening...");
     const isUntouchedInitial =
       chatHistoryRef.current.length === 0 &&
@@ -681,8 +683,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         presenterEngine.startTimedNarration(cleanText, () => audioEngine.getPlaybackProgressFraction());
       };
       // Hold HUD text until Puck PCM actually begins playing (onPlaybackStart) so chat & voice start together;
-      // fall back to revealing text at 6.5s only if remote TTS fails or times out.
-      revealCapId = window.setTimeout(revealTextOnce, 6500);
+      // fall back to revealing text at 3.2s so UI never stalls while TTS finishes.
+      revealCapId = window.setTimeout(revealTextOnce, 3200);
       chatHistoryRef.current = [
         ...chatHistoryRef.current,
         { role: "assistant" as const, content: cleanText },
@@ -769,7 +771,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           cleanup();
           dasSocket.muteActiveTurn(false);
           deliverSyncedReply(exactHi, () => askCoachNonceRef.current === nonce);
-        }, 2800);
+        }, 1600);
         return;
       }
       cleanup();
@@ -814,8 +816,12 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       dasSocket.sendTextCommand(queryText);
     }
-    // Wait long enough for genuine gemini-3.8-live Puck WebSocket + tools without hanging on slow turns
-    const fallbackDelayMs = wasSocketReady ? 4200 : 900;
+    // Keep Direct Live latency snappy (~2.6s ceiling) and bypass slow Render WS fallback fast (1.4s / 0.7s)
+    const fallbackDelayMs = dasSocket.isDirectLiveConnected
+      ? 2600
+      : wasSocketReady
+        ? 1400
+        : 700;
     timerId = window.setTimeout(() => {
       if (
         settled ||
@@ -1526,8 +1532,16 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   }, [activeLayout, showAgent, hudCollapsed, focusMode, isSpeaking]);
 
-  const bgFaceOpacityClass = "opacity-100";
-  const bgFaceTransformClass = "translate-x-0 translate-y-0 scale-100";
+  const bgFaceOpacityClass = focusMode
+    ? "opacity-100"
+    : hudCollapsed
+      ? "opacity-0"
+      : isSpeaking || micActive
+        ? "opacity-70"
+        : "opacity-[0.28]";
+  const bgFaceTransformClass = hudCollapsed && !focusMode
+    ? "translate-x-0 translate-y-2 scale-95"
+    : "translate-x-0 translate-y-0 scale-100";
 
   return (
     <div className={showAgent ? "relative min-h-screen bg-transparent text-white overflow-x-hidden" : "relative min-h-screen bg-transparent"}>

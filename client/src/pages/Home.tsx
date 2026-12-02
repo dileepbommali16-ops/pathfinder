@@ -1544,8 +1544,11 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     try {
       const githubUrl = (p.githubUrl ?? p.codingProfiles?.github ?? "").trim();
       const leetcodeUrl = (p.leetcodeUrl ?? p.codingProfiles?.leetcode ?? "").trim();
-      const effectiveAts =
-        overrides?.atsScore !== undefined ? overrides.atsScore : resumeFeedback?.score ?? null;
+      const rawAts =
+        overrides?.atsScore !== undefined
+          ? overrides.atsScore
+          : (resumeFeedback?.score ?? p.atsScore ?? null);
+      const effectiveAts = rawAts != null && Number(rawAts) > 0 ? Number(rawAts) : null;
       const effectiveGithubScore =
         overrides?.githubScore !== undefined
           ? overrides.githubScore
@@ -1627,9 +1630,15 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       }
     } catch {
       if (reqSeq === predictionReqSeqRef.current) {
+        const rawFallbackAts =
+          overrides?.atsScore !== undefined
+            ? overrides.atsScore
+            : (resumeFeedback?.score ?? p.atsScore ?? null);
+        const safeFallbackAts =
+          rawFallbackAts != null && Number(rawFallbackAts) > 0 ? Number(rawFallbackAts) : null;
         fallbackPredict(
           p,
-          overrides?.atsScore !== undefined ? overrides.atsScore : resumeFeedback?.score ?? null,
+          safeFallbackAts,
           overrides?.githubScore !== undefined ? overrides.githubScore : p.githubVerifiedScore ?? null,
           reqSeq
         );
@@ -2214,9 +2223,12 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         const data = await resp.json();
         setResumeFeedback(data);
         toast.success("Senior Hiring Manager ATS audit complete!");
-        if (typeof data?.score === "number") {
+        if (typeof data?.score === "number" && data.score > 0) {
           recordProgressEvent("ats", data.score, "ATS resume scan", file?.name || "Pasted resume text");
-          fetchPrediction(profile, { atsScore: data.score });
+          const nextProfile = { ...profile, atsScore: data.score };
+          setProfile(nextProfile);
+          localStorage.setItem("pathfinder_profile_draft", JSON.stringify(nextProfile));
+          fetchPrediction(nextProfile, { atsScore: data.score });
         }
       } else {
         let errDetail = "Resume analysis could not be completed. Please check your document.";
@@ -2929,7 +2941,13 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 className="space-y-16 sm:space-y-20"
               >
                 <WhatIfGitHubSimulator
-                  profile={profile}
+                  profile={{
+                    ...profile,
+                    atsScore:
+                      (resumeFeedback?.score && resumeFeedback.score > 0
+                        ? resumeFeedback.score
+                        : profile.atsScore) ?? undefined,
+                  }}
                   baselineChance={prediction.chance ?? undefined}
                   apiBase={API_BASE}
                   onAskCoach={(q) => handleAskCoach(q, "projects", "What-If & GitHub Proof")}

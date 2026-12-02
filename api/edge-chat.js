@@ -44,6 +44,10 @@ function getKeyCandidates() {
     process.env.GOOGLE_API_KEY,
     process.env.GEMINI_API_KEY_FALLBACK,
     process.env.GEMINI_API_KEYS,
+    process.env.GEMINI_API_KEY_2,
+    process.env.GEMINI_API_KEY_3,
+    process.env.GEMINI_API_KEY_4,
+    process.env.GEMINI_API_KEY_5,
   ]) {
     if (!rawEnv) continue;
     for (const part of String(rawEnv).split(/[,;\r\n]+/)) {
@@ -404,7 +408,7 @@ export async function POST(request) {
     // Wave 1: Parallel race fastest current models (~0.7s-1.5s, immune to single-model 503 spikes)
     const wave1 = [
       callModelOnce(key0, "gemini-3.5-flash-lite", 4500),
-      callModelOnce(key1, "gemini-3.1-flash-lite", 4500),
+      callModelOnce(key1, "gemini-3.6-flash", 4500),
     ];
     try {
       const winner = await Promise.any(wave1);
@@ -419,11 +423,13 @@ export async function POST(request) {
       // Proceed to Wave 2 uncongested fallback models
     }
 
-    // Wave 2: Parallel race Gemini 4 Hydrogen + Gemma 4 31B + gemini-flash-latest
+    // Wave 2: Parallel race Gemini 3.8 Flash + Gemini 4 Hydrogen + Gemma 4 31B + gemini-flash-latest
+    const key3 = keys[3] || key0;
     const wave2 = [
-      callModelOnce(key0, "gemini-4-hydrogen", 5500),
-      callModelOnce(key1, "gemma-4-31b-it", 5500),
-      callModelOnce(key2, "gemini-flash-latest", 5500),
+      callModelOnce(key0, "gemini-3.8-flash", 5500),
+      callModelOnce(key1, "gemini-4-hydrogen", 5500),
+      callModelOnce(key2, "gemma-4-31b-it", 5500),
+      callModelOnce(key3, "gemini-flash-latest", 5500),
     ];
     try {
       const winner = await Promise.any(wave2);

@@ -144,11 +144,13 @@ def _evaluate_senior_hiring_calibration(
     exp_score = max(12.0, exp_score)
 
     # 4. Technical Communication, STAR & Resume Proof (slider alone caps at 72)
+    # Treat ats_score <= 0 as "not yet scanned" rather than a punitive 0/100 score.
+    valid_ats = float(ats_score) if (ats_score is not None and float(ats_score) > 0.0) else None
     comm_base = min(72.0, max(0.0, communication) * 7.2)
     comm_evidence = (
         (10.0 if credible_internships >= 1 else 0.0)
         + (6.0 if projects_count >= 2 else 0.0)
-        + (10.0 if (ats_score is not None and ats_score >= 70.0) else (4.0 if certs_list else 0.0))
+        + (10.0 if (valid_ats is not None and valid_ats >= 70.0) else (4.0 if certs_list else 0.0))
     )
     comm_score = min(95.0, round(comm_base + comm_evidence, 1))
 
@@ -231,9 +233,9 @@ def _evaluate_senior_hiring_calibration(
             f"Missing High-Weight Production Skills for {target_role}: {', '.join(missing_core[:3])}."
         )
 
-    if ats_score is not None and ats_score < 60:
-        priorities.append(f"Latest ATS Resume Audit scored {ats_score:.0f}/100 — rewrite weak starter bullets with production metrics before applying.")
-    elif ats_score is None:
+    if valid_ats is not None and valid_ats < 60:
+        priorities.append(f"Latest ATS Resume Audit scored {valid_ats:.0f}/100 — rewrite weak starter bullets with production metrics before applying.")
+    elif valid_ats is None:
         priorities.append("Upload and audit your PDF resume in Slide 02 (JD & Resume Lab — ATS Resume Studio) to verify keyword coverage & project rigor.")
 
     if not certs_list:

@@ -56,6 +56,11 @@ class StudentProfile(BaseModel):
                 normalized["technical_skills"] = normalized["skills"]
         if normalized.get("technical_skills") and not normalized.get("skills"):
             normalized["skills"] = normalized["technical_skills"]
+        if "languages" in normalized and isinstance(normalized["languages"], list) and len(normalized["languages"]) > 0:
+            if not normalized.get("programming_languages"):
+                normalized["programming_languages"] = normalized["languages"]
+        if normalized.get("programming_languages") and not normalized.get("languages"):
+            normalized["languages"] = normalized["programming_languages"]
         return normalized
 
     # Identification

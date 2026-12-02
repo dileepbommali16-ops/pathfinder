@@ -63,6 +63,8 @@ def _parse_extra_env_keys() -> List[str]:
         "GEMINI_API_KEYS",
         "GEMINI_API_KEY_2",
         "GEMINI_API_KEY_3",
+        "GEMINI_API_KEY_4",
+        "GEMINI_API_KEY_5",
     ):
         raw_val = os.environ.get(var_name, "")
         if not raw_val:

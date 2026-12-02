@@ -58,6 +58,7 @@ export interface StudentProfileState {
   wizardStep: number;
   honorificPref?: "Auto" | "Madam" | "Sir" | "Boss" | "Guest";
   githubVerifiedScore?: number | null;
+  atsScore?: number | null;
 }
 
 export interface ReadinessAuditData {

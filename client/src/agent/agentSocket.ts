@@ -253,7 +253,9 @@ class DasAgentSocket {
       cleaned.startsWith("Server Error") ||
       cleaned.startsWith("Live session") ||
       cleaned.startsWith("DAS Online") ||
+      cleaned.startsWith("Online —") ||
       cleaned.startsWith("DAS Ready") ||
+      cleaned.startsWith("Ready —") ||
       cleaned.startsWith("Mic paused") ||
       cleaned.startsWith("[Interrupted")
     ) {
@@ -599,12 +601,12 @@ CORE AUTONOMOUS CAPABILITIES:
    - Monitor [Live Screen Context: ...] so you always know who is signed in (Boss ONLY for dileepbommali16@gmail.com, Madam for female accounts, Sir for others), what slide is active, and what card/project is focused.
 5. RETURN TO YOUR DASHBOARD (DIRECT RESPONSE):
    When asked to return to dashboard or close compiler, immediately reply warmly ("Okay ${this.roleHonorific}, returning to your dashboard.") and dismiss any open compiler drawers.
-6. Keep voice replies energetic, warm, and conversational without robotic filler.
+6. INSTANT RESPONSE, CALM NATURAL PACE (CRITICAL): Begin responding immediately with zero hesitation, but ALWAYS speak in a warm, calm, steady, unhurried human conversational pace (~135 WPM, like a student respectfully saying "I'm fine, sir"). NEVER rush, talk fast, sound hyper, or add robotic filler.
 7. UNRESTRICTED GENERAL KNOWLEDGE & STRICT ENTITY ACCURACY (CRITICAL MANDATE):
     - You possess FULL encyclopedic general knowledge (world & Indian history, Andhra Pradesh public leaders & figures, science, culture, cinema, coding, career prep).
     - NEVER say "My knowledge is strictly limited to my creator, Dileep, and the PATHFINDER 2.0 platform" or refuse general-world questions!
     - Pay strict attention to exact person/entity names: NEVER swap or confuse distinct names (for example, do NOT substitute Devineni Nehru when asked about Vangaveeti Mohana Ranga). Answer accurately or ask politely if audio was unclear.
-8. STRICT PUCK VOICE LOCK (ALL ACCOUNTS): Always speak strictly in your locked male 'Puck' voice whether speaking to Boss, Sir, or Madam — never imitate a female voice or switch voice personas.`;
+8. STRICT PUCK VOICE LOCK (ALL ACCOUNTS): Always speak strictly in your locked, deep, warm male 'Puck' voice at a calm, natural speaking speed whether speaking to Boss, Sir, or Madam — never imitate a female voice, never speed up, and never switch voice personas.`;
 
       const configuredModel =
         import.meta.env.VITE_GEMINI_LIVE_MODEL?.trim() || "";
@@ -627,6 +629,17 @@ CORE AUTONOMOUS CAPABILITIES:
                 },
               },
             },
+          },
+          realtimeInputConfig: {
+            automaticActivityDetection: {
+              startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
+              endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
+              prefixPaddingMs: 100,
+              silenceDurationMs: 380,
+            },
+          },
+          contextWindowCompression: {
+            slidingWindow: {},
           },
           outputAudioTranscription: {},
           inputAudioTranscription: {},
@@ -822,7 +835,12 @@ CORE AUTONOMOUS CAPABILITIES:
             this.pendingTexts.length === 0 &&
             Date.now() - this.lastTextSentAt > 6000
           ) {
-            this.savedOnTranscript?.(`DAS Online — speak or type now, ${this.roleHonorific}.`);
+            const guestHasName = this.savedRole !== "guest" || Boolean(getRememberedGuestName());
+            this.savedOnTranscript?.(
+              guestHasName
+                ? `Online — speak or type now, ${this.roleHonorific}.`
+                : "Online — speak or type now."
+            );
           }
           const ctxNow =
             this.latestPageContext ||
@@ -860,7 +878,7 @@ CORE AUTONOMOUS CAPABILITIES:
               this.pendingTexts.length === 0 &&
               Date.now() - this.lastTextSentAt > 6000
             ) {
-              this.savedOnTranscript?.("DAS Ready — Say 'Hi' or ask anything.");
+              this.savedOnTranscript?.("Ready — Say 'Hi' or ask anything.");
             }
             const ctxNow =
               this.latestPageContext ||
@@ -1522,10 +1540,11 @@ CORE AUTONOMOUS CAPABILITIES:
         this.savedOnTranscript?.(`Connection: ${e.reason}`);
       }
 
-      // If direct Google Live closed before setup or rejected with 1008/1007/1002/1006, cool direct Live & failover to Render WS
+      // Only cool down Direct Google Live if initial handshake failed or protocol/auth rejected (1008/1007/1002).
+      // Normal idle/network drops (1006/1000/1001) after setupComplete immediately mint a fresh ephemeral token and stay on Direct Live!
       if (
         this.isDirectGoogle &&
-        (!wasConnected || e.code === 1008 || e.code === 1007 || e.code === 1002 || e.code === 1006)
+        (!wasConnected || e.code === 1008 || e.code === 1007 || e.code === 1002)
       ) {
         this.directLiveFailedUntil = Date.now() + 90_000;
         this.isDirectGoogle = false;
@@ -1768,7 +1787,7 @@ CORE AUTONOMOUS CAPABILITIES:
         this.ws.send(
           JSON.stringify({
             realtimeInput: {
-              text: `[SAY ALOUD VERBATIM ONLY — DO NOT ADD EXTRA WORDS OR CALL TOOLS]: "${cleaned}"`,
+              text: `[SAY ALOUD VERBATIM IN YOUR CALM, WARM, UNHURRIED NATURAL MALE PUCK VOICE — DO NOT RUSH, ADD EXTRA WORDS, OR CALL TOOLS]: "${cleaned}"`,
             },
           })
         );
