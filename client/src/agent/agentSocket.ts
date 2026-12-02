@@ -1326,6 +1326,10 @@ CORE AUTONOMOUS CAPABILITIES:
                 try {
                   startCb();
                 } catch { }
+                if (this.muteUntilNextSend) {
+                  this.audioChunksInTurn = Math.max(0, this.audioChunksInTurn - 1);
+                  return;
+                }
               }
               audioEngine.playPcmChunk(part.inlineData.data, 24000);
               if (this.verbatimExpectedText) {
@@ -1843,6 +1847,9 @@ CORE AUTONOMOUS CAPABILITIES:
 
   public sendTextCommand(text: string) {
     if (!text.trim()) return;
+    this.verbatimTurnSeq++;
+    this.verbatimExpectedText = null;
+    this.failPendingSpeakStart();
     this.muteUntilNextSend = false;
     this.interruptedTurnIds.clear();
     this.activeClientTurnId = ++this.clientTurnSeq;
