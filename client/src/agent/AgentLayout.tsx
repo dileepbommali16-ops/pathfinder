@@ -802,12 +802,13 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       const recentSame =
         lastVoiceIntentRef.current.key === intentKey &&
         Date.now() - lastVoiceIntentRef.current.at < 1500;
-      if (!recentSame && tryExecuteClientAutomationIntent(queryText, navigate)) {
+      const clientRan = !recentSame && tryExecuteClientAutomationIntent(queryText, navigate);
+      if (clientRan) {
         lastVoiceIntentRef.current = { key: intentKey, at: Date.now() };
       }
       const freshCtx =
         (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__) || {};
-      ctx = { ...ctx, ...freshCtx };
+      ctx = { ...ctx, ...freshCtx, ...(clientRan ? { clientActionExecuted: true } : {}) };
       if (dasSocket.isSocketConnected) {
         dasSocket.sendPageContext(ctx);
       }

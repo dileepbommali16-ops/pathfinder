@@ -176,8 +176,8 @@ export async function POST(request) {
       return Response.json({ status: "unavailable", detail: "API key not configured." }, { status: 503 });
     }
 
-    // Prioritize gemini-3.8-flash-lite-tts first (fastest, high-volume GA TTS model for voice agents)
-    const ttsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"];
+    // Strictly GA Gemini 3.8 Puck TTS models only (never fall back to older preview voices with different timbre)
+    const ttsModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
 
     for (const apiKey of keys) {
       let model429s = 0;

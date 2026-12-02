@@ -148,7 +148,7 @@ async def _synthesize_puck_via_38_unary_fallback(text: str, keys: list) -> Optio
     from backend.agent.puck_voice import get_puck_speech_config
     from backend.config.key_resolver import mark_gemini_key_rate_limited, promote_gemini_key
 
-    unary_models = ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview")
+    unary_models = ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
     quota_hit_keys = 0
     for key in keys:
         client = genai.Client(http_options={"api_version": "v1beta", "timeout": 12000}, api_key=key)

@@ -39,7 +39,13 @@ class DasAgentSocket {
   private directLiveFailedUntil = 0;
   private isFetchingLiveToken = false;
   private liveTokenAbort: AbortController | null = null;
+  private pendingSpeakStartCb: (() => void) | null = null;
+  private verbatimExpectedText: string | null = null;
   private edgeUpgradeObservers = new Set<() => void>();
+
+  public get isDirectLiveConnected(): boolean {
+    return this.isDirectGoogle && this.isSocketConnected;
+  }
 
   private canUseSameOriginEdge(): boolean {
     return (
@@ -225,6 +231,8 @@ class DasAgentSocket {
     this.activeTranscriptTurnId = null;
     this.currentAgentTranscript = "";
     this.pendingTranscriptSync = false;
+    this.pendingSpeakStartCb = null;
+    this.verbatimExpectedText = null;
     this.audioChunksInTurn = 0;
     audioEngine.clearAudioQueue();
   }
@@ -630,6 +638,7 @@ CORE AUTONOMOUS CAPABILITIES:
               functionDeclarations: [
                 {
                   name: "control_website",
+                  behavior: "BLOCKING",
                   description:
                     "Navigate Pathfinder 2.0 tabs/sections, scroll, or run a live guided_tour across numbered slides.",
                   parameters: {
@@ -646,6 +655,7 @@ CORE AUTONOMOUS CAPABILITIES:
                 },
                 {
                   name: "navigate_dashboard_tab",
+                  behavior: "BLOCKING",
                   description:
                     "Switch directly to one of the 6 numbered Pathfinder slides: overview, resume, interview, projects, analytics, progress, or settings.",
                   parameters: {
@@ -658,6 +668,7 @@ CORE AUTONOMOUS CAPABILITIES:
                 },
                 {
                   name: "click_element",
+                  behavior: "BLOCKING",
                   description: "Click any visible button, tab, link, or interactive control on screen by its label.",
                   parameters: {
                     type: "OBJECT",
@@ -669,11 +680,13 @@ CORE AUTONOMOUS CAPABILITIES:
                 },
                 {
                   name: "list_clickables",
+                  behavior: "BLOCKING",
                   description: "Inspect visible clickable buttons and tabs on the current screen.",
                   parameters: { type: "OBJECT", properties: {} },
                 },
                 {
                   name: "type_text",
+                  behavior: "BLOCKING",
                   description: "Type text into a visible input or textarea identified by label or placeholder.",
                   parameters: {
                     type: "OBJECT",
@@ -686,6 +699,7 @@ CORE AUTONOMOUS CAPABILITIES:
                 },
                 {
                   name: "scroll_page",
+                  behavior: "BLOCKING",
                   description: "Scroll the page up, down, to top, or to bottom.",
                   parameters: {
                     type: "OBJECT",
@@ -697,11 +711,13 @@ CORE AUTONOMOUS CAPABILITIES:
                 },
                 {
                   name: "read_page",
+                  behavior: "BLOCKING",
                   description: "Read visible headings, metrics, and content on the current Pathfinder slide.",
                   parameters: { type: "OBJECT", properties: {} },
                 },
                 {
                   name: "coding_studio_control",
+                  behavior: "BLOCKING",
                   description:
                     "Full control over Pathfinder's multi-language Coding Studio (open, switch_language, write_code, read_code, delete_code, run_code, stop_code, get_output, close).",
                   parameters: {
@@ -735,6 +751,7 @@ CORE AUTONOMOUS CAPABILITIES:
                 },
                 {
                   name: "write_and_compile_code",
+                  behavior: "BLOCKING",
                   description:
                     "Open the online compiler (C, C++, Python, Java, JS, TS, SQL), write complete working code, and explain its logic.",
                   parameters: {
@@ -762,6 +779,7 @@ CORE AUTONOMOUS CAPABILITIES:
                 },
                 {
                   name: "return_to_dashboard",
+                  behavior: "BLOCKING",
                   description:
                     "Close the active compiler studio or any opened drawer and return the user back to their main Pathfinder dashboard. Use when Boss says 'return to dashboard', 'close compiler', 'dashboard ki vellu', or similar.",
                   parameters: {
@@ -1224,7 +1242,7 @@ CORE AUTONOMOUS CAPABILITIES:
         }
 
         const directOutputTx = data.serverContent?.outputTranscription?.text;
-        if (typeof directOutputTx === "string" && directOutputTx && !this.muteUntilNextSend) {
+        if (typeof directOutputTx === "string" && directOutputTx && !this.muteUntilNextSend && !this.verbatimExpectedText) {
           this.clearTurnWatchdog();
           this.notifyAgentResponse();
           this.hasConversationActivity = true;
@@ -1264,15 +1282,26 @@ CORE AUTONOMOUS CAPABILITIES:
               this.audioChunksInTurn += 1;
               this.cancelTtsFallback();
               this.clearTurnWatchdog();
-              this.notifyAgentResponse();
+              if (!this.verbatimExpectedText) {
+                this.notifyAgentResponse();
+              }
+              if (this.pendingSpeakStartCb) {
+                const startCb = this.pendingSpeakStartCb;
+                this.pendingSpeakStartCb = null;
+                try {
+                  startCb();
+                } catch { }
+              }
               audioEngine.playPcmChunk(part.inlineData.data, 24000);
-              if (this.pendingTranscriptSync && this.currentAgentTranscript) {
+              if (this.verbatimExpectedText) {
+                audioEngine.updateLiveTranscript(this.verbatimExpectedText);
+              } else if (this.pendingTranscriptSync && this.currentAgentTranscript) {
                 this.pendingTranscriptSync = false;
                 this.savedOnTranscript?.(this.currentAgentTranscript);
               }
               if (!this.isSpeakingTurn) {
                 this.isSpeakingTurn = true;
-                if (!this.currentAgentTranscript) {
+                if (!this.currentAgentTranscript && !this.verbatimExpectedText) {
                   this.savedOnTranscript?.("DAS Speaking...");
                 }
               }
@@ -1305,6 +1334,15 @@ CORE AUTONOMOUS CAPABILITIES:
         }
 
         if (data.serverContent?.turnComplete) {
+          const completedVerbatim = this.verbatimExpectedText;
+          if (this.pendingSpeakStartCb) {
+            const cb = this.pendingSpeakStartCb;
+            this.pendingSpeakStartCb = null;
+            try {
+              cb();
+            } catch { }
+          }
+          this.verbatimExpectedText = null;
           if (this.muteUntilNextSend) {
             this.muteUntilNextSend = false;
             this.isSpeakingTurn = false;
@@ -1318,9 +1356,13 @@ CORE AUTONOMOUS CAPABILITIES:
           this.isSpeakingTurn = false;
           this.awaitingNextTurn = true;
           const hadAudio = this.audioChunksInTurn > 0;
-          const completedText = this.currentAgentTranscript.trim();
+          const completedText = completedVerbatim || this.currentAgentTranscript.trim();
           this.audioChunksInTurn = 0;
           audioEngine.flushAudioPlayer();
+          if (completedVerbatim) {
+            this.pendingTranscriptSync = false;
+            return;
+          }
           if (!hadAudio && completedText && !audioEngine.isSpeaking()) {
             this.pendingTranscriptSync = false;
             this.savedOnTranscript?.(completedText);
@@ -1335,6 +1377,8 @@ CORE AUTONOMOUS CAPABILITIES:
         }
 
         if (data.serverContent?.interrupted) {
+          this.pendingSpeakStartCb = null;
+          this.verbatimExpectedText = null;
           this.clearTurnWatchdog();
           this.audioChunksInTurn = 0;
           this.cancelTtsFallback();
@@ -1351,8 +1395,12 @@ CORE AUTONOMOUS CAPABILITIES:
         // 5. Direct Google AI Studio Function Calling Execution & Response Loop
         const fnCalls = data.toolCall?.functionCalls;
         if (fnCalls && Array.isArray(fnCalls)) {
+          this.clearTurnWatchdog();
+          this.notifyAgentResponse();
+          this.setToolExecutionDelta(1);
           const functionResponses = [];
 
+          try {
           for (const fc of fnCalls) {
             const args = fc.args || {};
             let resultMsg = "Executed successfully.";
@@ -1423,6 +1471,9 @@ CORE AUTONOMOUS CAPABILITIES:
               name: fc.name,
               response: { output: resultMsg },
             });
+          }
+          } finally {
+            this.setToolExecutionDelta(-1);
           }
 
           if (this.ws && this.ws.readyState === WebSocket.OPEN && functionResponses.length > 0) {
@@ -1690,7 +1741,7 @@ CORE AUTONOMOUS CAPABILITIES:
     this.sendTextCommand(query);
   }
 
-  public speakVerbatim(text: string, mode = "coach_read") {
+  public speakVerbatim(text: string, mode = "coach_read", onPlaybackStart?: () => void) {
     const cleaned = text.trim();
     if (!cleaned) return;
     this.muteUntilNextSend = false;
@@ -1701,20 +1752,33 @@ CORE AUTONOMOUS CAPABILITIES:
     this.pendingTranscriptSync = false;
     this.isSpeakingTurn = false;
     this.awaitingNextTurn = false;
+    this.pendingSpeakStartCb = onPlaybackStart || null;
+    this.verbatimExpectedText = this.isDirectGoogle ? cleaned : null;
     audioEngine.unlockAudio();
     audioEngine.clearAudioQueue();
 
     if (!this.isSocketConnected || !this.ws) {
+      this.pendingSpeakStartCb = null;
+      this.verbatimExpectedText = null;
       return;
     }
 
     try {
       if (this.isDirectGoogle) {
-        this.sendImmediateText(`[READ ALOUD VERBATIM ONLY]: ${cleaned}`);
+        this.ws.send(
+          JSON.stringify({
+            realtimeInput: {
+              text: `[SAY ALOUD VERBATIM ONLY — DO NOT ADD EXTRA WORDS OR CALL TOOLS]: "${cleaned}"`,
+            },
+          })
+        );
       } else {
         this.ws.send(JSON.stringify({ type: "speak_verbatim", text: cleaned, mode }));
       }
-    } catch { }
+    } catch {
+      this.pendingSpeakStartCb = null;
+      this.verbatimExpectedText = null;
+    }
   }
 
   public sendTextCommand(text: string) {
@@ -1868,6 +1932,8 @@ CORE AUTONOMOUS CAPABILITIES:
     this.activeAudioTurnId = null;
     this.audioChunksInTurn = 0;
     this.pendingTranscriptSync = false;
+    this.pendingSpeakStartCb = null;
+    this.verbatimExpectedText = null;
     this.clearPostToolRescueTimer();
     this.clearAudioRescueTimer();
     this.cancelTtsFallback();
