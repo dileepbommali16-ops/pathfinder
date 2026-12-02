@@ -35,9 +35,30 @@ class DasAgentSocket {
   private awaitingNextTurn = false;
   public isConnected = false;
   public currentRole: UserHonorificRole = "guest";
+  private upstreamGeoBlockedUntil = 0;
+  private edgeUpgradeObservers = new Set<() => void>();
 
   public get isSocketConnected(): boolean {
     return this.isConnected && this.ws?.readyState === WebSocket.OPEN;
+  }
+
+  public get isUpstreamGeoBlocked(): boolean {
+    return Date.now() < this.upstreamGeoBlockedUntil;
+  }
+
+  public onEdgeUpgrade(cb: () => void): () => void {
+    this.edgeUpgradeObservers.add(cb);
+    return () => {
+      this.edgeUpgradeObservers.delete(cb);
+    };
+  }
+
+  private notifyEdgeUpgrade() {
+    this.edgeUpgradeObservers.forEach((cb) => {
+      try {
+        cb();
+      } catch { }
+    });
   }
 
   public get isAgentSpeaking(): boolean {
@@ -738,7 +759,19 @@ CORE AUTONOMOUS CAPABILITIES:
         }
 
         if (data.type === "transcript" && data.text) {
+          if (data.geo_blocked) {
+            this.upstreamGeoBlockedUntil = Date.now() + 300_000;
+          }
           if (this.muteUntilNextSend || isStaleClientTurn) {
+            return;
+          }
+          if (data.edge_upgrade && this.edgeUpgradeObservers.size > 0) {
+            this.clearPostToolRescueTimer();
+            this.clearAudioRescueTimer();
+            this.clearTurnWatchdog();
+            this.awaitingNextTurn = true;
+            this.pendingTranscriptSync = false;
+            this.notifyEdgeUpgrade();
             return;
           }
           const tId = typeof data.turn_id === "number" ? data.turn_id : null;
@@ -799,7 +832,20 @@ CORE AUTONOMOUS CAPABILITIES:
         }
 
         if (data.type === "turn_complete") {
+          if (data.geo_blocked) {
+            this.upstreamGeoBlockedUntil = Date.now() + 300_000;
+          }
           if (isStaleClientTurn) {
+            return;
+          }
+          if (data.edge_upgrade && this.edgeUpgradeObservers.size > 0) {
+            this.clearPostToolRescueTimer();
+            this.clearAudioRescueTimer();
+            this.clearTurnWatchdog();
+            this.isSpeakingTurn = false;
+            this.awaitingNextTurn = true;
+            this.pendingTranscriptSync = false;
+            this.notifyEdgeUpgrade();
             return;
           }
           if (this.muteUntilNextSend) {

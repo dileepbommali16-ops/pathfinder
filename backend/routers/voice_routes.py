@@ -25,6 +25,16 @@ _TTS_LIVE_SEM: Optional[asyncio.Semaphore] = None
 _TTS_CONCURRENCY_SEM: Optional[asyncio.Semaphore] = None
 _LIVE_TTS_COOLDOWN_UNTIL: float = 0.0
 _UNARY_TTS_COOLDOWN_UNTIL: float = 0.0
+_LIVE_TTS_GEO_BLOCKED_UNTIL: float = 0.0
+_UNARY_TTS_GEO_BLOCKED_UNTIL: float = 0.0
+
+
+def _is_geo_blocked_error(err_lower: str) -> bool:
+    return (
+        "location is not supported" in err_lower
+        or "failed_precondition" in err_lower
+        or ("1007" in err_lower and "location" in err_lower)
+    )
 
 STANDARD_GREETING_PHRASES = (
     "Hi Boss! What can I do for you?",
@@ -128,8 +138,9 @@ def _strip_wav_header_if_present(raw_bytes: bytes) -> tuple[bytes, int]:
 
 async def _synthesize_puck_via_38_unary_fallback(text: str, keys: list) -> Optional[Dict[str, Any]]:
     """Fallback unary Gemini 3.8 TTS using Puck voice when Live TTS is unavailable (isolated unary 429 cooldown)."""
-    global _UNARY_TTS_COOLDOWN_UNTIL
-    if time.monotonic() < _UNARY_TTS_COOLDOWN_UNTIL:
+    global _UNARY_TTS_COOLDOWN_UNTIL, _UNARY_TTS_GEO_BLOCKED_UNTIL
+    now_m = time.monotonic()
+    if now_m < _UNARY_TTS_COOLDOWN_UNTIL or now_m < _UNARY_TTS_GEO_BLOCKED_UNTIL:
         return None
 
     from google import genai
@@ -137,10 +148,12 @@ async def _synthesize_puck_via_38_unary_fallback(text: str, keys: list) -> Optio
     from backend.agent.puck_voice import get_puck_speech_config
     from backend.config.key_resolver import mark_gemini_key_rate_limited, promote_gemini_key
 
+    unary_models = ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview")
     quota_hit_keys = 0
     for key in keys:
         client = genai.Client(http_options={"api_version": "v1beta", "timeout": 12000}, api_key=key)
-        for tts_model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"):
+        model_429s = 0
+        for tts_model in unary_models:
             try:
                 cfg = types.GenerateContentConfig(
                     response_modalities=["AUDIO"],
@@ -182,12 +195,15 @@ async def _synthesize_puck_via_38_unary_fallback(text: str, keys: list) -> Optio
                         }
             except Exception as exc:
                 err_l = repr(exc).lower()
+                if _is_geo_blocked_error(err_l):
+                    _UNARY_TTS_GEO_BLOCKED_UNTIL = time.monotonic() + 600.0
+                    logger.warning("[Voice TTS Unary %s] region geo-blocked; cooling unary TTS 600s for instant edge failover.", tts_model)
+                    return None
                 is_quota = "429" in err_l or "resource_exhausted" in err_l or "quota" in err_l
                 if is_quota:
-                    logger.info("[Voice TTS Unary %s] quota failover triggered: %r", tts_model, exc)
-                    mark_gemini_key_rate_limited(key, 45.0)
-                    quota_hit_keys += 1
-                    break
+                    model_429s += 1
+                    logger.info("[Voice TTS Unary %s] quota failover triggered; trying next model/key.", tts_model)
+                    continue
                 if any(tok in err_l for tok in ("api key not valid", "401", "403", "permission")):
                     mark_gemini_key_rate_limited(key, 3600.0)
                     break
@@ -196,6 +212,9 @@ async def _synthesize_puck_via_38_unary_fallback(text: str, keys: list) -> Optio
                     continue
                 logger.warning("[Voice TTS Unary %s] failed: %r", tts_model, exc)
                 continue
+        if model_429s >= len(unary_models):
+            mark_gemini_key_rate_limited(key, 45.0)
+            quota_hit_keys += 1
 
     if keys and quota_hit_keys >= len(keys):
         _UNARY_TTS_COOLDOWN_UNTIL = time.monotonic() + 35.0
@@ -269,9 +288,10 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
     max_pcm_bytes = int(est_max_sec * 48000)
     live_timeout = max(14.0, min(34.0, est_max_sec + 4.5))
 
-    global _LIVE_TTS_COOLDOWN_UNTIL
+    global _LIVE_TTS_COOLDOWN_UNTIL, _LIVE_TTS_GEO_BLOCKED_UNTIL
     live_sem = _get_tts_live_sem()
-    if time.monotonic() >= _LIVE_TTS_COOLDOWN_UNTIL:
+    now_m = time.monotonic()
+    if now_m >= _LIVE_TTS_COOLDOWN_UNTIL and now_m >= _LIVE_TTS_GEO_BLOCKED_UNTIL:
         async with live_sem:
             key_candidates = list(keys) if len(keys) > 1 else [keys[0], keys[0]]
             quota_hits = 0
@@ -342,6 +362,13 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                     )
                 except Exception as exc:
                     err_s = repr(exc).lower()
+                    if _is_geo_blocked_error(err_s):
+                        _LIVE_TTS_GEO_BLOCKED_UNTIL = time.monotonic() + 600.0
+                        logger.warning(
+                            "[Voice TTS Live Puck] %s region geo-blocked; cooling Live TTS 600s to avoid retry storm.",
+                            LIVE_MODEL,
+                        )
+                        break
                     logger.warning("[Voice TTS Live Puck] %s attempt#%d failed: %r", LIVE_MODEL, attempt_idx + 1, exc)
                     if isinstance(exc, asyncio.TimeoutError) or "timeout" in err_s:
                         
@@ -367,13 +394,23 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
 
 
 async def prewarm_puck_greetings() -> None:
-    """Silently pre-synthesizes standard role greetings via genuine gemini-3.8-live Puck on server startup."""
+    """Silently pre-synthesizes standard role greetings via genuine gemini-3.8-live Puck ONLY (never burns 10/day unary quota)."""
+    global _UNARY_TTS_COOLDOWN_UNTIL
     try:
+        # Temporarily shield unary 10/day Free Tier quota during boot prewarm; only prewarm if Live Puck succeeds!
+        prev_unary_cooldown = _UNARY_TTS_COOLDOWN_UNTIL
         for phrase in STANDARD_GREETING_PHRASES:
             try:
-                await synthesize_puck_pcm(phrase)
+                _UNARY_TTS_COOLDOWN_UNTIL = max(_UNARY_TTS_COOLDOWN_UNTIL, time.monotonic() + 60.0)
+                res = await synthesize_puck_pcm(phrase)
+                if not res:
+                    logger.info("[Voice Prewarm] Live Puck unavailable in this region/session; stopping boot prewarm cleanly.")
+                    break
             except Exception as exc:
                 logger.debug("[Voice Prewarm] skipped %r: %r", phrase, exc)
+                break
+            finally:
+                _UNARY_TTS_COOLDOWN_UNTIL = prev_unary_cooldown
     except asyncio.CancelledError:
         return
 
@@ -456,4 +493,8 @@ async def voice_tts(req: dict, request: Request):
         "text": text,
         "voice": "Puck",
         "provider": "gemini-3.8-live-puck",
+        "geo_blocked": (
+            time.monotonic() < _LIVE_TTS_GEO_BLOCKED_UNTIL
+            or time.monotonic() < _UNARY_TTS_GEO_BLOCKED_UNTIL
+        ),
     }

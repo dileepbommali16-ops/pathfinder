@@ -1472,6 +1472,10 @@ def chat_with_mentor(
                         if any(k not in tried_keys_for_model for k in _resolve_gemini_api_keys()) and (12.0 - (time.perf_counter() - t_start)) > 0.5:
                             continue
                         break
+                    elif http_err.code == 400 and ("location is not supported" in err_body.lower() or "failed_precondition" in err_body.lower()):
+                        logger.warning("[Gemini Engine] Region geo-blocked (HTTP 400 location unsupported); failing fast.")
+                        _last_gemini_diagnostic = {"status": "geo_blocked", "attempts": attempts_log[-4:]}
+                        break
                     elif http_err.code in (400, 404):
                         evict_gemini_model(model)
                         break

@@ -1,5 +1,16 @@
 const keyCooldownUntil = new Map();
+const ttsPcmCache = new Map();
+const TTS_CACHE_MAX = 48;
 let preferredKey = "";
+
+function setCachedTts(key, value) {
+  if (ttsPcmCache.has(key)) ttsPcmCache.delete(key);
+  ttsPcmCache.set(key, value);
+  if (ttsPcmCache.size > TTS_CACHE_MAX) {
+    const oldest = ttsPcmCache.keys().next().value;
+    if (oldest !== undefined) ttsPcmCache.delete(oldest);
+  }
+}
 
 function markKeyRateLimited(apiKey, cooldownMs = 45000) {
   if (!apiKey) return;
@@ -116,6 +127,8 @@ export async function POST(request) {
       .replace(/O\(\s*1\s*\)/gi, "Big O of 1")
       .replace(/O\(\s*k\s*\)/gi, "Big O of k")
       .replace(/\[([^\[\]]{1,40})\]/g, "$1")
+      .replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ")
+      .replace(/[*_#`>|~]/g, " ")
       .replace(/\s+/g, " ")
       .replace(/\b(\w+(?:\s+\w+){0,4})(?:\s+\1\b)+/gi, "$1")
       .replace(/([^.!?]{6,}[.!?])\s*\1+/gi, "$1")
@@ -131,6 +144,15 @@ export async function POST(request) {
       return Response.json({ status: "error", detail: "Text is required." }, { status: 400 });
     }
 
+    const cached = ttsPcmCache.get(text);
+    if (cached) {
+      return Response.json({
+        status: "ok",
+        cached: true,
+        ...cached,
+      });
+    }
+
     const keys = getKeyCandidates();
     if (keys.length === 0) {
       console.error("[edge-tts] GEMINI_API_KEY is not configured in Vercel environment.");
@@ -140,6 +162,7 @@ export async function POST(request) {
     const ttsModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"];
 
     for (const apiKey of keys) {
+      let model429s = 0;
       for (const model of ttsModels) {
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -149,7 +172,7 @@ export async function POST(request) {
               "Content-Type": "application/json",
               "x-goog-api-key": apiKey,
             },
-            signal: AbortSignal.timeout(6000),
+            signal: AbortSignal.timeout(9500),
             body: JSON.stringify({
               contents: [{ role: "user", parts: [{ text }] }],
               generationConfig: {
@@ -167,9 +190,9 @@ export async function POST(request) {
           if (!resp.ok) {
             const errTxt = await resp.text().catch(() => "");
             if (resp.status === 429) {
-              markKeyRateLimited(apiKey, 45000);
-              console.warn(`[edge-tts] ${model} HTTP 429 quota failover (${errTxt.slice(0, 100)})`);
-              break;
+              model429s += 1;
+              console.warn(`[edge-tts] ${model} HTTP 429 quota failover; trying next TTS model.`);
+              continue;
             }
             console.warn(`[edge-tts] ${model} HTTP ${resp.status}: ${errTxt.slice(0, 160)}`);
             if (resp.status === 401 || resp.status === 403 || (resp.status === 400 && /api key not valid/i.test(errTxt))) {
@@ -202,13 +225,17 @@ export async function POST(request) {
           if (pcmParts.length > 0) {
             preferredKey = apiKey;
             const merged = applyEdgeFade(Buffer.concat(pcmParts), sampleRate);
-            return Response.json({
-              status: "ok",
+            const payload = {
               pcm_base64: merged.toString("base64"),
               sample_rate: sampleRate,
               voice: "Puck",
               provider: "gemini-3.8-edge-puck",
               model,
+            };
+            setCachedTts(text, payload);
+            return Response.json({
+              status: "ok",
+              ...payload,
             });
           }
         } catch (err) {
@@ -218,6 +245,9 @@ export async function POST(request) {
           }
           console.warn(`[edge-tts] ${model} retry notice:`, err?.name || "request_failed");
         }
+      }
+      if (model429s >= ttsModels.length) {
+        markKeyRateLimited(apiKey, 45000);
       }
     }
 

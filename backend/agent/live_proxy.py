@@ -646,6 +646,16 @@ from backend.config.key_resolver import (
 
 live_logger = logging.getLogger("pathfinder.live_proxy")
 _PREWARM_SEM = asyncio.Semaphore(12)
+_GLOBAL_LIVE_GEO_BLOCKED_UNTIL: float = 0.0
+_GLOBAL_REST_GEO_BLOCKED_UNTIL: float = 0.0
+
+
+def _is_geo_blocked_err(err_lower: str) -> bool:
+    return (
+        "location is not supported" in err_lower
+        or "failed_precondition" in err_lower
+        or ("1007" in err_lower and "location" in err_lower)
+    )
 
 
 async def _lookup_factual_info_async(query: str) -> dict:
@@ -1535,6 +1545,9 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             sys_prompt = f"{sys_prompt}\n\n{hon_rule}"
             if extra_instruction:
                 sys_prompt = f"{sys_prompt}\n\n{extra_instruction}"
+            global _GLOBAL_REST_GEO_BLOCKED_UNTIL
+            if time.monotonic() < _GLOBAL_REST_GEO_BLOCKED_UNTIL:
+                return ""
             contents = list(initial_contents)
             for round_idx in range(3):
                 round_resp = None
@@ -1562,6 +1575,10 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 break
                         except Exception as loop_err:
                             err_l = repr(loop_err).lower()
+                            if _is_geo_blocked_err(err_l):
+                                _GLOBAL_REST_GEO_BLOCKED_UNTIL = time.monotonic() + 600.0
+                                live_logger.warning("[REST Tool Loop] region geo-blocked; cooling 600s for instant edge failover.")
+                                return ""
                             live_logger.debug(f"[REST Tool Loop {m_name} r={round_idx}] skipped: {loop_err}")
                             if any(tok in err_l for tok in ("api key not valid", "401", "403", "permission")):
                                 mark_gemini_key_rate_limited(api_key, 3600.0)
@@ -1670,20 +1687,27 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     extra_instruction=extra_post_tool_rule,
                 )
 
-                # Only fall through to chat_with_mentor if keys are still healthy (avoid duplicate 429 retries)
-                if not reply_text and has_healthy_gemini_key():
-                    reply_raw = await asyncio.to_thread(
+                # Only fall through to chat_with_mentor if keys are still healthy and region isn't geo-blocked
+                used_offline_fallback = False
+                if not reply_text and has_healthy_gemini_key() and time.monotonic() >= _GLOBAL_REST_GEO_BLOCKED_UNTIL:
+                    chat_res = await asyncio.to_thread(
                         chat_with_mentor,
                         message=clean_u,
                         history=prior_hist,
                         profile=None,
                         active_tab=ctx_for_chat.get("activeTab"),
                         page_context=ctx_for_chat,
-                        return_meta=False,
+                        return_meta=True,
                     )
+                    if isinstance(chat_res, tuple):
+                        reply_raw, used_live = chat_res
+                        used_offline_fallback = not bool(used_live)
+                    else:
+                        reply_raw = chat_res
                     reply_text = (reply_raw or "").split("|||")[0].strip()
 
                 if not reply_text:
+                    used_offline_fallback = True
                     reply_raw = generate_smart_fallback_reply(
                         message=clean_u,
                         history=prior_hist,
@@ -1715,7 +1739,10 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 output_tx_in_turn = False
                 last_activity_mono = time.monotonic()
 
-                tts_res = await synthesize_puck_pcm(reply_text)
+                now_mono = time.monotonic()
+                geo_blocked_now = now_mono < max(_GLOBAL_LIVE_GEO_BLOCKED_UNTIL, _GLOBAL_REST_GEO_BLOCKED_UNTIL)
+                should_edge_upgrade = bool(used_offline_fallback and not pre_executed_summary)
+                tts_res = None if (geo_blocked_now and should_edge_upgrade) else await synthesize_puck_pcm(reply_text)
                 if (
                     websocket.client_state == WebSocketState.DISCONNECTED
                     or (client_turn_id > 0 and active_client_turn_id > client_turn_id)
@@ -1727,6 +1754,10 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     "text": reply_text,
                     "turn_id": this_turn,
                 }
+                if geo_blocked_now:
+                    tx_pkt["geo_blocked"] = True
+                if should_edge_upgrade:
+                    tx_pkt["edge_upgrade"] = True
                 if client_turn_id > 0:
                     tx_pkt["client_turn_id"] = client_turn_id
                 await websocket.send_json(tx_pkt)
@@ -1742,6 +1773,10 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
                 if websocket.client_state != WebSocketState.DISCONNECTED:
                     tc_pkt = {"type": "turn_complete", "turn_id": this_turn}
+                    if geo_blocked_now:
+                        tc_pkt["geo_blocked"] = True
+                    if should_edge_upgrade:
+                        tc_pkt["edge_upgrade"] = True
                     if client_turn_id > 0:
                         tc_pkt["client_turn_id"] = client_turn_id
                     await websocket.send_json(tc_pkt)
@@ -1943,16 +1978,17 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             await _deliver_fallback_audio_turn(captured_pcm, req_voice_seq=req_voice_seq)
 
         async def ensure_live_session():
+            global _GLOBAL_LIVE_GEO_BLOCKED_UNTIL
             nonlocal session_cm, session, connected_model, gemini_reader_task, live_quota_cooldown_until, last_activity_mono
             if session is not None and not is_gemini_ws_closed(session):
                 return session
-            if time.monotonic() < live_quota_cooldown_until:
+            if time.monotonic() < max(live_quota_cooldown_until, _GLOBAL_LIVE_GEO_BLOCKED_UNTIL):
                 return None
 
             async with session_lifecycle_lock:
                 if session is not None and not is_gemini_ws_closed(session):
                     return session
-                if time.monotonic() < live_quota_cooldown_until:
+                if time.monotonic() < max(live_quota_cooldown_until, _GLOBAL_LIVE_GEO_BLOCKED_UNTIL):
                     return None
 
                 # Clean up any dead upstream handle before opening fresh session (bounded 1.2s so hung sockets never stall)
@@ -1991,10 +2027,17 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             return session
                         except Exception as conn_err:
                             last_error = f"{type(conn_err).__name__}: {conn_err}"
+                            err_l = last_error.lower()
+                            if _is_geo_blocked_err(err_l):
+                                _GLOBAL_LIVE_GEO_BLOCKED_UNTIL = time.monotonic() + 600.0
+                                live_quota_cooldown_until = _GLOBAL_LIVE_GEO_BLOCKED_UNTIL
+                                live_logger.warning(
+                                    "[DAS Live Proxy] Upstream Live region geo-blocked; cooling 600s for instant failover."
+                                )
+                                return None
                             live_logger.warning(
                                 f"[DAS Live Proxy] key#{key_index} model '{model_name}' connect failed: {last_error}"
                             )
-                            err_l = last_error.lower()
                             if any(tok in err_l for tok in ("1011", "exhausted", "quota", "429")):
                                 mark_gemini_key_rate_limited(api_key, 45.0)
                                 key_exhausted_or_timed_out = True

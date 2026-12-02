@@ -700,6 +700,7 @@ class AudioEngine {
   private playingUntilPerfMs: number = 0;
   private echoGuardUntilPerfMs: number = 0;
   private ttsSpeakSeq: number = 0;
+  private renderTtsGeoBlockedUntil: number = 0;
   private nextPlayTime: number = 0;
   private activeSources: AudioBufferSourceNode[] = [];
   private micStream: MediaStream | null = null;
@@ -1358,21 +1359,30 @@ class AudioEngine {
     for (const raw of texts) {
       const cleaned = this.normalizePuckTtsText(raw);
       if (!cleaned || this.prefetchedTtsCache.has(cleaned)) continue;
+      if (Date.now() < this.renderTtsGeoBlockedUntil) break;
       try {
         const resp = await fetch(`${effectiveApiBase}/api/voice/tts`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: cleaned, voice: "Puck" }),
         });
-        if (!resp.ok) continue;
+        if (!resp.ok) break;
         const data = await resp.json();
+        if (data?.geo_blocked) {
+          this.renderTtsGeoBlockedUntil = Date.now() + 180_000;
+          break;
+        }
         if (data?.status === "ok" && data?.pcm_base64) {
           this.prefetchedTtsCache.set(cleaned, {
             pcm_base64: data.pcm_base64,
             sample_rate: Number(data.sample_rate) || 24000,
           });
+        } else {
+          break;
         }
-      } catch {}
+      } catch {
+        break;
+      }
     }
   }
 
@@ -1433,7 +1443,12 @@ class AudioEngine {
 
     const canUseSameOriginEdge =
       typeof window !== "undefined" &&
-      Boolean(window.location?.hostname?.endsWith(".vercel.app"));
+      !isLocalDev &&
+      Boolean(
+        window.location?.hostname &&
+        window.location.hostname !== "localhost" &&
+        window.location.hostname !== "127.0.0.1"
+      );
 
     const tryTtsEndpoint = async (url: string, timeoutMs: number): Promise<boolean> => {
       const localAc = new AbortController();
@@ -1462,6 +1477,9 @@ class AudioEngine {
             (options?.shouldContinue && !options.shouldContinue())
           ) {
             return false;
+          }
+          if (data?.geo_blocked && url.includes("/api/voice/tts")) {
+            this.renderTtsGeoBlockedUntil = Date.now() + 180_000;
           }
           if (data?.status === "ok" && data?.pcm_base64) {
             const sr = Number(data.sample_rate) || 24000;
@@ -1502,17 +1520,36 @@ class AudioEngine {
 
     // Tier 1: Always hit backend /api/voice/tts FIRST so EVERY user hears genuine gemini-3.8-live Puck voice
     const liveTtsTimeoutMs = Math.max(9500, Math.min(20000, Math.round(cleaned.length * 16 + 5000)));
-    if (await tryTtsEndpoint(`${effectiveApiBase}/api/voice/tts`, liveTtsTimeoutMs)) {
-      return true;
+    const skipGeoBlockedRender =
+      canUseSameOriginEdge && Date.now() < this.renderTtsGeoBlockedUntil;
+    if (!skipGeoBlockedRender) {
+      if (await tryTtsEndpoint(`${effectiveApiBase}/api/voice/tts`, liveTtsTimeoutMs)) {
+        return true;
+      }
     }
 
     if (speakSeq !== this.ttsSpeakSeq || options?.signal?.aborted || (options?.shouldContinue && !options.shouldContinue())) {
       return false;
     }
 
-    // Tier 2: Connected Live WebSocket speakVerbatim (still genuine gemini-3.8-live Puck)
+    // Tier 2: Vercel US same-origin /api/edge-tts fallback (genuine Gemini 3.8 Puck PCM, zero Render geo-block)
+    if (canUseSameOriginEdge) {
+      if (await tryTtsEndpoint("/api/edge-tts", 11000)) {
+        return true;
+      }
+    }
+
+    if (speakSeq !== this.ttsSpeakSeq || options?.signal?.aborted || (options?.shouldContinue && !options.shouldContinue())) {
+      return false;
+    }
+
+    // Tier 3: Connected Live WebSocket speakVerbatim (only when upstream Live WS is not geo-blocked)
     const liveSock = typeof window !== "undefined" ? (window as any).dasSocket : null;
-    if (liveSock?.isSocketConnected && typeof liveSock.speakVerbatim === "function") {
+    if (
+      liveSock?.isSocketConnected &&
+      !liveSock?.isUpstreamGeoBlocked &&
+      typeof liveSock.speakVerbatim === "function"
+    ) {
       if (this.audioCtx && this.audioCtx.state !== "running") {
         this.pendingUnlockSpeech = { text: cleaned, apiBase: effectiveApiBase };
         return false;
@@ -1520,13 +1557,6 @@ class AudioEngine {
       options?.onPlaybackStart?.();
       liveSock.speakVerbatim(cleaned);
       return true;
-    }
-
-    // Tier 3: Emergency Vercel edge-tts fallback ONLY if Render backend + Live WS are both unreachable
-    if (canUseSameOriginEdge) {
-      if (await tryTtsEndpoint("/api/edge-tts", 7500)) {
-        return true;
-      }
     }
 
     if (this.audioCtx && this.audioCtx.state !== "running") {

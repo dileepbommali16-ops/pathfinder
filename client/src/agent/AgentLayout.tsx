@@ -529,7 +529,12 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const canUseSameOriginEdge =
         typeof window !== "undefined" &&
-        Boolean(window.location?.hostname?.endsWith(".vercel.app"));
+        !Boolean((import.meta as any).env?.DEV) &&
+        Boolean(
+          window.location?.hostname &&
+          window.location.hostname !== "localhost" &&
+          window.location.hostname !== "127.0.0.1"
+        );
 
       const endpoints = [
         ...(canUseSameOriginEdge ? [{ url: "/api/edge-chat", timeoutMs: 6000 }] : []),
@@ -600,11 +605,21 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     ensureSocketConnectedRef.current();
 
     let settled = false;
+    let restReplyStarted = false;
     let timerId: number | null = null;
+    const canUseSameOriginEdgeTurn =
+      typeof window !== "undefined" &&
+      !Boolean((import.meta as any).env?.DEV) &&
+      Boolean(
+        window.location?.hostname &&
+        window.location.hostname !== "localhost" &&
+        window.location.hostname !== "127.0.0.1"
+      );
     const cleanup = () => {
       settled = true;
       if (timerId !== null) window.clearTimeout(timerId);
       unsubSocket();
+      unsubEdgeUpgrade();
       if (askCoachUnbindRef.current === cleanup) {
         askCoachUnbindRef.current = null;
       }
@@ -614,6 +629,16 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       restTtsAbortRef.current = null;
       cleanup();
     });
+    const unsubEdgeUpgrade = canUseSameOriginEdgeTurn
+      ? dasSocket.onEdgeUpgrade(() => {
+          if (settled || askCoachNonceRef.current !== nonce) return;
+          if (timerId !== null) {
+            window.clearTimeout(timerId);
+            timerId = null;
+          }
+          void deliverRestReply();
+        })
+      : () => {};
     askCoachUnbindRef.current = cleanup;
 
     const latestTranscript = (transcriptRef.current || "").trim();
@@ -753,6 +778,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const deliverRestReply = async () => {
+      if (restReplyStarted || settled || askCoachNonceRef.current !== nonce) return;
+      restReplyStarted = true;
       const replyText = await requestRestCoachReply(queryText, ctx, priorHistory);
       const cleanReply = cleanHudReplyText(replyText);
       if (
