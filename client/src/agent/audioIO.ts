@@ -1578,10 +1578,24 @@ class AudioEngine {
         const onAbort = () => finish(false);
         options?.signal?.addEventListener("abort", onAbort, { once: true });
         const watchdog = window.setTimeout(() => finish(false), 2600);
-        directLiveSock.speakVerbatim(cleaned, "coach_read", () => {
-          options?.onPlaybackStart?.();
-          finish(true);
-        });
+        directLiveSock.speakVerbatim(
+          cleaned,
+          "coach_read",
+          () => {
+            if (
+              speakSeq !== this.ttsSpeakSeq ||
+              options?.signal?.aborted ||
+              (options?.shouldContinue && !options.shouldContinue())
+            ) {
+              finish(false);
+              return;
+            }
+            options?.onPlaybackStart?.();
+            finish(true);
+          },
+          () => finish(false),
+          true
+        );
       });
       if (liveStarted) return true;
       if (speakSeq !== this.ttsSpeakSeq || options?.signal?.aborted || (options?.shouldContinue && !options.shouldContinue())) {
@@ -1890,8 +1904,10 @@ class AudioEngine {
   }
 
   // Clear audio queue immediately when user genuinely interrupts DAS or starts a new turn
-  public clearAudioQueue() {
-    this.ttsSpeakSeq++;
+  public clearAudioQueue(invalidatePendingSpeak = true) {
+    if (invalidatePendingSpeak) {
+      this.ttsSpeakSeq++;
+    }
     if (this.underrunResetTimer !== null) {
       window.clearTimeout(this.underrunResetTimer);
       this.underrunResetTimer = null;

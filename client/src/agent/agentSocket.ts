@@ -40,8 +40,20 @@ class DasAgentSocket {
   private isFetchingLiveToken = false;
   private liveTokenAbort: AbortController | null = null;
   private pendingSpeakStartCb: (() => void) | null = null;
+  private pendingSpeakFailCb: (() => void) | null = null;
   private verbatimExpectedText: string | null = null;
   private edgeUpgradeObservers = new Set<() => void>();
+
+  private failPendingSpeakStart() {
+    this.pendingSpeakStartCb = null;
+    const failCb = this.pendingSpeakFailCb;
+    this.pendingSpeakFailCb = null;
+    if (failCb) {
+      try {
+        failCb();
+      } catch { }
+    }
+  }
 
   public get isDirectLiveConnected(): boolean {
     return this.isDirectGoogle && this.isSocketConnected;
@@ -231,7 +243,7 @@ class DasAgentSocket {
     this.activeTranscriptTurnId = null;
     this.currentAgentTranscript = "";
     this.pendingTranscriptSync = false;
-    this.pendingSpeakStartCb = null;
+    this.failPendingSpeakStart();
     this.verbatimExpectedText = null;
     this.audioChunksInTurn = 0;
     audioEngine.clearAudioQueue();
@@ -1306,6 +1318,7 @@ CORE AUTONOMOUS CAPABILITIES:
               if (this.pendingSpeakStartCb) {
                 const startCb = this.pendingSpeakStartCb;
                 this.pendingSpeakStartCb = null;
+                this.pendingSpeakFailCb = null;
                 try {
                   startCb();
                 } catch { }
@@ -1353,12 +1366,10 @@ CORE AUTONOMOUS CAPABILITIES:
 
         if (data.serverContent?.turnComplete) {
           const completedVerbatim = this.verbatimExpectedText;
-          if (this.pendingSpeakStartCb) {
-            const cb = this.pendingSpeakStartCb;
-            this.pendingSpeakStartCb = null;
-            try {
-              cb();
-            } catch { }
+          // If turn completed without any audio chunk ever confirming playback, fail the pending start
+          // so callers (e.g. speakTextPuckOrLocal) immediately fall back to HTTP Puck TTS instead of assuming audio played.
+          if (this.pendingSpeakStartCb || this.pendingSpeakFailCb) {
+            this.failPendingSpeakStart();
           }
           this.verbatimExpectedText = null;
           if (this.muteUntilNextSend) {
@@ -1395,7 +1406,7 @@ CORE AUTONOMOUS CAPABILITIES:
         }
 
         if (data.serverContent?.interrupted) {
-          this.pendingSpeakStartCb = null;
+          this.failPendingSpeakStart();
           this.verbatimExpectedText = null;
           this.clearTurnWatchdog();
           this.audioChunksInTurn = 0;
@@ -1511,9 +1522,10 @@ CORE AUTONOMOUS CAPABILITIES:
 
     ws.onerror = () => {
       if (mySeq !== this.connSeq) return;
+      const wasConnected = this.isConnected;
       this.isConnected = false;
       this.savedOnStatusChange?.(false);
-      if (this.isDirectGoogle) {
+      if (this.isDirectGoogle && !wasConnected) {
         this.directLiveFailedUntil = Date.now() + 90_000;
       }
       this.savedOnTranscript?.("Connecting to DAS Core...");
@@ -1527,6 +1539,8 @@ CORE AUTONOMOUS CAPABILITIES:
       this.activeAudioTurnId = null;
       this.audioChunksInTurn = 0;
       this.awaitingNextTurn = true;
+      this.failPendingSpeakStart();
+      this.verbatimExpectedText = null;
       this.savedOnStatusChange?.(false);
       if (this.renderPingTimer) {
         window.clearInterval(this.renderPingTimer);
@@ -1760,9 +1774,19 @@ CORE AUTONOMOUS CAPABILITIES:
     this.sendTextCommand(query);
   }
 
-  public speakVerbatim(text: string, mode = "coach_read", onPlaybackStart?: () => void) {
+  public speakVerbatim(
+    text: string,
+    mode = "coach_read",
+    onPlaybackStart?: () => void,
+    onPlaybackFailed?: () => void,
+    preservePendingSpeak = false
+  ) {
     const cleaned = text.trim();
-    if (!cleaned) return;
+    if (!cleaned) {
+      onPlaybackFailed?.();
+      return;
+    }
+    this.failPendingSpeakStart();
     this.muteUntilNextSend = false;
     this.cancelTtsFallback();
     this.audioChunksInTurn = 0;
@@ -1772,13 +1796,14 @@ CORE AUTONOMOUS CAPABILITIES:
     this.isSpeakingTurn = false;
     this.awaitingNextTurn = false;
     this.pendingSpeakStartCb = onPlaybackStart || null;
+    this.pendingSpeakFailCb = onPlaybackFailed || null;
     this.verbatimExpectedText = this.isDirectGoogle ? cleaned : null;
     audioEngine.unlockAudio();
-    audioEngine.clearAudioQueue();
+    audioEngine.clearAudioQueue(!preservePendingSpeak);
 
     if (!this.isSocketConnected || !this.ws) {
-      this.pendingSpeakStartCb = null;
       this.verbatimExpectedText = null;
+      this.failPendingSpeakStart();
       return;
     }
 
@@ -1795,8 +1820,8 @@ CORE AUTONOMOUS CAPABILITIES:
         this.ws.send(JSON.stringify({ type: "speak_verbatim", text: cleaned, mode }));
       }
     } catch {
-      this.pendingSpeakStartCb = null;
       this.verbatimExpectedText = null;
+      this.failPendingSpeakStart();
     }
   }
 
@@ -1951,7 +1976,7 @@ CORE AUTONOMOUS CAPABILITIES:
     this.activeAudioTurnId = null;
     this.audioChunksInTurn = 0;
     this.pendingTranscriptSync = false;
-    this.pendingSpeakStartCb = null;
+    this.failPendingSpeakStart();
     this.verbatimExpectedText = null;
     this.clearPostToolRescueTimer();
     this.clearAudioRescueTimer();

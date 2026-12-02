@@ -1158,6 +1158,58 @@ class TestAPIEndpoints(unittest.TestCase):
             self.assertEqual(rm.status_code, 200, rm.text)
             self.assertEqual(len(rm.json()["weekly_actions"]), 6)
 
+    def test_structured_ai_continues_to_next_relay_model_on_invalid_json_but_stops_on_relay_outage(self):
+        import os
+        import time
+        from unittest.mock import patch
+        from backend import gemini_engine as ge
+        from backend.models import CohortInsight
+
+        prev_until = ge._GEMINI_DIRECT_GEO_BLOCKED_UNTIL
+        try:
+            ge._GEMINI_DIRECT_GEO_BLOCKED_UNTIL = time.monotonic() + 600.0
+            calls = []
+
+            def fake_rest_invalid_then_valid(model, **_kwargs):
+                calls.append(model)
+                if len(calls) == 1:
+                    return '{"headline": "missing required summary and actions"}'
+                return '{"headline": "Recovered Model 2", "summary": "Valid schema.", "actions": ["Act 1"]}'
+
+            with patch.dict(
+                os.environ,
+                {"ENVIRONMENT": "production", "JWT_SECRET": "unit-secret", "GEMINI_API_KEY": "test-key"},
+                clear=False,
+            ), patch.object(ge, "_refresh_candidate_models", return_value=["model-a", "model-b"]), patch.object(
+                ge, "call_gemini_rest", side_effect=fake_rest_invalid_then_valid
+            ), patch.object(ge, "get_gemini_client") as mock_sdk:
+                res = ge.generate_structured_ai("prompt", CohortInsight)
+                self.assertEqual(res.headline, "Recovered Model 2")
+                self.assertEqual(calls, ["model-a", "model-b"])
+                mock_sdk.return_value.models.generate_content.assert_not_called()
+
+            outage_calls = []
+
+            def fake_rest_outage(model, **_kwargs):
+                outage_calls.append(model)
+                raise RuntimeError("HTTP 503 relay busy")
+
+            with patch.dict(
+                os.environ,
+                {"ENVIRONMENT": "production", "JWT_SECRET": "unit-secret", "GEMINI_API_KEY": "test-key"},
+                clear=False,
+            ), patch.object(ge, "_refresh_candidate_models", return_value=["model-a", "model-b"]), patch.object(
+                ge, "call_gemini_rest", side_effect=fake_rest_outage
+            ), patch.object(ge, "get_gemini_client") as mock_sdk:
+                out_obj, out_model, out_err = ge.generate_strict_json_evaluation("prompt", CohortInsight, "sys")
+                self.assertIsNone(out_obj)
+                self.assertIsNone(out_model)
+                self.assertIn("503", out_err or "")
+                self.assertEqual(outage_calls, ["model-a"])
+                mock_sdk.return_value.models.generate_content.assert_not_called()
+        finally:
+            ge._GEMINI_DIRECT_GEO_BLOCKED_UNTIL = prev_until
+
 
 if __name__ == "__main__":
     unittest.main()

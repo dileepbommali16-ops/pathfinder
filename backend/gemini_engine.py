@@ -1829,6 +1829,7 @@ def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Opti
     if api_keys and rest_parts is not None:
         for model in _refresh_candidate_models(3):
             tried_keys: set[str] = set()
+            relay_wide_failure = False
             while True:
                 remaining = t_deadline - time.perf_counter()
                 if remaining <= 0.8:
@@ -1849,15 +1850,10 @@ def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Opti
                         timeout_sec=min(14.0 if relay_enabled else 6.5, remaining),
                         response_mime_type="application/json",
                     )
-                    raw_dict = _extract_json_object(text or "")
-                    if raw_dict is not None:
-                        promote_gemini_key(cur_key)
-                        promote_gemini_model(model)
-                        return schema.model_validate(raw_dict)
-                    break
                 except Exception as exc:
                     err_low = str(exc).lower()
                     if relay_enabled and _GEMINI_DIRECT_GEO_BLOCKED_UNTIL > time.monotonic():
+                        relay_wide_failure = True
                         _handle_gemini_error(model, exc, "[Structured AI] Relay", api_key=cur_key)
                         break
                     if any(tok in err_low for tok in ("api key not valid", "401", "403", "permission")):
@@ -1871,7 +1867,20 @@ def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Opti
                             continue
                     _handle_gemini_error(model, exc, "[Structured AI] REST", api_key=cur_key)
                     break
-            if relay_enabled and _GEMINI_DIRECT_GEO_BLOCKED_UNTIL > time.monotonic():
+
+                raw_dict = _extract_json_object(text or "")
+                if raw_dict is not None:
+                    try:
+                        validated = schema.model_validate(raw_dict)
+                        promote_gemini_key(cur_key)
+                        promote_gemini_model(model)
+                        return validated
+                    except Exception as val_exc:
+                        logger.warning(f"[Structured AI] Schema validation failed for '{model}': {val_exc}")
+                else:
+                    logger.warning(f"[Structured AI] Invalid/unparseable JSON returned by '{model}'; trying next model.")
+                break
+            if relay_wide_failure:
                 break
 
     client = get_gemini_client()
@@ -1951,6 +1960,7 @@ def generate_strict_json_evaluation(
     if rest_parts is not None:
         for model in _refresh_candidate_models(3):
             tried_keys: set[str] = set()
+            relay_wide_failure = False
             while True:
                 remaining = t_deadline - time.perf_counter()
                 if remaining <= 0.8:
@@ -1972,16 +1982,10 @@ def generate_strict_json_evaluation(
                         timeout_sec=min(14.0 if relay_enabled else 6.5, remaining),
                         response_mime_type="application/json",
                     )
-                    raw_dict = _extract_json_object(text or "")
-                    if raw_dict is not None:
-                        promote_gemini_key(cur_key)
-                        promote_gemini_model(model)
-                        return schema.model_validate(raw_dict), model, None
-                    last_error = f"{model}: unparseable JSON"
-                    break
                 except Exception as exc:
                     err_low = str(exc).lower()
                     if relay_enabled and _GEMINI_DIRECT_GEO_BLOCKED_UNTIL > time.monotonic():
+                        relay_wide_failure = True
                         last_error = _handle_gemini_error(model, exc, "[Strict Evaluation] Relay", api_key=cur_key)
                         break
                     if any(tok in err_low for tok in ("api key not valid", "401", "403", "permission")):
@@ -1997,7 +2001,22 @@ def generate_strict_json_evaluation(
                             continue
                     last_error = _handle_gemini_error(model, exc, "[Strict Evaluation] REST", api_key=cur_key)
                     break
-            if relay_enabled and _GEMINI_DIRECT_GEO_BLOCKED_UNTIL > time.monotonic():
+
+                raw_dict = _extract_json_object(text or "")
+                if raw_dict is not None:
+                    try:
+                        validated = schema.model_validate(raw_dict)
+                        promote_gemini_key(cur_key)
+                        promote_gemini_model(model)
+                        return validated, model, None
+                    except Exception as val_exc:
+                        last_error = f"{model}: schema validation failed: {val_exc}"
+                        logger.warning(f"[Strict Evaluation] Schema validation failed for '{model}': {val_exc}")
+                else:
+                    last_error = f"{model}: unparseable JSON"
+                    logger.warning(f"[Strict Evaluation] Unparseable JSON from '{model}'; trying next model.")
+                break
+            if relay_wide_failure:
                 break
 
     # 2. SDK path (required for binary PDF bytes or secondary retry if budget remains)

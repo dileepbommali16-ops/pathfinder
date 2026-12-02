@@ -582,6 +582,8 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     }
     return DEFAULT_STUDENT_PROFILE;
   });
+  const profileRef = useRef<StudentProfileState>(profile);
+  profileRef.current = profile;
 
   const [isDemoProfile, setIsDemoProfile] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
@@ -1446,6 +1448,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
   const handleSaveProfile = async (updated: StudentProfileState) => {
     const profileToSave = { ...updated, email: updated.email || email };
+    profileRef.current = profileToSave;
     setProfile(profileToSave);
     setIsDemoProfile(false);
     localStorage.setItem("pathfinder_profile_draft", JSON.stringify(profileToSave));
@@ -1547,7 +1550,9 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       const rawAts =
         overrides?.atsScore !== undefined
           ? overrides.atsScore
-          : (resumeFeedback?.score ?? p.atsScore ?? null);
+          : resumeFeedback?.score && resumeFeedback.score > 0
+            ? resumeFeedback.score
+            : (p.atsScore ?? null);
       const effectiveAts = rawAts != null && Number(rawAts) > 0 ? Number(rawAts) : null;
       const effectiveGithubScore =
         overrides?.githubScore !== undefined
@@ -1633,7 +1638,9 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         const rawFallbackAts =
           overrides?.atsScore !== undefined
             ? overrides.atsScore
-            : (resumeFeedback?.score ?? p.atsScore ?? null);
+            : resumeFeedback?.score && resumeFeedback.score > 0
+              ? resumeFeedback.score
+              : (p.atsScore ?? null);
         const safeFallbackAts =
           rawFallbackAts != null && Number(rawFallbackAts) > 0 ? Number(rawFallbackAts) : null;
         fallbackPredict(
@@ -2205,6 +2212,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   const [isAnalyzingResume, setIsAnalyzingResume] = useState(false);
 
   const handleAnalyzeResume = async (file: File | null, text: string) => {
+    const scanLoginSeq = loginSeqRef.current;
     setIsAnalyzingResume(true);
     try {
       const formData = new FormData();
@@ -2219,13 +2227,19 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         },
         60000
       );
+      if (loginSeqRef.current !== scanLoginSeq) return;
       if (resp.ok) {
         const data = await resp.json();
+        if (loginSeqRef.current !== scanLoginSeq) return;
         setResumeFeedback(data);
         toast.success("Senior Hiring Manager ATS audit complete!");
         if (typeof data?.score === "number" && data.score > 0) {
           recordProgressEvent("ats", data.score, "ATS resume scan", file?.name || "Pasted resume text");
-          const nextProfile = { ...profile, atsScore: data.score };
+          const nextProfile: StudentProfileState = {
+            ...profileRef.current,
+            atsScore: data.score,
+          };
+          profileRef.current = nextProfile;
           setProfile(nextProfile);
           localStorage.setItem("pathfinder_profile_draft", JSON.stringify(nextProfile));
           fetchPrediction(nextProfile, { atsScore: data.score });
@@ -2238,13 +2252,18 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
             errDetail = errJson.detail;
           }
         } catch { }
-        toast.error(errDetail);
+        if (loginSeqRef.current === scanLoginSeq) {
+          toast.error(errDetail);
+        }
       }
     } catch (err) {
+      if (loginSeqRef.current !== scanLoginSeq) return;
       console.warn("Resume analysis warning:", err);
       toast.error("Resume scanner timed out or backend is waking up. Please try again in a few seconds.");
     } finally {
-      setIsAnalyzingResume(false);
+      if (loginSeqRef.current === scanLoginSeq) {
+        setIsAnalyzingResume(false);
+      }
     }
   };
 

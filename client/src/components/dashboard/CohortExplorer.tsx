@@ -169,10 +169,17 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
             <p className="mt-2 text-xs leading-relaxed text-[#A1A1AA] sm:text-sm">
               {viewMode === "explorer"
                 ? (() => {
-                    const branchCount =
-                      analytics?.branch_distribution?.length ||
-                      branches.filter((b) => b !== "All").length;
-                    return `Based on a 972-record synthetic placement dataset, generated to demonstrate the pipeline, across ${branchCount} engineering ${branchCount === 1 ? "branch" : "branches"}`;
+                    const totalBranches = branches.filter((b) => b !== "All").length;
+                    const filteredBranches =
+                      analytics?.branch_distribution?.length ?? totalBranches;
+                    const isFiltered =
+                      filters.year !== 0 ||
+                      filters.branch !== "All" ||
+                      filters.gender !== "All" ||
+                      filters.skill !== "All";
+                    return isFiltered
+                      ? `Showing ${filteredBranches} matching engineering ${filteredBranches === 1 ? "branch" : "branches"} from the 972-record synthetic placement dataset (${totalBranches} branches total)`
+                      : `Based on a 972-record synthetic placement dataset, generated to demonstrate the pipeline, across ${totalBranches} engineering ${totalBranches === 1 ? "branch" : "branches"}`;
                   })()
                 : "Structured summary tables, branch rollups, and CSV exports across all filtered cohort records"}
             </p>
