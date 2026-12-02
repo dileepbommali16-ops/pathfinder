@@ -888,7 +888,7 @@ def generate_smart_fallback_reply(
         return "I'm DAS, your assistant."
 
     if re.match(
-        r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what\s+(?:all\s+)?(?:can\s+you|do\s+you|you|will\s+you|you\s+will)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+you\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$",
+        r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)\s+(?:can|will)?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$",
         low_msg,
     ):
         addr = (

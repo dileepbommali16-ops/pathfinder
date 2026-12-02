@@ -700,7 +700,24 @@ class AudioEngine {
   private playingUntilPerfMs: number = 0;
   private echoGuardUntilPerfMs: number = 0;
   private ttsSpeakSeq: number = 0;
-  private renderTtsGeoBlockedUntil: number = 0;
+  private renderTtsGeoBlockedUntil: number = (() => {
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        const stored = Number(sessionStorage.getItem("das_render_tts_geo_until") || "0");
+        return Number.isFinite(stored) ? stored : 0;
+      }
+    } catch {}
+    return 0;
+  })();
+
+  private markRenderTtsGeoBlocked(durationMs = 300_000) {
+    this.renderTtsGeoBlockedUntil = Date.now() + durationMs;
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.setItem("das_render_tts_geo_until", String(this.renderTtsGeoBlockedUntil));
+      }
+    } catch {}
+  }
   private nextPlayTime: number = 0;
   private activeSources: AudioBufferSourceNode[] = [];
   private micStream: MediaStream | null = null;
@@ -1369,7 +1386,7 @@ class AudioEngine {
         if (!resp.ok) break;
         const data = await resp.json();
         if (data?.geo_blocked) {
-          this.renderTtsGeoBlockedUntil = Date.now() + 180_000;
+          this.markRenderTtsGeoBlocked(300_000);
           break;
         }
         if (data?.status === "ok" && data?.pcm_base64) {
@@ -1479,7 +1496,7 @@ class AudioEngine {
             return false;
           }
           if (data?.geo_blocked && url.includes("/api/voice/tts")) {
-            this.renderTtsGeoBlockedUntil = Date.now() + 180_000;
+            this.markRenderTtsGeoBlocked(300_000);
           }
           if (data?.status === "ok" && data?.pcm_base64) {
             const sr = Number(data.sample_rate) || 24000;

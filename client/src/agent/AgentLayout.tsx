@@ -129,7 +129,7 @@ function isAgentNameQuery(text: string): boolean {
 }
 
 function isCapabilitiesQuery(text: string): boolean {
-  return /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what\s+(?:all\s+)?(?:can\s+you|do\s+you|you|will\s+you|you\s+will)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+you\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$/i.test(
+  return /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)\s+(?:can|will)?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$/i.test(
     (text || "").trim()
   );
 }
@@ -537,7 +537,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         );
 
       const endpoints = [
-        ...(canUseSameOriginEdge ? [{ url: "/api/edge-chat", timeoutMs: 6000 }] : []),
+        ...(canUseSameOriginEdge ? [{ url: "/api/edge-chat", timeoutMs: 10500 }] : []),
         { url: `${API_BASE}/api/chat`, timeoutMs: 8000 },
       ];
 
@@ -680,8 +680,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         setTranscript(cleanText);
         presenterEngine.startTimedNarration(cleanText, () => audioEngine.getPlaybackProgressFraction());
       };
-      // Never leave the user stuck on "Thinking & Executing..." while waiting for remote TTS
-      revealCapId = window.setTimeout(revealTextOnce, 1200);
+      // Hold HUD text until Puck PCM actually begins playing (onPlaybackStart) so chat & voice start together;
+      // fall back to revealing text at 6.5s only if remote TTS fails or times out.
+      revealCapId = window.setTimeout(revealTextOnce, 6500);
       chatHistoryRef.current = [
         ...chatHistoryRef.current,
         { role: "assistant" as const, content: cleanText },

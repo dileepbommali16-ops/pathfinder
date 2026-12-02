@@ -229,7 +229,7 @@ export async function POST(request) {
 
     const history = Array.isArray(body?.history) ? body.history.slice(-8) : [];
     const guestName = honorific === "Guest" ? extractGuestName(message, history, pageContext, profile) : "";
-    const isPureHi = /^\s*(hi+|hello+|hey+|hai+|hlo+|yo+|namaste|good\s*(?:morning|afternoon|evening)|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?[\s!.,?]*$/i.test(
+    const isPureHi = /^\s*(?:das(?:\s+ai)?|(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste|good\s*(?:morning|afternoon|evening)|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?)[\s!.,?]*$/i.test(
       message
     );
     if (isPureHi) {
@@ -239,17 +239,47 @@ export async function POST(request) {
           ? guestName
             ? hasPriorTurns
               ? `Hi ${guestName}, I'm right here!`
-              : `Hi ${guestName}! How can I help you today?`
+              : `Hi ${guestName}! What can I do for you?`
             : hasPriorTurns
-              ? "Hi there! Tell me your name once and I'll remember it throughout your session!"
-              : "Hi! Welcome to Pathfinder! May I know your name?"
+              ? "Hi there! What can I do for you? Tell me your name once and I'll remember it!"
+              : "Hi! What can I do for you? May I know your name?"
           : hasPriorTurns
             ? `Hi ${honorific}, I'm here!`
-            : `Hi ${honorific}! What's up?`;
+            : `Hi ${honorific}! What can I do for you?`;
       return Response.json({
         status: "ok",
         reply: hiReply,
         model: "deterministic-hi-rule",
+        honorific,
+        provider: "vercel-fluid-gemini",
+      });
+    }
+
+    const isAgentName = /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)[\s!.,?]*$/i.test(
+      message
+    );
+    if (isAgentName) {
+      return Response.json({
+        status: "ok",
+        reply: "I'm DAS, your assistant.",
+        model: "deterministic-name-rule",
+        honorific,
+        provider: "vercel-fluid-gemini",
+      });
+    }
+
+    const isCapabilities = /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)\s+(?:can|will)?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$/i.test(
+      message
+    );
+    if (isCapabilities) {
+      const capAddr = honorific === "Guest" ? guestName || "there" : honorific;
+      return Response.json({
+        status: "ok",
+        reply:
+          `I can handle the entire Pathfinder 2.0 platform hands-free for you, ${capAddr}. ` +
+          `I can present and explain all 6 slides live like a PPT while switching slides, scrolling, and spotlighting each section — from 01 Overview readiness and company radar, 02 ATS Resume Scanner and JD Tailor with Google X-Y-Z bullets, 03 Coding and Viva Arena with Company Mock Interviews and STAR Project Defense, 04 What-If ML Sliders and live GitHub Proof-of-Work audit, 05 6-Week Strategic Roadmap and 972-record dataset benchmarks, to 06 My Progress and Profile Settings. ` +
+          `I can also click any button, scroll, type, update your CGPA or profile live, run our 11-language online compiler to write, edit, fix, compile, and explain code, track your session progress, and answer real-world questions honestly.`,
+        model: "deterministic-capabilities-rule",
         honorific,
         provider: "vercel-fluid-gemini",
       });
@@ -299,69 +329,111 @@ export async function POST(request) {
       contents.push({ role: "user", parts: [{ text: message }] });
     }
 
-    const preferredModel = (process.env.GEMINI_MODEL || "gemini-3.1-flash-lite").trim();
-    const models = [...new Set([preferredModel, "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"])];
     const systemText = buildSystemPrompt(honorific, activeTab, profile, pageContext, guestName);
 
-    for (const apiKey of keys) {
-      for (const model of models) {
-        try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-          const resp = await fetch(url, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": apiKey,
-            },
-            signal: AbortSignal.timeout(4500),
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: systemText }] },
-              contents,
-              generationConfig: {
-                temperature: 0.3,
-                maxOutputTokens: 360,
-              },
-            }),
-          });
-          if (!resp.ok) {
-            const errTxt = await resp.text().catch(() => "");
-            if (resp.status === 429) {
-              markKeyRateLimited(apiKey, 600000);
-              console.warn(`[edge-chat] ${model} HTTP 429 quota failover (${errTxt.slice(0, 100)})`);
-              break;
-            }
-            console.warn(`[edge-chat] ${model} HTTP ${resp.status}: ${errTxt.slice(0, 160)}`);
-            if (resp.status === 401 || resp.status === 403 || (resp.status === 400 && /api key not valid/i.test(errTxt))) {
-              markKeyRateLimited(apiKey, 3600000);
-              break;
-            }
-            continue;
-          }
-          const data = await resp.json();
-          const parts = data?.candidates?.[0]?.content?.parts || [];
-          const reply = parts
-            .filter((p) => typeof p?.text === "string" && !p?.thought)
-            .map((p) => p.text)
-            .join("")
-            .trim();
-          if (reply) {
-            preferredKey = apiKey;
-            return Response.json({
-              status: "ok",
-              reply,
-              model,
-              honorific,
-              provider: "vercel-fluid-gemini",
-            });
-          }
-        } catch (err) {
-          if (err?.name === "TimeoutError" || err?.name === "AbortError") {
-            console.warn(`[edge-chat] ${model} timed out; trying fallback model.`);
-            continue;
-          }
-          console.warn(`[edge-chat] ${model} retry notice:`, err?.name || "request_failed");
-        }
+    const buildGenerationConfig = (model) => {
+      // Gemini 3.5 Flash-Lite & Gemini 4 models omit temperature and use thinkingLevel per official migration guide
+      if (/^gemini-3\.5-flash-lite$/i.test(model)) {
+        return {
+          maxOutputTokens: 512,
+          thinkingConfig: { thinkingLevel: "minimal" },
+        };
       }
+      if (/^gemini-4-/i.test(model)) {
+        return {
+          maxOutputTokens: 2048,
+          thinkingConfig: { thinkingLevel: "low" },
+        };
+      }
+      return {
+        temperature: 0.3,
+        maxOutputTokens: 420,
+      };
+    };
+
+    const callModelOnce = async (apiKey, model, timeoutMs) => {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemText }] },
+          contents,
+          generationConfig: buildGenerationConfig(model),
+        }),
+      });
+      if (!resp.ok) {
+        const errTxt = await resp.text().catch(() => "");
+        if (resp.status === 429) {
+          markKeyRateLimited(apiKey, 45000);
+          console.warn(`[edge-chat] ${model} HTTP 429 quota failover.`);
+        } else if (resp.status === 401 || resp.status === 403 || (resp.status === 400 && /api key not valid/i.test(errTxt))) {
+          markKeyRateLimited(apiKey, 3600000);
+        } else {
+          console.warn(`[edge-chat] ${model} HTTP ${resp.status}: ${errTxt.slice(0, 140)}`);
+        }
+        throw new Error(`${model}:HTTP_${resp.status}`);
+      }
+      const data = await resp.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const rawReply = parts
+        .filter((p) => typeof p?.text === "string" && !p?.thought)
+        .map((p) => p.text)
+        .join("")
+        .trim();
+      const reply = rawReply
+        .replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ")
+        .replace(/[*_`~#>]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!reply) throw new Error(`${model}:EMPTY`);
+      preferredKey = apiKey;
+      return { reply, model };
+    };
+
+    const key0 = keys[0];
+    const key1 = keys[1] || keys[0];
+    const key2 = keys[2] || key1;
+
+    // Wave 1: Parallel race fastest current models (~0.7s-1.5s, immune to single-model 503 spikes)
+    const wave1 = [
+      callModelOnce(key0, "gemini-3.5-flash-lite", 4500),
+      callModelOnce(key1, "gemini-3.1-flash-lite", 4500),
+    ];
+    try {
+      const winner = await Promise.any(wave1);
+      return Response.json({
+        status: "ok",
+        reply: winner.reply,
+        model: winner.model,
+        honorific,
+        provider: "vercel-fluid-gemini",
+      });
+    } catch {
+      // Proceed to Wave 2 uncongested fallback models
+    }
+
+    // Wave 2: Parallel race Gemini 4 Hydrogen + Gemma 4 31B + gemini-flash-latest
+    const wave2 = [
+      callModelOnce(key0, "gemini-4-hydrogen", 5500),
+      callModelOnce(key1, "gemma-4-31b-it", 5500),
+      callModelOnce(key2, "gemini-flash-latest", 5500),
+    ];
+    try {
+      const winner = await Promise.any(wave2);
+      return Response.json({
+        status: "ok",
+        reply: winner.reply,
+        model: winner.model,
+        honorific,
+        provider: "vercel-fluid-gemini",
+      });
+    } catch {
+      // All waves exhausted
     }
 
     return Response.json({ status: "unavailable", detail: "Upstream Gemini models temporarily busy." }, { status: 503 });

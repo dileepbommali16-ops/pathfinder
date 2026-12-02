@@ -36,7 +36,22 @@ class DasAgentSocket {
   public isConnected = false;
   public currentRole: UserHonorificRole = "guest";
   private upstreamGeoBlockedUntil = 0;
+  private directLiveFailedUntil = 0;
+  private isFetchingLiveToken = false;
+  private liveTokenAbort: AbortController | null = null;
   private edgeUpgradeObservers = new Set<() => void>();
+
+  private canUseSameOriginEdge(): boolean {
+    return (
+      typeof window !== "undefined" &&
+      !Boolean((import.meta as any).env?.DEV) &&
+      Boolean(
+        window.location?.hostname &&
+        window.location.hostname !== "localhost" &&
+        window.location.hostname !== "127.0.0.1"
+      )
+    );
+  }
 
   public get isSocketConnected(): boolean {
     return this.isConnected && this.ws?.readyState === WebSocket.OPEN;
@@ -261,6 +276,11 @@ class DasAgentSocket {
   }
 
   private closeExistingSocketOnly() {
+    this.isFetchingLiveToken = false;
+    if (this.liveTokenAbort) {
+      this.liveTokenAbort.abort();
+      this.liveTokenAbort = null;
+    }
     if (this.renderPingTimer) {
       window.clearInterval(this.renderPingTimer);
       this.renderPingTimer = null;
@@ -350,47 +370,110 @@ class DasAgentSocket {
     if (onCodeReady) this.savedOnCodeReady = onCodeReady;
 
     if (
-      this.ws &&
-      (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
+      this.isFetchingLiveToken ||
+      (this.ws &&
+        (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING))
     ) {
       return;
     }
 
     this.closeExistingSocketOnly();
     const mySeq = ++this.connSeq;
-    // Always route through the authenticated backend proxy (never embed raw Gemini API keys in client bundles)
-    this.isDirectGoogle = false;
-    {
-      const storedEmail =
-        typeof window !== "undefined" ? localStorage.getItem("userEmail") || "" : "";
-      const storedName =
-        typeof window !== "undefined" ? localStorage.getItem("userName") || "" : "";
-      const effectiveName = role === "guest" ? getRememberedGuestName() : storedName;
-      const qs = new URLSearchParams({ role });
-      if (storedEmail) qs.set("email", storedEmail);
-      const token =
-        typeof window !== "undefined"
-          ? localStorage.getItem("pathfinder_token") || sessionStorage.getItem("pathfinder_token") || ""
-          : "";
-      if (token) qs.set("token", token);
-      if (effectiveName) qs.set("name", effectiveName);
-      this.ws = new WebSocket(`${RENDER_WS_URL}?${qs.toString()}`);
 
-      // Guard against infinite CONNECTING hang during Render cold starts or mobile network handoffs
-      if (this.connectTimeoutTimer) window.clearTimeout(this.connectTimeoutTimer);
-      this.connectTimeoutTimer = window.setTimeout(() => {
-        this.connectTimeoutTimer = null;
-        if (mySeq !== this.connSeq || this.manualClose) return;
-        if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
-          if (typeof fetch !== "undefined") {
-            fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
+    // On Vercel production, mint a short-lived Ephemeral Token (/api/edge-live-token) so the browser
+    // connects DIRECTLY to models/gemini-3.8-live (streaming real-time 24kHz Puck voice + text together,
+    // zero API key exposure, zero Render Singapore geo-blocking). Falls back seamlessly to Render WS if unavailable.
+    if (this.canUseSameOriginEdge() && Date.now() >= this.directLiveFailedUntil) {
+      this.isFetchingLiveToken = true;
+      void (async () => {
+        const ac = new AbortController();
+        this.liveTokenAbort = ac;
+        const tid = window.setTimeout(() => ac.abort(), 3500);
+        try {
+          const resp = await fetch("/api/edge-live-token", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: ac.signal,
+          });
+          if (mySeq !== this.connSeq || this.manualClose) return;
+          if (resp.ok) {
+            const data = await resp.json().catch(() => null);
+            const tok = typeof data?.token === "string" ? data.token.trim() : "";
+            const wsBase =
+              typeof data?.ws_url === "string" && data.ws_url.startsWith("wss://")
+                ? data.ws_url
+                : "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
+            if (tok) {
+              this.isFetchingLiveToken = false;
+              if (this.liveTokenAbort === ac) this.liveTokenAbort = null;
+              this.isDirectGoogle = true;
+              const directWs = new WebSocket(`${wsBase}?access_token=${encodeURIComponent(tok)}`);
+              this.ws = directWs;
+              this.attachSocketHandlers(directWs, mySeq);
+              if (this.connectTimeoutTimer) window.clearTimeout(this.connectTimeoutTimer);
+              this.connectTimeoutTimer = window.setTimeout(() => {
+                this.connectTimeoutTimer = null;
+                if (mySeq !== this.connSeq || this.manualClose) return;
+                if (!this.isConnected) {
+                  this.directLiveFailedUntil = Date.now() + 90_000;
+                  this.forceReconnectNow();
+                }
+              }, 7000);
+              return;
+            }
           }
-          this.forceReconnectNow();
+        } catch {
+          // Fall back cleanly to Render WS below
+        } finally {
+          window.clearTimeout(tid);
+          if (this.liveTokenAbort === ac) this.liveTokenAbort = null;
+          this.isFetchingLiveToken = false;
         }
-      }, 12000);
+        if (mySeq !== this.connSeq || this.manualClose) return;
+        this.directLiveFailedUntil = Date.now() + 60_000;
+        this.openRenderSocket(role, mySeq);
+      })();
+      return;
     }
 
-    this.ws.onopen = () => {
+    this.openRenderSocket(role, mySeq);
+  }
+
+  private openRenderSocket(role: UserHonorificRole, mySeq: number) {
+    this.isDirectGoogle = false;
+    const storedEmail =
+      typeof window !== "undefined" ? localStorage.getItem("userEmail") || "" : "";
+    const storedName =
+      typeof window !== "undefined" ? localStorage.getItem("userName") || "" : "";
+    const effectiveName = role === "guest" ? getRememberedGuestName() : storedName;
+    const qs = new URLSearchParams({ role });
+    if (storedEmail) qs.set("email", storedEmail);
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("pathfinder_token") || sessionStorage.getItem("pathfinder_token") || ""
+        : "";
+    if (token) qs.set("token", token);
+    if (effectiveName) qs.set("name", effectiveName);
+    const renderWs = new WebSocket(`${RENDER_WS_URL}?${qs.toString()}`);
+    this.ws = renderWs;
+    this.attachSocketHandlers(renderWs, mySeq);
+
+    // Guard against infinite CONNECTING hang during Render cold starts or mobile network handoffs
+    if (this.connectTimeoutTimer) window.clearTimeout(this.connectTimeoutTimer);
+    this.connectTimeoutTimer = window.setTimeout(() => {
+      this.connectTimeoutTimer = null;
+      if (mySeq !== this.connSeq || this.manualClose) return;
+      if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
+        if (typeof fetch !== "undefined") {
+          fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
+        }
+        this.forceReconnectNow();
+      }
+    }, 12000);
+  }
+
+  private attachSocketHandlers(ws: WebSocket, mySeq: number) {
+    ws.onopen = () => {
       if (mySeq !== this.connSeq) return;
       if (this.connectTimeoutTimer) {
         window.clearTimeout(this.connectTimeoutTimer);
@@ -425,26 +508,34 @@ class DasAgentSocket {
         roleKey === "boss"
           ? `You are speaking directly with your creator, master architect, and owner, Bommali Dileep.
 - Always address him warmly, casually, and loyally as 'Boss' in every single reply.
-- Never call yourself 'co-pilot' or sound robotic. You are DAS, created by Dileep.
-- ONLY when Boss sends a pure standalone greeting ("Hi", "Hello", "Hey", "Hi baby") with NO question attached: say "Hi Boss! What's up?" once, and "Hi Boss, I'm here!" on subsequent standalone greetings. If Boss asks a question alongside "hi" (e.g. "hi who i am", "hi what is my college"), ALWAYS answer his actual question warmly and accurately!
-- You know everything about Boss Dileep, his family, his college, his mentors, and his life. Answer naturally, warmly, and proudly whenever he or anyone asks.`
+- Never call yourself 'co-pilot' or sound robotic. If asked your name ("What is your name?", "Who are you?"), reply ONLY: "I'm DAS, your assistant."
+- ONLY when Boss sends a pure standalone greeting ("Hi", "Hello", "Hello DAS", "das") with NO question attached: say "Hi Boss! What can I do for you?" once, and "Hi Boss, I'm here!" on subsequent standalone greetings. If Boss asks a question alongside "hi", ALWAYS answer his actual question warmly and accurately!
+- NEVER output emojis, markdown asterisks, hashes, or vibecoded symbols — speak in clean, natural plain sentences.`
           : roleKey === "madam"
             ? `You are speaking with a female visitor, evaluator, recruiter, or friend.
 - Always address her respectfully and politely as 'Madam'.
-- ONLY on a pure standalone greeting ("Hi", "Hello", "Hi baby") reply "Hi Madam! What's up?" (first) or "Hi Madam, I'm here!" (subsequent). If she asks a question after "hi", answer her question directly.
-- If she asks 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep." (No need for full name unless specifically asked).`
+- If asked your name, reply ONLY: "I'm DAS, your assistant."
+- ONLY on a pure standalone greeting ("Hi", "Hello", "das") reply "Hi Madam! What can I do for you?" (first) or "Hi Madam, I'm here!" (subsequent).
+- If she asks 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep."
+- NEVER output emojis or markdown symbols.`
             : roleKey === "guest"
               ? savedGuestName
                 ? `GUEST NAME MEMORY LOCKED: You are speaking with our guest visitor '${savedGuestName}'.
 - Always address them warmly as '${savedGuestName}' and NEVER ask for their name again! NEVER call them 'Boss'.
-- If they ask 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep."`
+- If asked your name, reply ONLY: "I'm DAS, your assistant."
+- If they ask 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep."
+- NEVER output emojis or markdown symbols.`
                 : `You are speaking with a welcome guest visitor.
-- Greet them warmly and ask their name once if they haven't shared it yet; once they tell you their name, remember it permanently and NEVER ask a second time! NEVER call them 'Boss'.
-- If they ask 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep."`
+- If asked your name, reply ONLY: "I'm DAS, your assistant."
+- On a pure greeting say "Hi! What can I do for you? May I know your name?". Once they share their name, remember it permanently and NEVER ask again! NEVER call them 'Boss'.
+- If they ask 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep."
+- NEVER output emojis or markdown symbols.`
               : `You are speaking with a male visitor, evaluator, recruiter, or friend.
 - Always address him respectfully and politely as 'Sir'.
-- ONLY on a pure standalone greeting ("Hi", "Hello", "Hi baby") reply "Hi Sir! What's up?" (first) or "Hi Sir, I'm here!" (subsequent). If he asks a question after "hi", answer his question directly.
-- If he asks 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep." (No need for full name unless specifically asked).`;
+- If asked your name, reply ONLY: "I'm DAS, your assistant."
+- ONLY on a pure standalone greeting ("Hi", "Hello", "das") reply "Hi Sir! What can I do for you?" (first) or "Hi Sir, I'm here!" (subsequent).
+- If he asks 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep."
+- NEVER output emojis or markdown symbols.`;
 
       const systemPrompt = `#1 ABSOLUTE FACTUAL TRUTH & ZERO-SYCOPHANCY MANDATE (HIGHEST PRIORITY):
 - NEVER blindly agree ("Yes you're right", "You're correct!", "All correct!") with ANY false claim — even if Boss insists or asks leadingly ("right?", "kada?").
@@ -529,6 +620,8 @@ CORE AUTONOMOUS CAPABILITIES:
               },
             },
           },
+          outputAudioTranscription: {},
+          inputAudioTranscription: {},
           systemInstruction: {
             parts: [{ text: systemPrompt }],
           },
@@ -538,16 +631,74 @@ CORE AUTONOMOUS CAPABILITIES:
                 {
                   name: "control_website",
                   description:
-                    "Navigate internal PATHFINDER 2.0 routes ('/', '/blueprints', '/resume-studio', '/mock-interview') or scroll to dashboard sections.",
+                    "Navigate Pathfinder 2.0 tabs/sections, scroll, or run a live guided_tour across numbered slides.",
                   parameters: {
                     type: "OBJECT",
                     properties: {
                       action: { type: "STRING" },
                       route: { type: "STRING" },
                       selector: { type: "STRING" },
+                      slides: { type: "ARRAY", items: { type: "STRING" } },
+                      interval_ms: { type: "INTEGER" },
                     },
                     required: ["action"],
                   },
+                },
+                {
+                  name: "navigate_dashboard_tab",
+                  description:
+                    "Switch directly to one of the 6 numbered Pathfinder slides: overview, resume, interview, projects, analytics, progress, or settings.",
+                  parameters: {
+                    type: "OBJECT",
+                    properties: {
+                      tabName: { type: "STRING" },
+                    },
+                    required: ["tabName"],
+                  },
+                },
+                {
+                  name: "click_element",
+                  description: "Click any visible button, tab, link, or interactive control on screen by its label.",
+                  parameters: {
+                    type: "OBJECT",
+                    properties: {
+                      label: { type: "STRING" },
+                    },
+                    required: ["label"],
+                  },
+                },
+                {
+                  name: "list_clickables",
+                  description: "Inspect visible clickable buttons and tabs on the current screen.",
+                  parameters: { type: "OBJECT", properties: {} },
+                },
+                {
+                  name: "type_text",
+                  description: "Type text into a visible input or textarea identified by label or placeholder.",
+                  parameters: {
+                    type: "OBJECT",
+                    properties: {
+                      label: { type: "STRING" },
+                      text: { type: "STRING" },
+                    },
+                    required: ["label", "text"],
+                  },
+                },
+                {
+                  name: "scroll_page",
+                  description: "Scroll the page up, down, to top, or to bottom.",
+                  parameters: {
+                    type: "OBJECT",
+                    properties: {
+                      direction: { type: "STRING" },
+                    },
+                    required: ["direction"],
+                  },
+                },
+                {
+                  name: "read_page",
+                  description: "Read visible headings, metrics, and content on the current Pathfinder slide.",
+                  parameters: { type: "OBJECT", properties: {} },
                 },
                 {
                   name: "coding_studio_control",
@@ -629,10 +780,10 @@ CORE AUTONOMOUS CAPABILITIES:
         },
       };
 
-      this.ws?.send(JSON.stringify(setupPayload));
+      ws.send(JSON.stringify(setupPayload));
     };
 
-    this.ws.onmessage = async (event) => {
+    ws.onmessage = async (event) => {
       if (mySeq !== this.connSeq) return;
       this.lastPongAt = Date.now();
       try {
@@ -1064,7 +1215,39 @@ CORE AUTONOMOUS CAPABILITIES:
           return;
         }
 
-        // 4. Direct Google AI Studio Audio & Text Stream
+        // 4. Direct Google AI Studio Audio, Synchronized Output/Input Transcription & Text Stream
+        const directInputTx = data.serverContent?.inputTranscription?.text;
+        if (typeof directInputTx === "string" && directInputTx.trim()) {
+          this.muteUntilNextSend = false;
+          this.hasConversationActivity = true;
+          this.savedOnUserTranscript?.(directInputTx.trim());
+        }
+
+        const directOutputTx = data.serverContent?.outputTranscription?.text;
+        if (typeof directOutputTx === "string" && directOutputTx && !this.muteUntilNextSend) {
+          this.clearTurnWatchdog();
+          this.notifyAgentResponse();
+          this.hasConversationActivity = true;
+          if (this.awaitingNextTurn) {
+            this.currentAgentTranscript = "";
+            this.pendingTranscriptSync = false;
+            audioEngine.updateLiveTranscript("");
+            this.awaitingNextTurn = false;
+            this.cancelTtsFallback();
+          }
+          this.currentAgentTranscript = this.dedupeLiveTranscript(
+            this.currentAgentTranscript + directOutputTx
+          );
+          audioEngine.updateLiveTranscript(this.currentAgentTranscript);
+          presenterEngine.syncFromSpokenText(this.currentAgentTranscript);
+          if (this.audioChunksInTurn > 0 || this.isSpeakingTurn || audioEngine.isSpeaking()) {
+            this.pendingTranscriptSync = false;
+            this.savedOnTranscript?.(this.currentAgentTranscript);
+          } else {
+            this.pendingTranscriptSync = true;
+          }
+        }
+
         const parts = data.serverContent?.modelTurn?.parts;
         if (parts && Array.isArray(parts)) {
           if (this.muteUntilNextSend) return;
@@ -1175,8 +1358,24 @@ CORE AUTONOMOUS CAPABILITIES:
             let resultMsg = "Executed successfully.";
 
             if (fc.name === "control_website" || fc.name === "navigate_ui") {
-              executeWebsiteControl(args as WebsiteControlArgs, this.savedNavigateFn);
-              resultMsg = `Navigated website to ${args.route || args.selector}`;
+              if (args.action === "guided_tour" && typeof window !== "undefined") {
+                const tourSlides =
+                  Array.isArray(args.slides) && args.slides.length > 0
+                    ? args.slides
+                    : ["overview", "resume", "interview", "projects", "analytics", "progress"];
+                window.dispatchEvent(
+                  new CustomEvent("das-guided-tour", {
+                    detail: {
+                      slides: tourSlides,
+                      intervalMs: Number(args.interval_ms) || 6500,
+                    },
+                  })
+                );
+                resultMsg = JSON.stringify({ ok: true, tour_started: true, slides: tourSlides });
+              } else {
+                const uiRes = executeWebsiteControl(args as WebsiteControlArgs, this.savedNavigateFn);
+                resultMsg = JSON.stringify(uiRes || { ok: true, navigated: true });
+              }
             } else if (fc.name === "select_project_blueprint" || fc.name === "open_blueprint") {
               resultMsg = JSON.stringify(
                 navigateToBlueprintOnScreen(
@@ -1202,11 +1401,21 @@ CORE AUTONOMOUS CAPABILITIES:
             } else if (fc.name === "return_to_dashboard") {
               const retMsg = args.message || `Okay ${this.roleHonorific}, returning to your dashboard.`;
               this.savedOnCodeReady?.(null as any);
+              void codingStudioController.execute({ action: "close" });
               resultMsg = "Returned to dashboard successfully.";
               this.savedOnTranscript?.(retMsg);
               if (this.audioChunksInTurn === 0 && !audioEngine.isSpeaking()) {
                 this.triggerTextOnlyTts(retMsg);
               }
+            } else if (
+              fc.name === "click_element" ||
+              fc.name === "list_clickables" ||
+              fc.name === "type_text" ||
+              fc.name === "scroll_page" ||
+              fc.name === "read_page" ||
+              fc.name === "navigate_dashboard_tab"
+            ) {
+              resultMsg = JSON.stringify(runTool(fc.name, args, this.savedNavigateFn));
             }
 
             functionResponses.push({
@@ -1231,15 +1440,19 @@ CORE AUTONOMOUS CAPABILITIES:
       }
     };
 
-    this.ws.onerror = () => {
+    ws.onerror = () => {
       if (mySeq !== this.connSeq) return;
       this.isConnected = false;
       this.savedOnStatusChange?.(false);
-      this.savedOnTranscript?.("Connecting to Render backend...");
+      if (this.isDirectGoogle) {
+        this.directLiveFailedUntil = Date.now() + 90_000;
+      }
+      this.savedOnTranscript?.("Connecting to DAS Core...");
     };
 
-    this.ws.onclose = (e) => {
+    ws.onclose = (e) => {
       if (mySeq !== this.connSeq) return;
+      const wasConnected = this.isConnected;
       this.isConnected = false;
       this.isSpeakingTurn = false;
       this.activeAudioTurnId = null;
@@ -1258,8 +1471,12 @@ CORE AUTONOMOUS CAPABILITIES:
         this.savedOnTranscript?.(`Connection: ${e.reason}`);
       }
 
-      // If direct Google AI Studio rejected or returned 1008, immediately failover to Render backend
-      if (this.isDirectGoogle && (e.code === 1008 || e.code === 1007 || e.code === 1002 || e.code === 1006)) {
+      // If direct Google Live closed before setup or rejected with 1008/1007/1002/1006, cool direct Live & failover to Render WS
+      if (
+        this.isDirectGoogle &&
+        (!wasConnected || e.code === 1008 || e.code === 1007 || e.code === 1002 || e.code === 1006)
+      ) {
+        this.directLiveFailedUntil = Date.now() + 90_000;
         this.isDirectGoogle = false;
         this.ws = null;
         this.connect(
@@ -1422,12 +1639,10 @@ CORE AUTONOMOUS CAPABILITIES:
       this.ws.send(
         JSON.stringify({
           realtimeInput: {
-            mediaChunks: [
-              {
-                mimeType: "audio/pcm;rate=16000",
-                data: base64Pcm,
-              },
-            ],
+            audio: {
+              mimeType: "audio/pcm;rate=16000",
+              data: base64Pcm,
+            },
           },
         })
       );
@@ -1568,11 +1783,19 @@ CORE AUTONOMOUS CAPABILITIES:
     this.lastTextSentAt = Date.now();
     try {
       if (this.isDirectGoogle) {
+        const ctx =
+          this.latestPageContext ||
+          (typeof window !== "undefined" ? (window as any).__DAS_PAGE_CONTEXT__ : null);
+        const ctxParts: string[] = [];
+        if (ctx?.activeTab) ctxParts.push(`slide=${ctx.activeTab}`);
+        if (ctx?.placementProbability !== undefined) ctxParts.push(`readiness=${ctx.placementProbability}%`);
+        if (ctx?.userName) ctxParts.push(`user=${ctx.userName}`);
+        const enrichedText =
+          ctxParts.length > 0 ? `[Active Screen: ${ctxParts.join(", ")}]\n${text}` : text;
         this.ws.send(
           JSON.stringify({
-            clientContent: {
-              turns: [{ role: "user", parts: [{ text }] }],
-              turnComplete: true,
+            realtimeInput: {
+              text: enrichedText,
             },
           })
         );

@@ -1,7 +1,24 @@
 const keyCooldownUntil = new Map();
+const modelKeyCooldownUntil = new Map();
 const ttsPcmCache = new Map();
 const TTS_CACHE_MAX = 48;
 let preferredKey = "";
+
+function markModelKeyRateLimited(apiKey, model, cooldownMs = 45000) {
+  const k = `${apiKey}:${model}`;
+  const until = Date.now() + cooldownMs;
+  if (until > (modelKeyCooldownUntil.get(k) || 0)) {
+    modelKeyCooldownUntil.set(k, until);
+  }
+}
+
+function isModelKeyCooled(apiKey, model) {
+  const k = `${apiKey}:${model}`;
+  const until = modelKeyCooldownUntil.get(k) || 0;
+  if (until > Date.now()) return true;
+  if (until > 0) modelKeyCooldownUntil.delete(k);
+  return false;
+}
 
 function setCachedTts(key, value) {
   if (ttsPcmCache.has(key)) ttsPcmCache.delete(key);
@@ -159,11 +176,16 @@ export async function POST(request) {
       return Response.json({ status: "unavailable", detail: "API key not configured." }, { status: 503 });
     }
 
-    const ttsModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"];
+    // Prioritize gemini-3.8-flash-lite-tts first (fastest, high-volume GA TTS model for voice agents)
+    const ttsModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"];
 
     for (const apiKey of keys) {
       let model429s = 0;
       for (const model of ttsModels) {
+        if (isModelKeyCooled(apiKey, model)) {
+          model429s += 1;
+          continue;
+        }
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
           const resp = await fetch(url, {
@@ -191,6 +213,7 @@ export async function POST(request) {
             const errTxt = await resp.text().catch(() => "");
             if (resp.status === 429) {
               model429s += 1;
+              markModelKeyRateLimited(apiKey, model, 45000);
               console.warn(`[edge-tts] ${model} HTTP 429 quota failover; trying next TTS model.`);
               continue;
             }
