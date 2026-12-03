@@ -1592,10 +1592,12 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   <button
                     type="button"
                     onClick={() => {
-                      try {
-                        navigator.clipboard.writeText(editableCode);
-                        toast.success("Code copied to clipboard!");
-                      } catch { }
+                      void navigator.clipboard
+                        ?.writeText(editableCode)
+                        .then(() => {
+                          toast.success("Code copied to clipboard!");
+                        })
+                        .catch(() => {});
                     }}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#141419] hover:bg-[#1E1E26] border border-white/[0.12] rounded-lg text-xs text-[#FAFAFA] transition cursor-pointer"
                   >

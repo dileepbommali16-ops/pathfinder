@@ -28,6 +28,7 @@ PLACEMENTS_PATH = DATA_DIR / "placement_records.csv"
 DAS_SYSTEM_PROMPT_PATH = Path(__file__).resolve().parent / "agent" / "das_ai_system.txt"
 
 EMBEDDING_DIM = 384
+EMBEDDING_ALGO = "sha512-v1"
 MAX_SYSTEM_PROMPT_TOKENS = 2000
 
 _CORPUS_CACHE: List[Dict[str, Any]] = []
@@ -116,6 +117,7 @@ def build_rag_corpus(include_all_individual_records: bool = False) -> List[Dict[
                             "roleId": p.get("roleId"),
                             "difficulty": p.get("difficulty"),
                             "techStack": p.get("techStack", []),
+                            "embedding_version": EMBEDDING_ALGO,
                         },
                         "embedding": compute_embedding_384(f"{title} {domain} {branch} {stack} {overview} {arch}"),
                     }
@@ -170,6 +172,7 @@ def build_rag_corpus(include_all_individual_records: bool = False) -> List[Dict[
                             "placement_rate": rate,
                             "avg_lpa": avg_lpa,
                             "max_lpa": max_lpa,
+                            "embedding_version": EMBEDDING_ALGO,
                         },
                         "embedding": compute_embedding_384(f"{branch} {skill} placement salary package cgpa cutoff {content}"),
                     }
@@ -202,7 +205,7 @@ def build_rag_corpus(include_all_individual_records: bool = False) -> List[Dict[
                             "branch": branch,
                             "skill_category": skill,
                             "content": content,
-                            "metadata": r,
+                            "metadata": {**r, "embedding_version": EMBEDDING_ALGO},
                             "embedding": compute_embedding_384(content),
                         }
                     )
@@ -257,7 +260,22 @@ async def semantic_search_rag(
                 if resp.status_code == 200:
                     data = resp.json()
                     if isinstance(data, list) and len(data) > 0:
-                        return data[:top_k]
+                        # Reject mixed-version or legacy (e.g. MD5) Supabase vectors so SHA-512 queries
+                        # are never compared against embeddings generated with a different digest.
+                        versions_match = all(
+                            isinstance(row, dict)
+                            and isinstance(row.get("metadata"), dict)
+                            and row["metadata"].get("embedding_version") == EMBEDDING_ALGO
+                            for row in data
+                        )
+                        if versions_match:
+                            return data[:top_k]
+                        logger.warning(
+                            "[SupabaseRAG] Stored Supabase embeddings do not match %s; "
+                            "falling back to in-memory %s corpus until seed_supabase_knowledge_table() rebuilds them.",
+                            EMBEDDING_ALGO,
+                            EMBEDDING_ALGO,
+                        )
         except Exception as exc:
             logger.debug(f"[SupabaseRAG] Supabase RPC fallback to local memory: {exc}")
 
@@ -385,9 +403,10 @@ async def seed_supabase_knowledge_table() -> Dict[str, Any]:
                 logger.warning(f"[SupabaseRAG] Batch upsert status {resp.status_code}: {resp.text[:200]}")
 
     return {
-        "status": "seeded_supabase",
+        "status": "seeded_supabase" if inserted == len(docs) else "seeded_supabase_partial",
         "inserted": inserted,
         "total_vectors": len(docs),
+        "embedding_version": EMBEDDING_ALGO,
     }
 
 

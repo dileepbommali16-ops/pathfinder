@@ -1,5 +1,5 @@
 import React from "react";
-import { X, ShieldCheck, Lock, FileText, CheckCircle2, AlertCircle } from "lucide-react";
+import { X, Lock, FileText, CheckCircle2, AlertCircle } from "lucide-react";
 
 interface ComplianceModalProps {
   isOpen: boolean;

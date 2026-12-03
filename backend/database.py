@@ -14,7 +14,7 @@ import logging
 import threading
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
-from datetime import datetime
+from datetime import datetime, timezone
 
 from backend.supabase_store import (
     cloud_upsert_profile,
@@ -394,9 +394,8 @@ def _execute_serialized_write(write_fn):
     last_err: Optional[Exception] = None
     for attempt in range(4):
         try:
-            with _db_write_lock:
-                with get_db_connection() as conn:
-                    return write_fn(conn)
+            with _db_write_lock, get_db_connection() as conn:
+                return write_fn(conn)
         except sqlite3.OperationalError as exc:
             last_err = exc
             if "locked" in str(exc).lower() or "busy" in str(exc).lower():
@@ -410,7 +409,7 @@ def _execute_serialized_write(write_fn):
 
 def save_user_profile(user_id: str, profile_dict: Dict[str, Any], sync_cloud: bool = True) -> bool:
     """Inserts or updates a student profile in SQLite WAL and syncs to Supabase Postgres."""
-    now = datetime.utcnow().isoformat()
+    now = datetime.now(timezone.utc).isoformat()
     profile_dict["user_id"] = user_id
     profile_dict["updated_at"] = now
     payload_json = json.dumps(profile_dict)

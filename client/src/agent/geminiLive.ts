@@ -581,7 +581,6 @@ export class PathfinderGeminiLive {
           if (backendRes.ok) {
             const data = await backendRes.json();
             replyText = data?.reply || data?.message || data?.text || "";
-            if (replyText) generated = true;
           }
         } catch (backendErr) {
           console.warn("[DAS] Backend chat proxy notice:", backendErr);

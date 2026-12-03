@@ -227,7 +227,7 @@ def _normalize_tts_text(raw_text: str) -> str:
     if not txt:
         return ""
     # Replace complexity / math notations before removing brackets so neural TTS never stutters on symbols
-    txt = re.sub(r"O\(\s*n\s*(?:\*|\s+)?log\s*n\s*\)", "Big O of n log n", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"O\(\s*n(?:\s*\*\s*|\s+)log\s*n\s*\)", "Big O of n log n", txt, flags=re.IGNORECASE)
     txt = re.sub(r"O\(\s*log\s*n\s*\)", "Big O of log n", txt, flags=re.IGNORECASE)
     txt = re.sub(r"O\(\s*n\s*(?:²|\^2)\s*\)", "Big O of n squared", txt, flags=re.IGNORECASE)
     txt = re.sub(r"O\(\s*n\s*\*\s*k\s*\)", "Big O of n times k", txt, flags=re.IGNORECASE)
@@ -241,7 +241,7 @@ def _normalize_tts_text(raw_text: str) -> str:
     txt = re.sub(r"\s+", " ", txt).strip()
     # Collapse consecutive duplicated words/short phrases and duplicated consecutive sentences
     txt = re.sub(r"\b(\w+(?:\s+\w+){0,4})(?:\s+\1\b)+", r"\1", txt, flags=re.IGNORECASE)
-    txt = re.sub(r"([^.!?]{6,}[.!?])\s*\1+", r"\1", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"([^.!?]{6,240}[.!?])\s*\1+", r"\1", txt, flags=re.IGNORECASE)
     if len(txt) > 1100:
         cutoff = txt.rfind(".", 0, 1100)
         txt = txt[: cutoff + 1].strip() if cutoff >= 320 else txt[:1100].strip()
@@ -412,7 +412,7 @@ async def prewarm_puck_greetings() -> None:
             finally:
                 _UNARY_TTS_COOLDOWN_UNTIL = prev_unary_cooldown
     except asyncio.CancelledError:
-        return
+        raise
 
 
 async def _synthesize_puck_via_38_live(text: str) -> Optional[Dict[str, Any]]:

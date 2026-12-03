@@ -1210,6 +1210,62 @@ class TestAPIEndpoints(unittest.TestCase):
         finally:
             ge._GEMINI_DIRECT_GEO_BLOCKED_UNTIL = prev_until
 
+    def test_supabase_rag_rejects_legacy_digest_vectors_and_accepts_matching_version(self):
+        import asyncio
+        import os
+        from unittest.mock import AsyncMock, MagicMock, patch
+        from backend import supabase_rag as rag
+
+        # 1. Corpus vectors carry explicit sha512-v1 version metadata
+        corpus = rag.build_rag_corpus(include_all_individual_records=False)
+        self.assertGreater(len(corpus), 0)
+        self.assertTrue(
+            all(doc.get("metadata", {}).get("embedding_version") == rag.EMBEDDING_ALGO for doc in corpus)
+        )
+
+        # 2. Legacy/unversioned (e.g. MD5) Supabase rows are rejected in favor of consistent in-memory sha512-v1 search
+        legacy_resp = MagicMock()
+        legacy_resp.status_code = 200
+        legacy_resp.json.return_value = [
+            {"id": "legacy_md5_row", "doc_type": "blueprint", "title": "Legacy MD5", "content": "stale", "metadata": {}, "similarity": 0.99}
+        ]
+        legacy_client = AsyncMock()
+        legacy_client.__aenter__.return_value.post = AsyncMock(return_value=legacy_resp)
+
+        with patch.dict(
+            os.environ,
+            {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_KEY": "test-key"},
+            clear=False,
+        ), patch("backend.supabase_rag.httpx.AsyncClient", return_value=legacy_client):
+            fallback_res = asyncio.run(rag.semantic_search_rag("CSE placement benchmark Python", branch="CSE", top_k=3))
+            self.assertGreater(len(fallback_res), 0)
+            self.assertFalse(any(r.get("id") == "legacy_md5_row" for r in fallback_res))
+
+        # 3. Version-matched sha512-v1 Supabase rows are accepted directly
+        matched_resp = MagicMock()
+        matched_resp.status_code = 200
+        matched_resp.json.return_value = [
+            {
+                "id": "v1_row",
+                "doc_type": "blueprint",
+                "title": "Versioned Row",
+                "content": "sha512-v1 content",
+                "metadata": {"embedding_version": rag.EMBEDDING_ALGO},
+                "similarity": 0.88,
+            }
+        ]
+        matched_client = AsyncMock()
+        matched_client.__aenter__.return_value.post = AsyncMock(return_value=matched_resp)
+
+        with patch.dict(
+            os.environ,
+            {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_KEY": "test-key"},
+            clear=False,
+        ), patch("backend.supabase_rag.httpx.AsyncClient", return_value=matched_client):
+            ok_res = asyncio.run(rag.semantic_search_rag("CSE placement benchmark Python", branch="CSE", top_k=3))
+            self.assertEqual(len(ok_res), 1)
+            self.assertEqual(ok_res[0]["id"], "v1_row")
+
 
 if __name__ == "__main__":
     unittest.main()

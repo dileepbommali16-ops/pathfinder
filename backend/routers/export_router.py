@@ -69,7 +69,7 @@ def export_pdf_endpoint(
             headers={"Content-Disposition": f"inline; filename={filename}"}
         )
     except Exception as e:
-        logger.error(f"Failed to generate analytics PDF: {e}", exc_info=True)
+        logger.exception(f"Failed to generate analytics PDF: {e}")
         raise HTTPException(status_code=500, detail="Failed to generate analytics PDF. Please try again.")
 
 
@@ -97,5 +97,5 @@ def export_resume_pdf_endpoint(
             headers={"Content-Disposition": f"attachment; filename={filename}"}
         )
     except Exception as e:
-        logger.error(f"Failed to compile resume: {e}", exc_info=True)
+        logger.exception(f"Failed to compile resume: {e}")
         raise HTTPException(status_code=500, detail="Failed to compile resume. Please try again.")

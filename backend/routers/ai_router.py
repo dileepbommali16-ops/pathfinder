@@ -380,7 +380,7 @@ async def resume_endpoint(
 
         ai_feedback = None
         if gemini_circuit_breaker.allow_request():
-            ai_result, model_name, err_reason = await asyncio.to_thread(
+            ai_result, _, err_reason = await asyncio.to_thread(
                 generate_strict_json_evaluation,
                 prompt=prompt,
                 schema=ResumeFeedback,
@@ -404,7 +404,7 @@ async def resume_endpoint(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error(f"[Resume Evaluation] Error: {exc}", exc_info=True)
+        logger.exception(f"[Resume Evaluation] Error: {exc}")
         raise HTTPException(status_code=500, detail="Unable to complete resume review. Please verify file formatting and try again.")
 
 
@@ -691,7 +691,7 @@ async def evaluate_defense_endpoint(request_body: DefenseEvaluationRequest, requ
             status_code=429,
             detail=f"Daily AI evaluation quota exceeded ({used}/{limit} requests used today). Please try tomorrow.",
         )
-    ai_result, model_name, err_reason = await asyncio.to_thread(
+    ai_result, _, err_reason = await asyncio.to_thread(
         generate_strict_json_evaluation,
         prompt=prompt,
         schema=DefenseEvaluationResult,
@@ -783,7 +783,7 @@ async def evaluate_interview_endpoint(request_body: InterviewEvaluationRequest, 
             status_code=429,
             detail=f"Daily AI evaluation quota exceeded ({used}/{limit} requests used today). Please try tomorrow.",
         )
-    ai_result, model_name, err_reason = await asyncio.to_thread(
+    ai_result, _, err_reason = await asyncio.to_thread(
         generate_strict_json_evaluation,
         prompt=prompt,
         schema=InterviewEvaluationResult,

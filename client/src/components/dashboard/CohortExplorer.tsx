@@ -84,9 +84,6 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
   const branches = analytics?.available_branches || ["All", "CSE", "IT", "ECE", "MECH", "CIVIL"];
   const skills = analytics?.available_skills || ["All", "AIML + Python", "Python", "Java", "C"];
 
-  const totalStudents = records.length || 1;
-  const placedStudents = records.filter((r) => r.placed_label === "Placed").length;
-  const placementRate = Math.round((placedStudents / totalStudents) * 100);
   const atRiskStudents = records.filter(
     (r) =>
       r.placed_label === "Not Placed" ||
@@ -110,8 +107,11 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
       "PlacementStatus",
     ];
     const escapeCsv = (val: unknown) => {
-      const s = String(val ?? "");
-      return `"${s.replace(/"/g, '""')}"`;
+      const s =
+        typeof val === "object" && val !== null
+          ? JSON.stringify(val)
+          : String(val ?? "");
+      return `"${s.replaceAll('"', '""')}"`;
     };
     const rows = atRiskStudents.map((r) =>
       [
@@ -135,7 +135,7 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
     a.download = `at-risk-candidates-${filters.branch}-${filters.year}.csv`;
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
+    a.remove();
     URL.revokeObjectURL(url);
     setInterventionDispatched(true);
     toast.success(`Exported ${atRiskStudents.length} at-risk candidate records as CSV.`);

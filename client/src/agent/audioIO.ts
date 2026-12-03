@@ -1337,7 +1337,7 @@ class AudioEngine {
       .split("|||")[0]
       .replace(/<!--[\s\S]*?-->/g, " ")
       .replace(/```[\s\S]*?```/g, " code snippet shown on screen. ")
-      .replace(/O\(\s*n\s*(?:\*|\s+)?log\s*n\s*\)/gi, "Big O of n log n")
+      .replace(/O\(\s*n(?:\s*\*\s*|\s+)log\s*n\s*\)/gi, "Big O of n log n")
       .replace(/O\(\s*log\s*n\s*\)/gi, "Big O of log n")
       .replace(/O\(\s*n\s*(?:²|\^2)\s*\)/gi, "Big O of n squared")
       .replace(/O\(\s*n\s*\*\s*k\s*\)/gi, "Big O of n times k")
@@ -1345,7 +1345,7 @@ class AudioEngine {
       .replace(/O\(\s*n\s*\)/gi, "Big O of n")
       .replace(/O\(\s*1\s*\)/gi, "Big O of 1")
       .replace(/O\(\s*k\s*\)/gi, "Big O of k")
-      .replace(/\[([^\[\]]{1,40})\]/g, "$1")
+      .replace(/\[([^[\]]{1,40})\]/g, "$1")
       .replace(/[*_#`>|~]/g, " ")
       .replace(/https?:\/\/\S+/g, " ")
       .replace(/\s+/g, " ")
@@ -2105,7 +2105,7 @@ class AudioEngine {
         deviceLabel: this.activeMicLabel || "Audio Input",
         volumePercent: 0,
       });
-      this.switchAwayFromDeadMic(onPcmChunk, options);
+      void this.switchAwayFromDeadMic(onPcmChunk, options).catch(() => {});
       return;
     }
 
@@ -2404,10 +2404,9 @@ class AudioEngine {
       this.micStream = null;
     }
     if (this.micCtx) {
-      try {
-        this.micCtx.close();
-      } catch {}
+      const ctxToClose = this.micCtx;
       this.micCtx = null;
+      void ctxToClose.close().catch(() => {});
     }
     this.micVolume = 0;
     this.activeMicLabel = "";

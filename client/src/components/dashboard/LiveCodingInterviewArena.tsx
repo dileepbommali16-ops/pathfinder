@@ -390,8 +390,8 @@ export const ARENA_CHALLENGES: ArenaChallenge[] = [
 
 function stripCodeForCheck(src: string): string {
   return (src || "")
-    .replace(/#.*$/gm, "")
-    .replace(/\/\/.*$/gm, "")
+    .replace(/#[^\r\n]*/g, "")
+    .replace(/\/\/[^\r\n]*/g, "")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\s+/g, "");
 }
@@ -1287,10 +1287,12 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
                     <button
                       type="button"
                       onClick={() => {
-                        try {
-                          navigator.clipboard.writeText(activeChallenge.solutionPython);
-                          toast.success("Reference program copied.");
-                        } catch { }
+                        void navigator.clipboard
+                          ?.writeText(activeChallenge.solutionPython)
+                          .then(() => {
+                            toast.success("Reference program copied.");
+                          })
+                          .catch(() => {});
                       }}
                       className="pf-btn-secondary inline-flex h-8 items-center rounded-lg px-3 text-[11px] font-medium cursor-pointer"
                     >

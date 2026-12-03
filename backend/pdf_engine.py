@@ -114,7 +114,7 @@ def generate_analytics_pdf(
     story = [
         Paragraph("Pathfinder AI · Placement Analytics & Cohort Report", title_style),
         Spacer(1, 8),
-        Paragraph(f"<b>Applied Filters:</b> " + " | ".join(f"<b>{_xml_escape(str(k))}:</b> {_xml_escape(str(v))}" for k, v in filters.items()), normal_style),
+        Paragraph("<b>Applied Filters:</b> " + " | ".join(f"<b>{_xml_escape(str(k))}:</b> {_xml_escape(str(v))}" for k, v in filters.items()), normal_style),
         Spacer(1, 6),
     ]
 
@@ -123,7 +123,7 @@ def generate_analytics_pdf(
         placed_pct = data["placed"].mean() * 100.0
         story.append(Paragraph(f"<b>Cohort Size:</b> {total_records} candidates | <b>Overall Placement Rate:</b> {placed_pct:.1f}%", header_style))
     else:
-        story.append(Paragraph(f"<b>Cohort Size:</b> 0 candidates", normal_style))
+        story.append(Paragraph("<b>Cohort Size:</b> 0 candidates", normal_style))
 
     story.append(Spacer(1, 14))
 

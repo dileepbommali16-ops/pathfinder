@@ -324,7 +324,7 @@ def _extract_remembered_guest_name(
             return s
 
     intro_rx = re.compile(
-        r"\b(?:my\s+name\s+is|i\s+am|i'm|im|this\s+is|myself|naa?\s+peru|na\s+name|nenu|mera\s+naam|i\s+said(?:\s+you)?|told\s+you)\s+([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*)?)",
+        r"\b(?:my\s+name\s+is|i\s+am|i'm|im|this\s+is|myself|naa?\s+peru|na\s+name|nenu|mera\s+naam|i\s+said(?:\s+you)?|told\s+you)\s+([a-z][a-z.'-]*(?:\s+[a-z][a-z.'-]*)?)",
         re.IGNORECASE,
     )
     user_turns: List[str] = []
@@ -351,7 +351,7 @@ def _extract_remembered_guest_name(
 
     if last_assistant_asked_name and message:
         solo = re.sub(r"^\s*(?:hi+|hello+|hey+)\s+", "", message.strip(), flags=re.IGNORECASE)
-        solo = re.sub(r"[.!,?]+$", "", solo).strip()
+        solo = solo.rstrip(".!,?").strip()
         if re.match(r"^[A-Za-z]{2,20}(?:\s+[A-Za-z]{2,20})?$", solo):
             tokens = solo.split()[:2]
             if all(t.lower() not in _GUEST_NON_NAMES for t in tokens):
@@ -768,32 +768,20 @@ def generate_smart_fallback_reply(
         return generate_project_guide(matched_proj, query=clean_msg, history=history)
 
     # 2. Always reply in English to match locked male Puck neural voice
-    is_telugu = False
-
     # Normalize typos (e.g. roadap -> roadmap)
     norm_msg = re.sub(r"\b(roadap|rodmap|roamap|rdmap)\b", "roadmap", low_msg)
 
     # Social Banter, Humor & Emotional Intelligence
     if any(k in norm_msg for k in ("i love you", "love you bro", "love you", "i love u", "love u")):
-        if is_telugu:
-            return (
-                "❤️ **Haha, Love You Too Bro!**\n\n"
-                "చాలా సంతోషం! కానీ మీ సీనియర్ ప్లేస్‌మెంట్ మెంటార్‌గా నా లక్ష్యం ఒక్కటే — **Google, Microsoft, Amazon రిక్రూటర్లు మీ రెజ్యూమ్‌ను చూసి ఆఫర్ లెటర్ ఇవ్వాలి!** 😉🚀\n\n"
-                "ఈ ఉత్సాహాన్ని మన ప్రిపరేషన్‌పై పెడదాం! ఈరోజు ఏమి చేద్దాం:\n"
-                "- 🗺️ **6-Week DSA Roadmap** లో హై-ఫ్రీక్వెన్సీ ప్యాటర్న్స్ ప్రాక్టీస్ చేద్దామా?\n"
-                "- 🚀 ఒక ఫ్లాగ్‌షిప్ **Distributed Systems Project** ప్లాన్ చేద్దామా?\n"
-                "- 📄 **ATS Resume Studio** లో మీ రెజ్యూమ్ స్కోర్ చెక్ చేద్దామా?"
-            )
-        else:
-            return (
-                "❤️ **Haha, Love You Too Bro!**\n\n"
-                "I really appreciate the good vibes! But as your personal placement mentor, my ultimate mission is to make sure **top product companies and hiring managers fall head-over-heels in love with your resume and problem-solving skills!** 😉🚀\n\n"
-                "Let's channel that positive energy into solid career milestones:\n"
-                "- 🗺️ **6-Week DSA Sprint**: Master the 75 patterns tested by Tier-1 companies.\n"
-                "- 🚀 **Flagship Project**: Build a distributed system architecture that amazes interviewers.\n"
-                "- 📄 **ATS Resume Studio**: Format bullet points with quantifiable impact metrics.\n\n"
-                "*What are we tackling today? Let me know!*"
-            )
+        return (
+            "❤️ **Haha, Love You Too Bro!**\n\n"
+            "I really appreciate the good vibes! But as your personal placement mentor, my ultimate mission is to make sure **top product companies and hiring managers fall head-over-heels in love with your resume and problem-solving skills!** 😉🚀\n\n"
+            "Let's channel that positive energy into solid career milestones:\n"
+            "- 🗺️ **6-Week DSA Sprint**: Master the 75 patterns tested by Tier-1 companies.\n"
+            "- 🚀 **Flagship Project**: Build a distributed system architecture that amazes interviewers.\n"
+            "- 📄 **ATS Resume Studio**: Format bullet points with quantifiable impact metrics.\n\n"
+            "*What are we tackling today? Let me know!*"
+        )
 
     if any(k in norm_msg for k in ("tell me a joke", "joke", "funny", "make me laugh")):
         return (
@@ -809,60 +797,32 @@ def generate_smart_fallback_reply(
 
     # Purpose / Use of the Roadmap (Deep, Inspiring Explanation)
     if any(k in norm_msg for k in ("use of roadmap", "why roadmap", "what is roadmap", "explain roadmap", "benefit of roadmap", "roadmap use", "how does roadmap help", "use of roadap")):
-        if is_telugu:
-            return (
-                "🗺️ **6-Week Placement Roadmap అసలు ఎందుకు ఉపయోగపడుతుంది?**\n\n"
-                "చాలామంది ఇంజనీరింగ్ విద్యార్థులు చేసే అతి పెద్ద పొరపాటు — **ఏ డైరెక్షన్ లేకుండా వందలకొద్దీ LeetCode ప్రశ్నలు సాల్వ్ చేయడం**, చివరికి ఇంటర్వ్యూలో కొత్త క్వశ్చన్ రాగానే తడబడటం!\n\n"
-                "మన **6-Week Sprint Roadmap** మీకు ఇచ్చే సూపర్ పవర్స్ ఇవి:\n\n"
-                "1. 🎯 **బట్టీ పట్టడం కాదు, 75 కోర్ ప్యాటర్న్స్ నేర్చుకోవడం**:\n"
-                "   - 500 ప్రశ్నలు చేయక్కర్లేదు! కేవలం 7 ఫండమెంటల్ ప్యాటర్న్స్ (*Sliding Window, Monotonic Stack, Two Pointers, BFS/DFS, 1D/2D Dynamic Programming*) నేర్చుకుంటే చాలు — **Amazon, Google, Microsoft అడిగే 90% కోడింగ్ రౌండ్లను క్రాక్ చేయవచ్చు**.\n"
-                "2. ⏱️ **వారం వారం పక్కా ప్లానింగ్**:\n"
-                "   - **Week 1-2**: Linear Data Structures & Fast Pointers.\n"
-                "   - **Week 3-4**: Trees, BSTs & Graph Traversals.\n"
-                "   - **Week 5**: Concurrency, Caching & System Design.\n"
-                "   - **Week 6**: Behavioral STAR stories & Live Mock Viva.\n"
-                "3. 🚫 **జీరో బ్లైండ్‌స్పాట్స్**:\n"
-                "   - కేవలం Arrays మాత్రమే నేర్చుకుని Graphs లేదా Dynamic Programming మిస్సయ్యే రిస్క్ ఉండదు.\n\n"
-                "*ఈ రోడ్‌మ్యాప్‌ని ఫాలో అయితే రోజుకు 2 గంటల ప్రాక్టీస్‌తో 6 వారాల్లో పూర్తి ఇంటర్వ్యూ-రెడీ అవుతారు!*"
-            )
-        else:
-            return (
-                "🗺️ **Why Follow the 6-Week Placement Roadmap?**\n\n"
-                "The biggest mistake engineering students make is **randomly grinding 300+ LeetCode problems without direction**, only to freeze when a recruiter asks an unseen variation in a live interview!\n\n"
-                "Here is the exact strategic advantage our **6-Week Sprint Roadmap** gives you:\n\n"
-                "1. 🎯 **Master Patterns, Not Individual Questions**:\n"
-                "   - You don't need to solve 1,000 problems! Mastering **7 fundamental patterns** (*Sliding Window, Fast & Slow Pointers, Monotonic Stack, BFS/DFS, Binary Search, and 1D/2D Dynamic Programming*) covers **90% of technical interview questions at Google, Amazon, and Microsoft**.\n"
-                "2. ⏱️ **Paced, Systematic Milestones**:\n"
-                "   - **Weeks 1–2**: Core Arrays, Hashing, Two Pointers, and Linked Lists.\n"
-                "   - **Weeks 3–4**: Hierarchical data — Trees, BSTs, and Graph Traversals.\n"
-                "   - **Week 5**: Scalability — Caching, Concurrency, and System Design basics.\n"
-                "   - **Week 6**: STAR Behavioral stories, Resume polishing, and Mock Viva grilling.\n"
-                "3. 🛡️ **Guarantees Zero Technical Blindspots**:\n"
-                "   - Prevents the fatal trap of being great at Arrays while completely failing Graph algorithms or Token-Bucket Rate Limiters.\n\n"
-                "*Following this roadmap for just 2 hours a day will put you ahead of 85% of campus applicants!*"
-            )
+        return (
+            "🗺️ **Why Follow the 6-Week Placement Roadmap?**\n\n"
+            "The biggest mistake engineering students make is **randomly grinding 300+ LeetCode problems without direction**, only to freeze when a recruiter asks an unseen variation in a live interview!\n\n"
+            "Here is the exact strategic advantage our **6-Week Sprint Roadmap** gives you:\n\n"
+            "1. 🎯 **Master Patterns, Not Individual Questions**:\n"
+            "   - You don't need to solve 1,000 problems! Mastering **7 fundamental patterns** (*Sliding Window, Fast & Slow Pointers, Monotonic Stack, BFS/DFS, Binary Search, and 1D/2D Dynamic Programming*) covers **90% of technical interview questions at Google, Amazon, and Microsoft**.\n"
+            "2. ⏱️ **Paced, Systematic Milestones**:\n"
+            "   - **Weeks 1–2**: Core Arrays, Hashing, Two Pointers, and Linked Lists.\n"
+            "   - **Weeks 3–4**: Hierarchical data — Trees, BSTs, and Graph Traversals.\n"
+            "   - **Week 5**: Scalability — Caching, Concurrency, and System Design basics.\n"
+            "   - **Week 6**: STAR Behavioral stories, Resume polishing, and Mock Viva grilling.\n"
+            "3. 🛡️ **Guarantees Zero Technical Blindspots**:\n"
+            "   - Prevents the fatal trap of being great at Arrays while completely failing Graph algorithms or Token-Bucket Rate Limiters.\n\n"
+            "*Following this roadmap for just 2 hours a day will put you ahead of 85% of campus applicants!*"
+        )
 
     # 3. Quick Action: Explain Pathfinder simply
     if any(k in low_msg for k in ("explain pathfinder simply", "what is pathfinder", "how does pathfinder work", "explain simply")):
-        if is_telugu:
-            return (
-                "🎯 **Pathfinder ante enti simple ga cheppala bro?**\n\n"
-                "Pathfinder ni mana engineering placement prep ki oka **'Smart GPS / Flight Controller'** la anukovachu! 🚀\n\n"
-                "1. **Placement Readiness Probability**: Nee CGPA, coding score, backlogs inka communication ivvagane, 972-record synthetic placement dataset (generated to demonstrate the pipeline) meedha train aina AI model (88% cross-validation accuracy on the synthetic dataset) nee placement chance ni estimate chestundi.\n"
-                "2. **Skill Gap Analysis**: Top product companies (Amazon, Microsoft, Google, etc.) recruit chese standards tho nee skills compare chesi em taggayo cheptundi.\n"
-                "3. **What-If ML Simulator & GitHub Proof (Slide 04)**: Interactive Random Forest sliders tho nee CGPA, coding, internships, backlogs impact simulate chesi, live GitHub Proof-of-Work audit chestundi.\n"
-                "4. **Coding & Viva Arena + JD & Resume Lab (Slides 02–03)**: Target company JD keyword match, ATS PDF export, 11-language live compiler sandbox, Complexity Viva inka mock interviews real-time lo istundi!\n\n"
-                "Nee target role emiti bro? Cheppu, ventane preparation plan prepare chedhdham!"
-            )
-        else:
-            return (
-                "🎯 **Pathfinder in Simple Terms**\n\n"
-                "Think of Pathfinder as your personal **'Placement Flight Controller & GPS'** for engineering placement preparation! 🚀\n\n"
-                "Here is how it powers your placement preparation:\n"
-                "- **Placement Prediction**: Input your CGPA, coding confidence, backlogs, and internships to compute a hybrid score: Random Forest (88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline) blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS).\n"
-                "- **Skill Gap Identification**: Detects exact gaps between your current skill set and hiring benchmarks for top MNCs and product companies.\n"
-                "- **JD & Resume Lab + Coding & Viva Arena (Slides 02–03)**: Aligns your resume to any target company JD with Google X-Y-Z bullets, plus an 11-language live code compiler, Complexity Viva oral defense, and hiring committee verdicts.\n"
-                "- **What-If & GitHub Proof (Slide 04)**: Interactive Random Forest counterfactual sliders, Fastest Path to 75%+ ROI optimizer, and Live GitHub Proof-of-Work audit.\n"
+        return (
+            "🎯 **Pathfinder in Simple Terms**\n\n"
+            "Think of Pathfinder as your personal **'Placement Flight Controller & GPS'** for engineering placement preparation! 🚀\n\n"
+            "Here is how it powers your placement preparation:\n"
+            "- **Placement Prediction**: Input your CGPA, coding confidence, backlogs, and internships to compute a hybrid score: Random Forest (88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline) blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS).\n"
+            "- **Skill Gap Identification**: Detects exact gaps between your current skill set and hiring benchmarks for top MNCs and product companies.\n"
+            "- **JD & Resume Lab + Coding & Viva Arena (Slides 02–03)**: Aligns your resume to any target company JD with Google X-Y-Z bullets, plus an 11-language live code compiler, Complexity Viva oral defense, and hiring committee verdicts.\n"
+            "- **What-If & GitHub Proof (Slide 04)**: Interactive Random Forest counterfactual sliders, Fastest Path to 75%+ ROI optimizer, and Live GitHub Proof-of-Work audit.\n"
                 "- **Dataset & Roadmap + My Progress (Slides 05–06)**: 972-record synthetic placement analytics, an interactive 6-week placement sprint, and live readiness trend tracking.\n\n"
                 "What role are you targeting (e.g. SDE, Frontend, Data Engineer, AI/ML)? Let me know and we will get you interview-ready!"
             )
@@ -1361,7 +1321,7 @@ async def stream_chat_with_mentor(
         yield "Looks like your message was empty! What's on your mind? 😊"
         return
 
-    sys_instruction, contents, openrouter_messages, clean_msg, _ = prepare_chat_context(
+    sys_instruction, contents, _, clean_msg, _ = prepare_chat_context(
         message=clean_msg,
         history=history,
         profile=profile,
@@ -1513,7 +1473,7 @@ def chat_with_mentor(
             return id_reply, {"prep_ms": 0.1, "gemini_call_ms": 0.0, "novelty_ms": 0.0, "model_used": "deterministic-identity-rule"}
         return id_reply
 
-    sys_instruction, contents, openrouter_messages, clean_msg, prior_assistant_replies = prepare_chat_context(
+    sys_instruction, contents, _, clean_msg, prior_assistant_replies = prepare_chat_context(
         message=clean_msg,
         history=history,
         profile=profile,
@@ -1919,7 +1879,8 @@ def _extract_json_object(raw_text: str) -> Optional[Dict[str, Any]]:
     cleaned = (raw_text or "").strip()
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
-        cleaned = re.sub(r"\s*```$", "", cleaned)
+        if cleaned.endswith("```"):
+            cleaned = cleaned[:-3].rstrip()
     try:
         parsed = json.loads(cleaned)
         return parsed if isinstance(parsed, dict) else None

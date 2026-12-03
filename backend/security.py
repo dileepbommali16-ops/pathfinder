@@ -37,7 +37,7 @@ class SlidingWindowRateLimiter:
             # Prevent unbounded growth across thousands of ephemeral sessions
             if len(self.requests) > 4000:
                 stale_keys = [
-                    k for k, ts in list(self.requests.items())
+                    k for k, ts in self.requests.items()
                     if not ts or ts[-1] <= window_start
                 ]
                 for sk in stale_keys[:1000]:
@@ -75,7 +75,7 @@ class AIUsageBudgetManager:
             entry["count"] += 1
 
             if len(self.usage) > 4000:
-                old_keys = [k for k, v in list(self.usage.items()) if v.get("day") != current_day]
+                old_keys = [k for k, v in self.usage.items() if v.get("day") != current_day]
                 for ok in old_keys[:1000]:
                     self.usage.pop(ok, None)
 
@@ -145,10 +145,10 @@ def get_session_or_client_key(request: Request, user_hint: str = "") -> str:
 # ==========================================
 
 DANGEROUS_PATTERNS = [
-    re.compile(r"<script.*?>.*?</script>", re.IGNORECASE | re.DOTALL),
+    re.compile(r"<script[^>]*>.*?</script>", re.IGNORECASE | re.DOTALL),
     re.compile(r"javascript:\s*", re.IGNORECASE),
     re.compile(r"on\w+\s*=", re.IGNORECASE),
-    re.compile(r"<iframe.*?>.*?</iframe>", re.IGNORECASE | re.DOTALL),
+    re.compile(r"<iframe[^>]*>.*?</iframe>", re.IGNORECASE | re.DOTALL),
 ]
 
 def sanitize_user_input(text: Optional[str], max_length: int = 4000) -> str:

@@ -589,10 +589,12 @@ export const JDCustomTailor: React.FC<JDCustomTailorProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard?.writeText(
-                    `${analysis.tailoredSummary}\n• ${analysis.tailoredBullet}`
-                  );
-                  toast.success("Tailored JD summary & X-Y-Z template copied to clipboard.");
+                  void navigator.clipboard
+                    ?.writeText(`${analysis.tailoredSummary}\n• ${analysis.tailoredBullet}`)
+                    .then(() => {
+                      toast.success("Tailored JD summary & X-Y-Z template copied to clipboard.");
+                    })
+                    .catch(() => {});
                 }}
                 className="pf-btn-secondary inline-flex h-8 shrink-0 items-center rounded-lg px-3 text-[11px] font-medium cursor-pointer"
               >

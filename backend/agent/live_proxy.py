@@ -1185,12 +1185,12 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 reader_to_cancel.cancel()
                 try:
                     await asyncio.wait_for(reader_to_cancel, timeout=1.2)
-                except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
+                except (asyncio.CancelledError, Exception):
                     pass
             if cm_to_close:
                 try:
                     await asyncio.wait_for(cm_to_close.__aexit__(None, None, None), timeout=1.2)
-                except (asyncio.TimeoutError, Exception):
+                except Exception:
                     pass
 
         async def _execute_single_tool_call(
@@ -1279,7 +1279,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         picked_idx = idx_p
                         break
                 else:
-                    num_m = _re_hi.search(r"(?:blueprint|project|#)\s*#?\s*(\d{1,2})\b", q_low)
+                    num_m = _re_hi.search(r"(?:(?:blueprint|project)\s*#?|#)\s*(\d{1,2})\b", q_low)
                     if num_m and 1 <= int(num_m.group(1)) <= len(projects):
                         picked_idx = int(num_m.group(1)) - 1
                     elif any(w in q_low for w in ("small", "chinna", "starter", "beginner", "easy", "simple", "mini")):
@@ -1294,31 +1294,30 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             if want_rag
                             else "proj-sde-1"
                         )
-                        for idx_p, p_item in enumerate(projects):
-                            if p_item.get("id") == target_id:
-                                picked_idx = idx_p
+                        for idx_m, item_m in enumerate(projects):
+                            if item_m.get("id") == target_id:
+                                picked_idx = idx_m
                                 break
                     else:
                         best_sc = -1
                         toks = [t for t in _re_hi.findall(r"[a-z0-9+#-]+", q_low) if len(t) >= 2]
-                        for idx_p, p_item in enumerate(projects):
+                        for idx_k, item_k in enumerate(projects):
                             sc_val = 0
                             blob = " ".join([
-                                str(p_item.get("title") or ""),
-                                str(p_item.get("domain") or ""),
-                                str(p_item.get("branch") or ""),
-                                str(p_item.get("category") or ""),
-                                " ".join(p_item.get("techStack") or []),
+                                str(item_k.get("title") or ""),
+                                str(item_k.get("domain") or ""),
+                                str(item_k.get("branch") or ""),
+                                str(item_k.get("category") or ""),
+                                " ".join(item_k.get("techStack") or []),
                             ]).lower()
                             for t in toks:
                                 if t in blob:
                                     sc_val += 5
                             if sc_val > best_sc:
                                 best_sc = sc_val
-                                picked_idx = idx_p
+                                picked_idx = idx_k
 
                 picked_proj = projects[picked_idx] if projects else {}
-                bp_num = picked_idx + 1
                 client_ack = await _send_client_tool_and_await(
                     "select_project_blueprint",
                     {
@@ -1953,10 +1952,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         pass
 
         async def _voice_response_watchdog(req_voice_seq: int, captured_pcm: bytes, watched_sess):
-            try:
-                await asyncio.sleep(4.2)
-            except asyncio.CancelledError:
-                return
+            await asyncio.sleep(4.2)
             if (
                 websocket.client_state == WebSocketState.DISCONNECTED
                 or voice_turn_seq != req_voice_seq
@@ -2119,10 +2115,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     nonlocal pending_user_text, turn_id, completed_turn_id, gemini_turn_active, pending_response_until_mono, output_tx_in_turn, part_text_in_turn
                     try:
                         # Stage A: 3.4s first-token guard (gives gemini-3.8-live clean room for Turn 1 + tools)
-                        try:
-                            await asyncio.sleep(3.4)
-                        except asyncio.CancelledError:
-                            return
+                        await asyncio.sleep(3.4)
                         if (
                             websocket.client_state == WebSocketState.DISCONNECTED
                             or (req_client_turn_id > 0 and active_client_turn_id > req_client_turn_id)
@@ -2141,16 +2134,10 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             return
 
                         # Stage B: 5.8s total completion/audio guard (defers while tool calls execute, then rescues half-stalled Live turns)
-                        try:
-                            await asyncio.sleep(2.4)
-                        except asyncio.CancelledError:
-                            return
+                        await asyncio.sleep(2.4)
                         wait_tool_slices = 0
                         while in_flight_tool_calls > 0 and wait_tool_slices < 25:
-                            try:
-                                await asyncio.sleep(0.4)
-                            except asyncio.CancelledError:
-                                return
+                            await asyncio.sleep(0.4)
                             wait_tool_slices += 1
                         if in_flight_tool_calls > 0:
                             return
@@ -2926,7 +2913,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                     flags=_re_hi.IGNORECASE,
                                 )
                                 combined_live_reply = _re_hi.sub(
-                                    r"([^.!?]{6,}[.!?])\s*\1+",
+                                    r"([^.!?]{6,240}[.!?])\s*\1+",
                                     r"\1",
                                     combined_live_reply,
                                     flags=_re_hi.IGNORECASE,
@@ -3032,10 +3019,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                     post_tool_watchdog_task.cancel()
 
                                 async def _post_tool_watchdog():
-                                    try:
-                                        await asyncio.sleep(3.2)
-                                    except asyncio.CancelledError:
-                                        return
+                                    await asyncio.sleep(3.2)
                                     if (
                                         websocket.client_state == WebSocketState.DISCONNECTED
                                         or turn_id > tool_turn_before
@@ -3087,16 +3071,13 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     t.add_done_callback(fallback_tasks.discard)
 
         async def idle_reaper_loop():
-            try:
-                while websocket.client_state != WebSocketState.DISCONNECTED:
-                    await asyncio.sleep(10.0)
-                    if session is not None and not is_turn_busy() and not audio_turn_open:
-                        idle_limit = 180.0
-                        if time.monotonic() - last_activity_mono >= idle_limit:
-                            live_logger.info("[DAS Live Proxy] Releasing idle upstream Gemini Live slot (browser stays ONLINE).")
-                            await close_live_session(session)
-            except asyncio.CancelledError:
-                pass
+            while websocket.client_state != WebSocketState.DISCONNECTED:
+                await asyncio.sleep(10.0)
+                if session is not None and not is_turn_busy() and not audio_turn_open:
+                    idle_limit = 180.0
+                    if time.monotonic() - last_activity_mono >= idle_limit:
+                        live_logger.info("[DAS Live Proxy] Releasing idle upstream Gemini Live slot (browser stays ONLINE).")
+                        await close_live_session(session)
 
         async def _proactive_prewarm():
             if time.monotonic() < live_quota_cooldown_until or _PREWARM_SEM.locked():
@@ -3120,7 +3101,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
     except (WebSocketDisconnect, asyncio.CancelledError):
         pass
     except Exception as e:
-        live_logger.error(f"[DAS Live Proxy Exception] {type(e).__name__}: {e}")
+        live_logger.exception(f"[DAS Live Proxy Exception] {type(e).__name__}: {e}")
         try:
             await websocket.send_json({"type": "error", "message": str(e)})
             await websocket.close(code=1011, reason=str(e)[:100])

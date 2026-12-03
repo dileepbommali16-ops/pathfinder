@@ -170,7 +170,8 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!String(formData.branch || "").trim() || !(Number(formData.cgpa) > 0)) {
+    const cgpaNum = Number(formData.cgpa);
+    if (!String(formData.branch || "").trim() || !Number.isFinite(cgpaNum) || cgpaNum <= 0) {
       setSuccessMsg(null);
       setErrorMsg("Please select your branch and enter your current CGPA (> 0) to calculate predictions.");
       return;
