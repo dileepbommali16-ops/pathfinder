@@ -213,18 +213,45 @@ class DasAgentSocket {
     }
   }
 
+
   private dedupeLiveTranscript(text: string): string {
     if (!text) return "";
-    return text
+
+    const cleaned = text
       .split("|||")[0]
       .replace(/<!--[\s\S]*?-->/g, " ")
       .replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ")
       .replace(/[*_`~#>]/g, " ")
       .replace(/[ \t\r\n]+/g, " ")
-      .replace(/\b([A-Za-z]{2,})(?:\s+\1\b)+/gi, "$1")
-      .replace(/([^.!?]{6,}[.!?])\s*\1+/gi, "$1")
-      .trimStart();
+      .replace(/\b([A-Za-z]{2,})(?:\s+\1\b)+/gi, "$1");
+
+    const trailingWhitespace = cleaned.match(/\s+$/)?.[0] ?? "";
+    const content = trailingWhitespace
+      ? cleaned.slice(0, -trailingWhitespace.length)
+      : cleaned;
+
+    const sentenceParts = content.match(/[^.!?]*[.!?]+|[^.!?]+$/g) ?? [];
+    const deduplicatedParts: string[] = [];
+
+    for (const sentence of sentenceParts) {
+      const normalized = sentence.trim();
+      const previous = deduplicatedParts.length
+        ? deduplicatedParts[deduplicatedParts.length - 1].trim()
+        : "";
+
+      if (
+        normalized.length >= 7 &&
+        previous.toLowerCase() === normalized.toLowerCase()
+      ) {
+        continue;
+      }
+
+      deduplicatedParts.push(sentence);
+    }
+
+    return (deduplicatedParts.join("") + trailingWhitespace).trimStart();
   }
+
 
   public muteActiveTurn(cancelTour = true) {
     this.muteUntilNextSend = true;
@@ -1438,77 +1465,77 @@ CORE AUTONOMOUS CAPABILITIES:
           const functionResponses = [];
 
           try {
-          for (const fc of fnCalls) {
-            const args = fc.args || {};
-            let resultMsg = "Executed successfully.";
+            for (const fc of fnCalls) {
+              const args = fc.args || {};
+              let resultMsg = "Executed successfully.";
 
-            if (fc.name === "control_website" || fc.name === "navigate_ui") {
-              if (args.action === "guided_tour" && typeof window !== "undefined") {
-                const tourSlides =
-                  Array.isArray(args.slides) && args.slides.length > 0
-                    ? args.slides
-                    : ["overview", "resume", "interview", "projects", "analytics", "progress"];
-                window.dispatchEvent(
-                  new CustomEvent("das-guided-tour", {
-                    detail: {
-                      slides: tourSlides,
-                      intervalMs: Number(args.interval_ms) || 6500,
-                    },
-                  })
+              if (fc.name === "control_website" || fc.name === "navigate_ui") {
+                if (args.action === "guided_tour" && typeof window !== "undefined") {
+                  const tourSlides =
+                    Array.isArray(args.slides) && args.slides.length > 0
+                      ? args.slides
+                      : ["overview", "resume", "interview", "projects", "analytics", "progress"];
+                  window.dispatchEvent(
+                    new CustomEvent("das-guided-tour", {
+                      detail: {
+                        slides: tourSlides,
+                        intervalMs: Number(args.interval_ms) || 6500,
+                      },
+                    })
+                  );
+                  resultMsg = JSON.stringify({ ok: true, tour_started: true, slides: tourSlides });
+                } else {
+                  const uiRes = executeWebsiteControl(args as WebsiteControlArgs, this.savedNavigateFn);
+                  resultMsg = JSON.stringify(uiRes || { ok: true, navigated: true });
+                }
+              } else if (fc.name === "select_project_blueprint" || fc.name === "open_blueprint") {
+                resultMsg = JSON.stringify(
+                  navigateToBlueprintOnScreen(
+                    String(args.project_id || args.projectId || args.query || args.blueprintNumber || "small"),
+                    this.savedNavigateFn
+                  )
                 );
-                resultMsg = JSON.stringify({ ok: true, tour_started: true, slides: tourSlides });
-              } else {
-                const uiRes = executeWebsiteControl(args as WebsiteControlArgs, this.savedNavigateFn);
-                resultMsg = JSON.stringify(uiRes || { ok: true, navigated: true });
-              }
-            } else if (fc.name === "select_project_blueprint" || fc.name === "open_blueprint") {
-              resultMsg = JSON.stringify(
-                navigateToBlueprintOnScreen(
-                  String(args.project_id || args.projectId || args.query || args.blueprintNumber || "small"),
-                  this.savedNavigateFn
-                )
-              );
-            } else if (fc.name === "update_student_profile") {
-              if (typeof window !== "undefined") {
-                window.dispatchEvent(
-                  new CustomEvent("das-update-profile", {
-                    detail: { field: args.field, value: args.value },
-                  })
+              } else if (fc.name === "update_student_profile") {
+                if (typeof window !== "undefined") {
+                  window.dispatchEvent(
+                    new CustomEvent("das-update-profile", {
+                      detail: { field: args.field, value: args.value },
+                    })
+                  );
+                }
+                resultMsg = JSON.stringify({ ok: true, updated: true, field: args.field, value: args.value });
+              } else if (fc.name === "coding_studio_control") {
+                resultMsg = JSON.stringify(await codingStudioController.execute(args));
+              } else if (fc.name === "write_and_compile_code") {
+                resultMsg = JSON.stringify(
+                  await handleCodeGenerationAndCompiler(args, this.savedOnCodeReady)
                 );
+              } else if (fc.name === "return_to_dashboard") {
+                const retMsg = args.message || `Okay ${this.roleHonorific}, returning to your dashboard.`;
+                this.savedOnCodeReady?.(null as any);
+                void codingStudioController.execute({ action: "close" });
+                resultMsg = "Returned to dashboard successfully.";
+                this.savedOnTranscript?.(retMsg);
+                if (this.audioChunksInTurn === 0 && !audioEngine.isSpeaking()) {
+                  this.triggerTextOnlyTts(retMsg);
+                }
+              } else if (
+                fc.name === "click_element" ||
+                fc.name === "list_clickables" ||
+                fc.name === "type_text" ||
+                fc.name === "scroll_page" ||
+                fc.name === "read_page" ||
+                fc.name === "navigate_dashboard_tab"
+              ) {
+                resultMsg = JSON.stringify(runTool(fc.name, args, this.savedNavigateFn));
               }
-              resultMsg = JSON.stringify({ ok: true, updated: true, field: args.field, value: args.value });
-            } else if (fc.name === "coding_studio_control") {
-              resultMsg = JSON.stringify(await codingStudioController.execute(args));
-            } else if (fc.name === "write_and_compile_code") {
-              resultMsg = JSON.stringify(
-                await handleCodeGenerationAndCompiler(args, this.savedOnCodeReady)
-              );
-            } else if (fc.name === "return_to_dashboard") {
-              const retMsg = args.message || `Okay ${this.roleHonorific}, returning to your dashboard.`;
-              this.savedOnCodeReady?.(null as any);
-              void codingStudioController.execute({ action: "close" });
-              resultMsg = "Returned to dashboard successfully.";
-              this.savedOnTranscript?.(retMsg);
-              if (this.audioChunksInTurn === 0 && !audioEngine.isSpeaking()) {
-                this.triggerTextOnlyTts(retMsg);
-              }
-            } else if (
-              fc.name === "click_element" ||
-              fc.name === "list_clickables" ||
-              fc.name === "type_text" ||
-              fc.name === "scroll_page" ||
-              fc.name === "read_page" ||
-              fc.name === "navigate_dashboard_tab"
-            ) {
-              resultMsg = JSON.stringify(runTool(fc.name, args, this.savedNavigateFn));
+
+              functionResponses.push({
+                id: fc.id,
+                name: fc.name,
+                response: { output: resultMsg },
+              });
             }
-
-            functionResponses.push({
-              id: fc.id,
-              name: fc.name,
-              response: { output: resultMsg },
-            });
-          }
           } finally {
             this.setToolExecutionDelta(-1);
           }
