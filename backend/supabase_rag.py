@@ -53,7 +53,7 @@ def compute_embedding_384(text: str) -> List[float]:
         features.append((f"{tokens[i]}_{tokens[i + 1]}", 1.35))
 
     for feat, weight in features:
-        digest = hashlib.md5(feat.encode("utf-8")).digest()
+        digest = hashlib.sha512(feat.encode("utf-8")).digest()
         idx1 = int.from_bytes(digest[0:2], "little") % EMBEDDING_DIM
         sign1 = 1.0 if (digest[2] & 1) == 0 else -1.0
         idx2 = int.from_bytes(digest[4:6], "little") % EMBEDDING_DIM

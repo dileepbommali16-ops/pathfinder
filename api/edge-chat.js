@@ -338,14 +338,16 @@ export async function POST(request) {
     const systemText = buildSystemPrompt(honorific, activeTab, profile, pageContext, guestName);
 
     const buildGenerationConfig = (model) => {
-      // Gemini 3.5 Flash-Lite & Gemini 4 models omit temperature and use thinkingLevel per official migration guide
-      if (/^gemini-3\.5-flash-lite$/i.test(model)) {
+      // Gemini 3.5 Flash-Lite, 3.6 Flash, and 3.1 Flash-Lite support thinkingLevel: "minimal"
+      // (3.6 Flash defaults to "medium" thinking if omitted, adding 6-10s latency and starving short outputs).
+      if (/^gemini-3\.(?:5-flash-lite|6-flash|1-flash-lite)$/i.test(model)) {
         return {
-          maxOutputTokens: 512,
+          maxOutputTokens: 768,
           thinkingConfig: { thinkingLevel: "minimal" },
         };
       }
-      if (/^gemini-4-/i.test(model)) {
+      // Gemini 3.8 Flash and Gemini 4 models reject "minimal"; lowest valid level is "low".
+      if (/^gemini-(?:3\.8-flash|4-)/i.test(model)) {
         return {
           maxOutputTokens: 2048,
           thinkingConfig: { thinkingLevel: "low" },
@@ -353,11 +355,32 @@ export async function POST(request) {
       }
       return {
         temperature: 0.3,
-        maxOutputTokens: 420,
+        maxOutputTokens: 512,
       };
     };
 
     const callModelOnce = async (apiKey, model, timeoutMs) => {
+      const isGemma = /^gemma-/i.test(model);
+      const effectiveContents =
+        isGemma && systemText
+          ? [
+              {
+                role: "user",
+                parts: [
+                  { text: `${systemText}\n\n` },
+                  ...(Array.isArray(contents[0]?.parts) ? contents[0].parts : []),
+                ],
+              },
+              ...contents.slice(1),
+            ]
+          : contents;
+      const payload = {
+        contents: effectiveContents,
+        generationConfig: buildGenerationConfig(model),
+      };
+      if (systemText && !isGemma) {
+        payload.systemInstruction = { parts: [{ text: systemText }] };
+      }
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const resp = await fetch(url, {
         method: "POST",
@@ -366,23 +389,28 @@ export async function POST(request) {
           "x-goog-api-key": apiKey,
         },
         signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemText }] },
-          contents,
-          generationConfig: buildGenerationConfig(model),
-        }),
+        body: JSON.stringify(payload),
       });
       if (!resp.ok) {
         const errTxt = await resp.text().catch(() => "");
+        let retryableKey = false;
         if (resp.status === 429) {
+          retryableKey = true;
           markKeyRateLimited(apiKey, 45000);
           console.warn(`[edge-chat] ${model} HTTP 429 quota failover.`);
-        } else if (resp.status === 401 || resp.status === 403 || (resp.status === 400 && /api key not valid/i.test(errTxt))) {
+        } else if (
+          resp.status === 401 ||
+          resp.status === 403 ||
+          (resp.status === 400 && /api key not valid/i.test(errTxt))
+        ) {
+          retryableKey = true;
           markKeyRateLimited(apiKey, 3600000);
         } else {
           console.warn(`[edge-chat] ${model} HTTP ${resp.status}: ${errTxt.slice(0, 140)}`);
         }
-        throw new Error(`${model}:HTTP_${resp.status}`);
+        const err = new Error(`${model}:HTTP_${resp.status}`);
+        err.retryableKey = retryableKey;
+        throw err;
       }
       const data = await resp.json();
       const parts = data?.candidates?.[0]?.content?.parts || [];
@@ -401,38 +429,49 @@ export async function POST(request) {
       return { reply, model };
     };
 
-    const key0 = keys[0];
-    const key1 = keys[1] || keys[0];
-    const key2 = keys[2] || key1;
+    const deadlineMs = Date.now() + 12000;
+    const raceModels = async (models, perAttemptTimeoutMs) => {
+      const keyPool = getKeyCandidates();
+      if (keyPool.length === 0) return null;
+      const maxRounds = Math.min(2, keyPool.length);
+      for (let round = 0; round < maxRounds; round++) {
+        const remainingMs = deadlineMs - Date.now();
+        if (remainingMs < 1500) return null;
+        const roundKeys = getKeyCandidates();
+        if (roundKeys.length === 0) return null;
+        const attemptTimeout = Math.min(perAttemptTimeoutMs, remainingMs);
+        try {
+          return await Promise.any(
+            models.map((m, idx) => {
+              // getKeyCandidates() already re-sorts healthy keys to the front and cooled keys to the back.
+              const assignedKey = roundKeys[idx % roundKeys.length];
+              return callModelOnce(assignedKey, m, attemptTimeout);
+            })
+          );
+        } catch (aggErr) {
+          const errs = Array.isArray(aggErr?.errors) ? aggErr.errors : [];
+          if (!errs.some((e) => Boolean(e?.retryableKey))) {
+            return null;
+          }
+        }
+      }
+      return null;
+    };
 
-    // Wave 1: Parallel race fastest current models (~0.7s-1.5s, immune to single-model 503 spikes)
-    const wave1 = [
-      callModelOnce(key0, "gemini-3.5-flash-lite", 4500),
-      callModelOnce(key1, "gemini-3.6-flash", 4500),
-    ];
-    try {
-      const winner = await Promise.any(wave1);
-      return Response.json({
-        status: "ok",
-        reply: winner.reply,
-        model: winner.model,
-        honorific,
-        provider: "vercel-fluid-gemini",
-      });
-    } catch {
-      // Proceed to Wave 2 uncongested fallback models
+    // Wave 1: Parallel race all three minimal-thinking models across distinct healthy keys (~0.7s-1.8s).
+    let winner = await raceModels(
+      ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"],
+      4500
+    );
+    if (!winner) {
+      // Wave 2: Low-thinking Flash/4 + Gemma 4 31B + alias fallback
+      winner = await raceModels(
+        ["gemini-3.8-flash", "gemini-4-carbon", "gemma-4-31b-it", "gemini-flash-latest"],
+        5500
+      );
     }
 
-    // Wave 2: Parallel race Gemini 3.8 Flash + Gemini 4 Hydrogen + Gemma 4 31B + gemini-flash-latest
-    const key3 = keys[3] || key0;
-    const wave2 = [
-      callModelOnce(key0, "gemini-3.8-flash", 5500),
-      callModelOnce(key1, "gemini-4-hydrogen", 5500),
-      callModelOnce(key2, "gemma-4-31b-it", 5500),
-      callModelOnce(key3, "gemini-flash-latest", 5500),
-    ];
-    try {
-      const winner = await Promise.any(wave2);
+    if (winner?.reply) {
       return Response.json({
         status: "ok",
         reply: winner.reply,
@@ -440,8 +479,6 @@ export async function POST(request) {
         honorific,
         provider: "vercel-fluid-gemini",
       });
-    } catch {
-      // All waves exhausted
     }
 
     return Response.json({ status: "unavailable", detail: "Upstream Gemini models temporarily busy." }, { status: 503 });

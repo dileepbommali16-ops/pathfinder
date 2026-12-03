@@ -75,13 +75,15 @@ export function verifyRelaySignature(rawBody, tsHeader, sigHeader, secret = proc
 }
 
 function buildGenerationConfig(model, { temperature, maxOutputTokens, responseMimeType }) {
-  const clampedTokens = Math.min(4096, Math.max(64, Number(maxOutputTokens) || 1400));
+  const clampedTokens = Math.min(6144, Math.max(64, Number(maxOutputTokens) || 1400));
   const mime =
     typeof responseMimeType === "string" && responseMimeType.trim() && !/^gemma-/i.test(model)
       ? responseMimeType.trim()
       : "";
 
-  if (/^gemini-3\.5-flash-lite$/i.test(model)) {
+  // Gemini 3.5 Flash-Lite, 3.6 Flash, and 3.1 Flash-Lite support thinkingLevel: "minimal"
+  // (3.6 Flash defaults to "medium" thinking if omitted, adding 6-10s latency and starving JSON output).
+  if (/^gemini-3\.(?:5-flash-lite|6-flash|1-flash-lite)$/i.test(model)) {
     const cfg = {
       maxOutputTokens: clampedTokens,
       thinkingConfig: { thinkingLevel: "minimal" },
@@ -90,9 +92,11 @@ function buildGenerationConfig(model, { temperature, maxOutputTokens, responseMi
     return cfg;
   }
 
-  if (/^gemini-4-/i.test(model)) {
+  // Gemini 3.8 Flash and Gemini 4 models reject "minimal"; lowest valid level is "low".
+  // Reserve headroom so reasoning tokens never truncate large structured JSON payloads (e.g. ResumeFeedback).
+  if (/^gemini-(?:3\.8-flash|4-)/i.test(model)) {
     const cfg = {
-      maxOutputTokens: Math.max(clampedTokens, 2048),
+      maxOutputTokens: Math.min(6144, Math.max(clampedTokens, 3600)),
       thinkingConfig: { thinkingLevel: "low" },
     };
     if (mime) cfg.responseMimeType = mime;
@@ -176,6 +180,35 @@ export async function POST(req) {
       { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_ONLY_HIGH" },
     ];
 
+    const isStructuredJson = Boolean(responseMimeType && /json/i.test(responseMimeType));
+    const hasInlineMedia = contents.some(
+      (turn) => Array.isArray(turn?.parts) && turn.parts.some((p) => p && (p.inlineData || p.inline_data))
+    );
+
+    const extractValidJsonText = (rawText) => {
+      const stripped = rawText
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+      try {
+        const parsed = JSON.parse(stripped);
+        if (parsed && typeof parsed === "object") return stripped;
+      } catch {
+        const start = stripped.indexOf("{");
+        const end = stripped.lastIndexOf("}");
+        if (start !== -1 && end > start) {
+          const slice = stripped.slice(start, end + 1);
+          try {
+            const parsed = JSON.parse(slice);
+            if (parsed && typeof parsed === "object") return slice;
+          } catch {
+            // Fall through to null
+          }
+        }
+      }
+      return null;
+    };
+
     const callModelOnce = async (apiKey, model, timeoutMs) => {
       const isGemma = /^gemma-/i.test(model);
       const effectiveContents =
@@ -243,44 +276,53 @@ export async function POST(req) {
         .join("")
         .trim();
       if (!text) throw new Error(`${model}:EMPTY`);
+      if (isStructuredJson) {
+        const validJson = extractValidJsonText(text);
+        if (!validJson) {
+          console.warn(`[edge-gemini] ${model} returned truncated/invalid JSON; letting other raced models win.`);
+          throw new Error(`${model}:INVALID_JSON`);
+        }
+        return { text: validJson, model, apiKey };
+      }
       return { text, model, apiKey };
     };
 
-    const isStructuredJson = Boolean(responseMimeType && /json/i.test(responseMimeType));
-    const hasInlineMedia = contents.some(
-      (turn) => Array.isArray(turn?.parts) && turn.parts.some((p) => p && (p.inlineData || p.inline_data))
-    );
-
-    // Wave 1: Race lowest-latency reliable current models across distinct healthy keys.
-    // Avoid racing gemini-3.1-flash-lite in Wave 1 ahead of 3.5-flash-lite/3.6-flash due to frequent 503 spikes.
-    const wave1 = ["gemini-3.5-flash-lite", "gemini-3.6-flash"];
+    // Wave 1: Race all three minimal-thinking models across distinct healthy keys so a single 429/503 never stalls Wave 1.
+    const wave1 = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"];
+    const wave2 = ["gemini-3.8-flash", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-flash-latest"];
     if (
       requestedModel &&
       !wave1.includes(requestedModel) &&
-      !/^gemma-/i.test(requestedModel) &&
-      !/^gemini-3\.1-flash-lite$/i.test(requestedModel)
+      !wave2.includes(requestedModel) &&
+      !/^gemma-/i.test(requestedModel)
     ) {
-      wave1.unshift(requestedModel);
+      wave2.unshift(requestedModel);
     }
-    const wave2 = ["gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-4-hydrogen", "gemini-flash-latest"];
     if (!hasInlineMedia) {
       wave2.push("gemma-4-31b-it");
     }
 
-    const raceModels = async (models, timeoutMs) => {
+    // Keep total relay wall-clock under Render's 18s client socket timeout so Wave 2 can always complete.
+    const deadlineMs = Date.now() + (hasInlineMedia || isStructuredJson ? 15500 : 12000);
+
+    const raceModels = async (models, perAttemptTimeoutMs) => {
       const keyPool = getKeyCandidates();
       if (keyPool.length === 0) return null;
       // Only retry across additional key rounds if the wave failed due to key quota/auth (429/401/403),
       // never waste 4x timeout looping on upstream 503 overload or AbortError timeouts.
       const maxRounds = Math.min(2, keyPool.length);
       for (let round = 0; round < maxRounds; round++) {
+        const remainingMs = deadlineMs - Date.now();
+        if (remainingMs < 1500) return null;
         const roundKeys = getKeyCandidates();
         if (roundKeys.length === 0) return null;
+        const attemptTimeout = Math.min(perAttemptTimeoutMs, remainingMs);
         try {
           return await Promise.any(
             models.map((m, idx) => {
-              const assignedKey = roundKeys[(round + idx) % roundKeys.length];
-              return callModelOnce(assignedKey, m, timeoutMs);
+              // getKeyCandidates() already re-sorts healthy keys to the front and cooled keys to the back.
+              const assignedKey = roundKeys[idx % roundKeys.length];
+              return callModelOnce(assignedKey, m, attemptTimeout);
             })
           );
         } catch (aggErr) {
@@ -294,10 +336,10 @@ export async function POST(req) {
       return null;
     };
 
-    const wave1TimeoutMs = hasInlineMedia || isStructuredJson ? 9500 : 5500;
-    const wave2TimeoutMs = hasInlineMedia || isStructuredJson ? 9500 : 7000;
+    const wave1TimeoutMs = hasInlineMedia || isStructuredJson ? 7500 : 5000;
+    const wave2TimeoutMs = hasInlineMedia || isStructuredJson ? 8000 : 6500;
 
-    let winner = await raceModels(wave1.slice(0, 2), wave1TimeoutMs);
+    let winner = await raceModels(wave1, wave1TimeoutMs);
     if (!winner) {
       winner = await raceModels(wave2, wave2TimeoutMs);
     }
