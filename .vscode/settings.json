@@ -48,5 +48,11 @@
   },
   "errorLens.excludeByMessage": [
     "Unable to resolve action.*"
-  ]
+  ],
+  "sonarlint.analysisExcludesStandalone": "**/node_modules/**,**/dist/**,**/.venv/**,**/coverage/**",
+  "sonarlint.rules": {
+    "typescript:S6747": {
+      "level": "off"
+    }
+  }
 }
