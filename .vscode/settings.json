@@ -54,5 +54,9 @@
     "typescript:S6747": {
       "level": "off"
     }
+  },
+  "sonarlint.connectedMode.project": {
+    "connectionId": "dileepbommali16-ops",
+    "projectKey": "dileepbommali16-ops_pathfinder"
   }
 }
