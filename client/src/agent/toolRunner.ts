@@ -218,19 +218,31 @@ const SLIDE_WORD_TO_NUM: Record<string, string> = {
   "06": "6",
 };
 
+const FULL_TOUR_PATTERNS = [
+  /\ball (?:the )?(?:(?:6|six) )?slides?\b/,
+  /\b(?:every|each) slide\b/,
+  /\bexplain everything\b/,
+  /\b(?:one|on) by one\b/,
+  /\bguided tour\b/,
+  /\btour (?:the )?(?:website|web|site|app|platform|dashboard)\b/,
+  /\bpresent (?:the |this )?(?:website|web|site|app|platform|dashboard|pathfinder|all)\b/,
+  /\bppt presentation\b/,
+  /\bgive (?:a )?(?:full )?(?:presentation|demo)\b/,
+  /\bdemo (?:the |this )?(?:website|web|site|app|platform|pathfinder)\b/,
+  /\bwebsite present chey\b/,
+  /\bexplain chesi chupinchu\b/,
+  /\bdemo ivvu\b/,
+  /\banni\s+slid\w*\b/,
+  /\bprathi\s+slid\w*\b/,
+  /\b(?:explain|walk through|show|go through|present) all (?:the )?(?:(?:6|six) )?slides?\b/,
+];
+
 export function extractRequestedSlides(rawText: string): string[] {
   const clean = norm(rawText);
   if (!clean) return [];
 
   // 1. Explicit full 6-slide tour / live PPT presentation requests
-  if (
-    /\b(?:all\s+(?:the\s+)?(?:6|six)?\s*slides?|every\s+slide|each\s+slide|explain\s+everything|one\s+by\s+one|on\s+by\s+one|guided\s+tour|tour\s+(?:the\s+)?(?:website|web|site|app|platform|dashboard)|present\s+(?:the\s+|this\s+)?(?:website|web|site|app|platform|dashboard|pathfinder|all)|ppt\s+presentation|give\s+(?:a\s+)?(?:full\s+)?(?:presentation|demo)|demo\s+(?:the\s+|this\s+)?(?:website|web|site|app|platform|pathfinder)|website\s+present\s+chey|explain\s+chesi\s+chupinchu|demo\s+ivvu|anni\s+slid\w*|prathi\s+slid\w*)\b/.test(
-      clean
-    ) ||
-    /\b(?:explain|walk\s+through|show|go\s+through|present)\s+(?:all\s+)(?:the\s+)?(?:6\s+|six\s+)?slides?\b/.test(
-      clean
-    )
-  ) {
+  if (FULL_TOUR_PATTERNS.some((pattern) => pattern.test(clean))) {
     return [...WORKSPACE_SLIDE_ORDER];
   }
 
@@ -373,7 +385,7 @@ const CLIENT_TAB_INTENTS: Array<{ route: string; patterns: RegExp[] }> = [
   {
     route: "profile",
     patterns: [
-      /\b(?:open|go\s+to|show|switch\s+to)\s+(?:my\s+|the\s+)?profile(?:\s*(?:&|and)?\s*settings)?\b/,
+      /\b(?:open|go to|show|switch to) (?:my |the )?profile(?: settings| ?& ?settings| and settings)?\b/,
       /\bprofile\s+(?:open\s+chey|open\s+chesi|chupinchu)\b/,
     ],
   },
@@ -441,20 +453,26 @@ export function tryExecuteClientAutomationIntent(
 ): boolean {
   const clean = norm(rawQuery);
   if (!clean) return false;
-  const cgpaMatch = clean.match(/\b(?:set|change|update|make)\s+(?:my\s+)?cgpa\s+(?:to|as|=)?\s*(\d+(?:\.\d+)?)\b/);
+  const cgpaMatch = clean.match(
+    /\b(?:set|change|update|make)(?: my)? cgpa(?: (?:to|as) | *= *| )(\d+(?:\.\d+)?)\b/
+  );
   if (cgpaMatch) {
-    const val = Math.min(10, Math.max(0, parseFloat(cgpaMatch[1])));
+    const val = Math.min(10, Math.max(0, Number.parseFloat(cgpaMatch[1])));
     emitCustomEvent("das-update-profile", { field: "cgpa", value: val });
     return true;
   }
-  const backlogsMatch = clean.match(/\b(?:set|change|update|make)\s+(?:my\s+)?backlogs?\s+(?:to|as|=)?\s*(\d+)\b/);
+  const backlogsMatch = clean.match(
+    /\b(?:set|change|update|make)(?: my)? backlogs?(?: (?:to|as) | *= *| )(\d+)\b/
+  );
   if (backlogsMatch) {
-    emitCustomEvent("das-update-profile", { field: "backlogs", value: parseInt(backlogsMatch[1], 10) });
+    emitCustomEvent("das-update-profile", { field: "backlogs", value: Number.parseInt(backlogsMatch[1], 10) });
     return true;
   }
-  const internshipsMatch = clean.match(/\b(?:set|change|update|make)\s+(?:my\s+)?internships?\s+(?:to|as|=)?\s*(\d+)\b/);
+  const internshipsMatch = clean.match(
+    /\b(?:set|change|update|make)(?: my)? internships?(?: (?:to|as) | *= *| )(\d+)\b/
+  );
   if (internshipsMatch) {
-    emitCustomEvent("das-update-profile", { field: "internships", value: parseInt(internshipsMatch[1], 10) });
+    emitCustomEvent("das-update-profile", { field: "internships", value: Number.parseInt(internshipsMatch[1], 10) });
     return true;
   }
   const branchMatch = clean.match(
@@ -573,7 +591,7 @@ export function tryExecuteClientAutomationIntent(
     /\b(?:small|chinna|starter|easy|beginner|rag|graphrag|hardware|iot|solar|drone|robotics)\s+(?:project|blueprint|capstone)s?\b/.test(
       clean
     ) ||
-    /\bblueprint\s*#?\s*\d{1,2}\b/.test(clean);
+    /\b(?:blueprint ?# ?\d{1,2}|blueprint \d{1,2}|blueprint\d{1,2})\b/.test(clean);
 
   if (isSpecificBlueprintIntent) {
     navigateToBlueprintOnScreen(rawQuery, navigateFn);

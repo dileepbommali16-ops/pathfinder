@@ -360,7 +360,10 @@ def _build_project_upgrades(toy_count: int, detected_projects: List[str], low: s
 def _build_bullet_rewrites(detected_projects: List[str], toy_only: bool, low: str) -> List[BulletRewriteItem]:
     items: List[BulletRewriteItem] = []
     if "streamlit" in low or toy_only:
-        sample_name = detected_projects[0] if detected_projects else "Movie Recommendation / ML App using Streamlit"
+        sample_name = next(
+            iter(detected_projects),
+            "Movie Recommendation / ML App using Streamlit",
+        )
         items.append(
             BulletRewriteItem(
                 before=f"Built {sample_name}",
@@ -368,7 +371,10 @@ def _build_bullet_rewrites(detected_projects: List[str], toy_only: bool, low: st
                 reason="Replaces a single-line Streamlit demo claim with production architecture, caching, quantified latency metric (48%), dataset scale (10k+), and cloud deployment (Google X-Y-Z formula).",
             )
         )
-        sample_two = detected_projects[1] if len(detected_projects) > 1 else "Prediction / Academic Mini-Project in Python"
+        sample_two = next(
+            iter(detected_projects[1:]),
+            "Prediction / Academic Mini-Project in Python",
+        )
         items.append(
             BulletRewriteItem(
                 before=f"Created {sample_two}",
@@ -582,7 +588,7 @@ def analyze_resume_deterministically(
             "To clear Deloitte Consulting, Amazon, or top product bar consistently, anchor every project with backend/cloud ownership, "
             "industry certifications, and measurable p95 latency or scale numbers. "
         )
-        + f"Priority focus: {improvements[0]}"
+        + f"Priority focus: {next(iter(improvements), 'Add measurable project outcomes and production deployment evidence.')}"
     )
 
     missing_skills = _build_missing_skills(counts, detected_skills, low)
@@ -605,7 +611,7 @@ def analyze_resume_deterministically(
         "Agile / SDLC",
         "System Design",
     ]
-    missing_ats = [kw for kw in ats_pool if kw.split(" /")[0].lower() not in low][:10]
+    missing_ats = [kw for kw in ats_pool if kw.partition(" /")[0].lower() not in low][:10]
 
     formatting_tips = [
         "Keep strictly to 1 single column page (no multi-column tables, skill bars, photos, or icons that break Workday/Lever/Taleo ATS parsers).",

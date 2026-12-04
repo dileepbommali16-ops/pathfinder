@@ -28,6 +28,15 @@ import {
 export const EMBEDDING_DIM = 384;
 export const MAX_SYSTEM_PROMPT_TOKENS = 2000;
 
+const matchesExactQuery = (text, pattern) => {
+  const normalized = text
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[!.,?]+$/, "")
+    .trim();
+  return pattern.test(normalized);
+};
+
 export const SUPABASE_URL =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_SUPABASE_URL) || "";
 export const SUPABASE_ANON_KEY =
@@ -559,8 +568,9 @@ export const getCareerAgentResponse = (
 
   // 0a-name. Exact "What is your name?" / "Who are you?" reply
   if (
-    /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)[\s!.,?]*$/i.test(
-      text
+    matchesExactQuery(
+      text,
+      /^(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)(?: ?(?:das|boss|bro|ai|there))?[,!.-]* ?)?(?:what(?:'s| is) (?:your|ur) name|who are (?:you|u)|tell me (?:your|ur) name|nee peru enti|your name)$/i
     )
   ) {
     return "I'm DAS, your assistant.|||I'm DAS, your assistant.";
@@ -568,8 +578,9 @@ export const getCareerAgentResponse = (
 
   // 0a-cap. Exact "What can you do?" / "What you do?" / "What will you do?" full website capabilities
   if (
-    /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what\s+(?:all\s+)?(?:can\s+you|do\s+you|you|will\s+you|you\s+will)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+you\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$/i.test(
-      text
+    matchesExactQuery(
+      text,
+      /^(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)(?: ?(?:das|boss|bro|ai|there))?[,!.-]* ?)?(?:what (?:all )?(?:can you|do you|you|will you|you will) do(?: (?:for me|here|on this website|in this website))?|what are (?:your|ur) capabilit\w*|how can you help(?: me)?|nuvvu em chey\w*|em cheyyagalav\w*)$/i
     )
   ) {
     const capAddr = title === "Guest" ? rememberedGuestName || "there" : title;
@@ -655,9 +666,11 @@ export const getCareerAgentResponse = (
   }
 
   // 1. Direct Website Navigation & Control Commands (DAS Automation)
-  const cgpaUpdate = text.match(/\b(?:set|change|update|my)\s+cgpa\s+(?:to|is|=)?\s*(\d+(?:\.\d+)?)/i);
+  const cgpaUpdate = text.match(
+    /\b(?:set|change|update|my)\s+cgpa(?:\s+(?:to|is)\s+|\s*=\s*|\s+)(\d+(?:\.\d+)?)/i
+  );
   if (cgpaUpdate) {
-    const newCgpa = parseFloat(cgpaUpdate[1]);
+    const newCgpa = Number.parseFloat(cgpaUpdate[1]);
     return (
       `Right away, ${title}. I've updated your CGPA to ${newCgpa} and recalculated your live placement readiness score across the dashboard.` +
       `|||✅ **Live Profile Updated:** CGPA set to **${newCgpa}/10.0**. <!--ACTION: {"type": "UPDATE_PROFILE", "field": "cgpa", "value": ${newCgpa}}-->`
@@ -844,10 +857,10 @@ export const getCareerAgentResponse = (
   }
 
   // 2b. Self-identity queries ("hi who i m", "who am i", "what is my name", "nenu evaru")
-  const isSelfIdentity =
-    /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|baby|babe|ai)?\s*[,!.-]*\s*)?(?:who\s+(?:am\s+i|i\s+am|i\s*m|im)|what(?:'s|\s+is)\s+my\s+name|do\s+you\s+know\s+(?:who\s+i\s+(?:am|m)|me)|nenu\s+evaru)[\s!.,?]*$/i.test(
-      text
-    );
+  const isSelfIdentity = matchesExactQuery(
+    text,
+    /^(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)(?: ?(?:das|boss|bro|baby|babe|ai))?[,!.-]* ?)?(?:who (?:am i|i am|i ?m)|what(?:'s| is) my name|do you know (?:who i (?:am|m)|me)|nenu evaru)$/i
+  );
   if (isSelfIdentity) {
     const idReply =
       title === "Boss"
@@ -862,7 +875,7 @@ export const getCareerAgentResponse = (
 
   // 2c. Natural Compliment & Appreciation Response (never reset to "Hi Boss! What's up?" on praise)
   const isCompliment =
-    /^\s*(good|nice|awesome|super|superb|great|excellent|well\s*done|good\s*job|great\s*job|great\s*answer|nice\s*answer|love\s*it|proud\s*of\s*you|thanks|thank\s*you|thx|ty|baga\s*chepthunnav|bhaga\s*chepthunnav|baaga\s*cheppav|super\s*ra|good\s*(?:one|work)|you\s*(?:answer|explain)\s*(?:well|good|great|nicely)|(?:good|nice|great)\s*(?:boss|das|bro|baby))[\s!.,🙏❤️🔥👏✨]*$/i.test(
+    /^\s*(good|nice|awesome|super|superb|great|excellent|well\s*done|good\s*job|great\s*job|great\s*answer|nice\s*answer|love\s*it|proud\s*of\s*you|thanks|thank\s*you|thx|ty|baga\s*chepthunnav|bhaga\s*chepthunnav|baaga\s*cheppav|super\s*ra|good\s*(?:one|work)|you\s*(?:answer|explain)\s*(?:well|good|great|nicely)|(?:good|nice|great)\s*(?:boss|das|bro|baby))[\s!.,🙏❤️🔥👏✨]*$/iu.test(
       text
     );
   if (isCompliment) {

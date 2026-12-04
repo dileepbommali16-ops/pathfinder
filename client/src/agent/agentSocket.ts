@@ -225,12 +225,9 @@ class DasAgentSocket {
       .replace(/[ \t\r\n]+/g, " ")
       .replace(/\b([A-Za-z]{2,})(?:\s+\1\b)+/gi, "$1");
 
-    const trailingWhitespace = cleaned.match(/\s+$/)?.[0] ?? "";
-    const content = trailingWhitespace
-      ? cleaned.slice(0, -trailingWhitespace.length)
-      : cleaned;
-
-    const sentenceParts = content.match(/[^.!?]*[.!?]+|[^.!?]+$/g) ?? [];
+    const content = cleaned.trimEnd();
+    const trailingWhitespace = cleaned.slice(content.length);
+    const sentenceParts = content.split(/(?<=[.!?])(?=[^.!?])/);
     const deduplicatedParts: string[] = [];
 
     for (const sentence of sentenceParts) {

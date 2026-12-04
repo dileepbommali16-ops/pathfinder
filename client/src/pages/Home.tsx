@@ -52,7 +52,14 @@ import {
   clearRememberedGuestName,
 } from "@/lib/auth";
 import { Loader2 } from "lucide-react";
-import { getApiBase, API_BASE, fetchWithTimeout, api, getSessionId } from "@/lib/apiClient";
+import {
+  getApiBase,
+  API_BASE,
+  fetchWithTimeout,
+  api,
+  getSessionId,
+  createSecureSessionId,
+} from "@/lib/apiClient";
 import { getTabKnowledge } from "@/lib/siteKnowledge";
 import { Footer } from "@/components/dashboard/Footer";
 import { DAS_LAYOUT, DasLayoutMode } from "@/agent/AgentLayout";
@@ -864,7 +871,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
       if (oauthCode) {
         setOauthSigningIn(true);
-        (async () => {
+        void (async () => {
           try {
             const exchange = () =>
               fetchWithTimeout(
@@ -943,7 +950,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
     if (token) {
       localStorage.setItem("pathfinder_token", token);
-      (async () => {
+      void (async () => {
         try {
           const meResp = await fetchWithTimeout(
             `${API_BASE}/api/auth/me`,
@@ -1125,8 +1132,8 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       handleAuthLoginDetected("guest@pathfinder.ai", "Guest Student");
     }
 
-    fetchPrediction(profile);
-    fetchCohortAnalytics({ year: 2026, branch: "All", gender: "All", skill: "All" });
+    void fetchPrediction(profile);
+    void fetchCohortAnalytics({ year: 2026, branch: "All", gender: "All", skill: "All" });
 
     const coldTimer = setTimeout(() => setIsServerWakingUp(true), 2500);
     fetch(`${API_BASE}/api/health`, { cache: "no-store" })
@@ -1207,7 +1214,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         "pathfinder_session_id",
         typeof crypto !== "undefined" && crypto.randomUUID
           ? crypto.randomUUID()
-          : `pf-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+          : `pf-${createSecureSessionId()}`
       );
     }
     localStorage.setItem("pathfinder_session_email", user.email.toLowerCase());
@@ -1528,7 +1535,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   const handleUpdateTargetRole = (newRole: string) => {
     const updated = { ...profile, targetRole: newRole };
     setProfile(updated);
-    fetchPrediction(updated);
+    void fetchPrediction(updated);
   };
 
   const fetchPrediction = async (
@@ -2244,7 +2251,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
           profileRef.current = nextProfile;
           setProfile(nextProfile);
           localStorage.setItem("pathfinder_profile_draft", JSON.stringify(nextProfile));
-          fetchPrediction(nextProfile, { atsScore: data.score });
+          void fetchPrediction(nextProfile, { atsScore: data.score });
         }
       } else {
         let errDetail = "Resume analysis could not be completed. Please check your document.";
@@ -2380,7 +2387,8 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       );
     }
     try {
-      window.parent.postMessage({ type: "PATHFINDER_LOGOUT" }, "*");
+      const targetOrigin = new URL(document.referrer || window.location.href).origin;
+      window.parent.postMessage({ type: "PATHFINDER_LOGOUT" }, targetOrigin);
     } catch { }
   };
 
@@ -2802,7 +2810,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                     filters={cohortFilters}
                     onFilterChange={(newFilters) => {
                       setCohortFilters(newFilters);
-                      fetchCohortAnalytics(newFilters);
+                      void fetchCohortAnalytics(newFilters);
                     }}
                     onSummarizeAI={handleSummarizeCohort}
                     isSummarizing={isSummarizingCohort}
