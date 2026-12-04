@@ -427,8 +427,8 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
                 value={formData.cgpa > 0 ? formData.cgpa : ""}
                 placeholder="e.g. 8.2"
                 onChange={(e) => {
-                  const val = parseFloat(e.target.value);
-                  const cgpa = isNaN(val) ? 0 : val;
+                  const val = Number.parseFloat(e.target.value);
+                  const cgpa = Number.isNaN(val) ? 0 : val;
                   const mult = formData.cgpaFormulaMultiplier || 9.5;
                   setFormData({
                     ...formData,
@@ -474,7 +474,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
                 name="cgpaFormulaMultiplier"
                 value={formData.cgpaFormulaMultiplier || 9.5}
                 onChange={(e) => {
-                  const mult = parseFloat(e.target.value);
+                  const mult = Number.parseFloat(e.target.value);
                   setFormData({
                     ...formData,
                     cgpaFormulaMultiplier: mult,
@@ -506,7 +506,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
                 placeholder="e.g. 86.5"
                 value={formData.tenthPercentage > 0 ? formData.tenthPercentage : ""}
                 onChange={(e) =>
-                  setFormData({ ...formData, tenthPercentage: parseFloat(e.target.value) || 0 })
+                  setFormData({ ...formData, tenthPercentage: Number.parseFloat(e.target.value) || 0 })
                 }
                 className="pf-input h-11 w-full rounded-xl px-4 text-xs text-[#FAFAFA]"
               />
@@ -529,7 +529,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
                 placeholder="e.g. 83.2"
                 value={formData.twelfthPercentage > 0 ? formData.twelfthPercentage : ""}
                 onChange={(e) =>
-                  setFormData({ ...formData, twelfthPercentage: parseFloat(e.target.value) || 0 })
+                  setFormData({ ...formData, twelfthPercentage: Number.parseFloat(e.target.value) || 0 })
                 }
                 className="pf-input h-11 w-full rounded-xl px-4 text-xs text-[#FAFAFA]"
               />
@@ -550,7 +550,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
                 max="20"
                 value={formData.activeBacklogs}
                 onChange={(e) => {
-                  const val = parseInt(e.target.value, 10) || 0;
+                  const val = Number.parseInt(e.target.value, 10) || 0;
                   setFormData({ ...formData, activeBacklogs: val, backlogs: val });
                 }}
                 className="pf-input h-11 w-full rounded-xl px-4 text-xs text-[#FAFAFA]"
@@ -581,7 +581,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
                 max="20"
                 value={formData.projectsCount}
                 onChange={(e) =>
-                  setFormData({ ...formData, projectsCount: parseInt(e.target.value, 10) || 0 })
+                  setFormData({ ...formData, projectsCount: Number.parseInt(e.target.value, 10) || 0 })
                 }
                 className="pf-input h-11 w-full rounded-xl px-4 text-xs text-[#FAFAFA]"
               />
@@ -602,7 +602,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
                 max="10"
                 value={formData.internships}
                 onChange={(e) =>
-                  setFormData({ ...formData, internships: parseInt(e.target.value, 10) || 0 })
+                  setFormData({ ...formData, internships: Number.parseInt(e.target.value, 10) || 0 })
                 }
                 className="pf-input h-11 w-full rounded-xl px-4 text-xs text-[#FAFAFA]"
               />
@@ -625,7 +625,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
                 max="10"
                 value={formData.coding}
                 onChange={(e) =>
-                  setFormData({ ...formData, coding: parseInt(e.target.value, 10) })
+                  setFormData({ ...formData, coding: Number.parseInt(e.target.value, 10) })
                 }
                 className="w-full accent-[#FAFAFA]"
               />
@@ -648,7 +648,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
                 max="10"
                 value={formData.communication}
                 onChange={(e) =>
-                  setFormData({ ...formData, communication: parseInt(e.target.value, 10) })
+                  setFormData({ ...formData, communication: Number.parseInt(e.target.value, 10) })
                 }
                 className="w-full accent-[#FAFAFA]"
               />

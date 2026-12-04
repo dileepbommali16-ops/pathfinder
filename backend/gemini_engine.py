@@ -41,6 +41,15 @@ logger = logging.getLogger("pathfinder.gemini")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 BACKEND_DIR = Path(__file__).resolve().parent
+_GREETING_QUERY_PREFIX = (
+    r"(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)"
+    r"(?: ?(?:das|boss|bro|baby|babe|ai|there))?[,!.-]* ?)?"
+)
+
+
+def _matches_exact_query(text: str, pattern: str) -> bool:
+    normalized = re.sub(r"\s+", " ", (text or "").strip().lower()).rstrip("!.,? ").strip()
+    return re.fullmatch(pattern, normalized) is not None
 
 # Load backend/.env first, then root .env
 load_dotenv(BACKEND_DIR / ".env")
@@ -999,15 +1008,17 @@ def generate_smart_fallback_reply(
         p_name = p_dict.get("full_name") or p_dict.get("username") or p_dict.get("name") or "Candidate"
         p_branch = p_dict.get("branch") or "Engineering"
 
-    if re.match(
-        r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)[\s!.,?]*$",
+    if _matches_exact_query(
         low_msg,
+        _GREETING_QUERY_PREFIX
+        + r"(?:what(?:'s| is) (?:your|ur) name|who are (?:you|u)|tell me (?:your|ur) name|nee peru enti|your name)",
     ):
         return "I'm DAS, your assistant."
 
-    if re.match(
-        r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)\s+(?:can|will)?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$",
+    if _matches_exact_query(
         low_msg,
+        _GREETING_QUERY_PREFIX
+        + r"(?:(?:what|wt|wht) (?:all )?(?:(?:can|do|will) (?:you|u)|(?:you|u) (?:can|will)?) do(?: (?:for me|here|on this website|in this website))?|what are (?:your|ur) capabilit\w*|how can (?:you|u) help(?: me)?|nuvvu em chey\w*|em cheyyagalav\w*)",
     ):
         addr = (
             _extract_remembered_guest_name(clean_msg, history, profile, page_context) or "there"
@@ -1076,9 +1087,10 @@ def generate_smart_fallback_reply(
             return f"Hi {honorific_fallback}, I'm here!"
         return f"Hi {honorific_fallback}! What can I do for you?"
 
-    if re.match(
-        r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|baby|babe|ai)?\s*[,!.-]*\s*)?(?:who\s+(?:am\s+i|i\s+am|i\s*m|im)|what(?:'s|\s+is)\s+my\s+name|do\s+you\s+know\s+(?:who\s+i\s+(?:am|m)|me)|nenu\s+evaru)[\s!.,?]*$",
+    if _matches_exact_query(
         low_msg,
+        _GREETING_QUERY_PREFIX
+        + r"(?:who (?:am i|i am|i ?m)|what(?:'s| is) my name|do you know (?:who i (?:am|m)|me)|nenu evaru)",
     ):
         if honorific_fallback == "Boss":
             return "You're Boss — Bommali Dileep, my creator and the architect of Pathfinder 2.0!"
@@ -1423,9 +1435,9 @@ def chat_with_mentor(
         return empty_text
 
     # Strict deterministic 4-role Hi greetings (Boss / Madam / Sir / Guest with remembered name)
-    if re.match(
-        r"^\s*(?:(?:hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?|das(?:\s+ai)?)[\s!.,?]*$",
-        clean_msg.lower(),
+    if _matches_exact_query(
+        clean_msg,
+        r"(?:(?:hi+|hello+|hey+|namaste|good ?(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?: (?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?|das(?: ai)?)",
     ):
         hon_now = _resolve_verified_honorific(profile, page_context)
         has_prior = bool(history and len(history) > 0)
@@ -1451,9 +1463,10 @@ def chat_with_mentor(
             return hi_reply, {"prep_ms": 0.1, "gemini_call_ms": 0.0, "novelty_ms": 0.0, "model_used": "deterministic-hi-rule"}
         return hi_reply
 
-    if re.match(
-        r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|baby|babe|ai)?\s*[,!.-]*\s*)?(?:who\s+(?:am\s+i|i\s+am|i\s*m|im)|what(?:'s|\s+is)\s+my\s+name|do\s+you\s+know\s+(?:who\s+i\s+(?:am|m)|me)|nenu\s+evaru)[\s!.,?]*$",
-        clean_msg.lower(),
+    if _matches_exact_query(
+        clean_msg,
+        _GREETING_QUERY_PREFIX
+        + r"(?:who (?:am i|i am|i ?m)|what(?:'s| is) my name|do you know (?:who i (?:am|m)|me)|nenu evaru)",
     ):
         hon_now = _resolve_verified_honorific(profile, page_context)
         cand_name = (getattr(profile, "name", None) or "").strip() if profile else ""

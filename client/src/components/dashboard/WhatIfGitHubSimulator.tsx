@@ -238,7 +238,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
     useEffect(() => {
         if (debounceRef.current) window.clearTimeout(debounceRef.current);
         debounceRef.current = window.setTimeout(() => {
-            runLiveSimulation();
+            void runLiveSimulation();
         }, 320);
         return () => {
             if (debounceRef.current) window.clearTimeout(debounceRef.current);

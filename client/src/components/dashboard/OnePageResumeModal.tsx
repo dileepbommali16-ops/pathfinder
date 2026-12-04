@@ -128,17 +128,20 @@ export const OnePageResumeModal: React.FC<OnePageResumeModalProps> = ({
 
   const modalContent = (
     <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
-      className="fixed inset-0 z-[120] flex items-start justify-center bg-black/80 backdrop-blur-md p-3 sm:p-4 overflow-y-auto cursor-pointer print:static print:p-0 print:bg-white"
+      className="fixed inset-0 z-[120] flex items-start justify-center p-3 sm:p-4 overflow-y-auto print:static print:p-0 print:bg-white"
     >
+      <button
+        type="button"
+        aria-label="Close resume preview"
+        onClick={onClose}
+        className="absolute inset-0 bg-black/80 backdrop-blur-md print:hidden"
+      />
       {/* Modal Container */}
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl border border-white/10 bg-[#000000] shadow-[0_16px_64px_rgba(0,0,0,0.85)] overflow-hidden my-auto cursor-default print:max-h-none print:my-0 print:border-0 print:shadow-none"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="one-page-resume-title"
+        className="relative z-10 w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl border border-white/10 bg-[#000000] shadow-[0_16px_64px_rgba(0,0,0,0.85)] overflow-hidden my-auto print:max-h-none print:my-0 print:border-0 print:shadow-none"
       >
         {/* Single Clean Action Bar (Pinned, Hidden during Print) */}
         <div className="print:hidden shrink-0 z-40 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#000000]/95 backdrop-blur-xl px-4 sm:px-6 py-3.5 shadow-md">
@@ -153,7 +156,7 @@ export const OnePageResumeModal: React.FC<OnePageResumeModalProps> = ({
               <span>Back</span>
             </button>
             <div className="hidden sm:flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-[#FAFAFA]">One-Page ATS Resume</h3>
+              <h3 id="one-page-resume-title" className="text-sm font-semibold text-[#FAFAFA]">One-Page ATS Resume</h3>
               <span className="rounded-md border border-white/[0.14] bg-[#141418] px-2 py-0.5 font-mono text-[10px] font-medium text-[#D4D4D8]">
                 Profile-Synced
               </span>

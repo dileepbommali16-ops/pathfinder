@@ -79,7 +79,7 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
         console.warn("Skill analytics API warning:", err);
       }
     };
-    fetchSkills();
+    void fetchSkills();
     return () => {
       isMounted = false;
     };

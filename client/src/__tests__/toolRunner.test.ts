@@ -3,6 +3,7 @@ import {
   PATHFINDER_TOOLS,
   tryExecuteClientAutomationIntent,
   executeWebsiteControl,
+  extractRequestedSlides,
   runTool,
 } from "../agent/toolRunner";
 import { codingStudioController } from "../agent/codingStudioController";
@@ -87,6 +88,15 @@ describe("toolRunner & internal DAS automations", () => {
     const nextRes = executeWebsiteControl({ action: "next_slide" });
     expect(nextRes.ok).toBe(true);
     expect(nextRes.action).toBe("next_slide");
+  });
+
+  it("recognizes tour and profile-update phrases after regex simplification", () => {
+    expect(extractRequestedSlides("tour the dashboard")).toHaveLength(6);
+    expect(extractRequestedSlides("present all slides")).toHaveLength(6);
+    expect(tryExecuteClientAutomationIntent("change cgpa = 8.5")).toBe(true);
+    expect(tryExecuteClientAutomationIntent("set backlogs as 2")).toBe(true);
+    expect(tryExecuteClientAutomationIntent("set internships to 1")).toBe(true);
+    expect(tryExecuteClientAutomationIntent("blueprint #5")).toBe(true);
   });
 
   it("tracks login-to-logout user activity and clears cleanly on logout", () => {

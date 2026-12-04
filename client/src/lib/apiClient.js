@@ -11,7 +11,14 @@ export const PROD_BACKEND_URL = "https://pathfinder-backend-sg.onrender.com";
 export const getApiBase = () => {
   if (typeof window !== "undefined") {
     const envUrl = import.meta.env.VITE_API_BASE_URL;
-    if (envUrl && envUrl.trim()) return envUrl.replace(/\/+$/, "");
+    if (envUrl && envUrl.trim()) {
+      const normalizedUrl = envUrl.trim();
+      let end = normalizedUrl.length;
+      while (end > 0 && normalizedUrl[end - 1] === "/") {
+        end -= 1;
+      }
+      return normalizedUrl.slice(0, end);
+    }
     const host = window.location.hostname;
     if (host.includes("onrender.com")) {
       return window.location.origin;
@@ -25,11 +32,23 @@ export const getApiBase = () => {
 
 export const API_BASE = getApiBase();
 
+export const createSecureSessionId = () => {
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi?.randomUUID === "function") {
+    return cryptoApi.randomUUID();
+  }
+  if (typeof cryptoApi?.getRandomValues !== "function") {
+    throw new Error("Secure random number generation is unavailable.");
+  }
+  const randomBytes = cryptoApi.getRandomValues(new Uint8Array(16));
+  return Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
 export const getSessionId = () => {
   if (typeof window === "undefined") return "server_session";
   let sid = localStorage.getItem("pathfinder_session_id");
   if (!sid) {
-    sid = "sess_" + Math.random().toString(36).substring(2, 12) + Date.now().toString(36);
+    sid = `sess_${createSecureSessionId()}`;
     localStorage.setItem("pathfinder_session_id", sid);
   }
   return sid;
