@@ -15,6 +15,7 @@ import {
   runTool,
   CodeTaskPayload,
 } from "./toolRunner";
+import { dedupeLiveTranscript } from "./transcriptUtils";
 
 export type UserHonorificRole = "boss" | "sir" | "madam" | "guest";
 
@@ -211,45 +212,6 @@ class DasAgentSocket {
       window.clearTimeout(this.audioRescueTimer);
       this.audioRescueTimer = null;
     }
-  }
-
-
-  private dedupeLiveTranscript(text: string): string {
-    if (!text) return "";
-
-    const cleaned = text
-      .split("|||")[0]
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ")
-      .replace(/[*_`~#>]/g, " ")
-      .replace(/[ \t\r\n]+/g, " ")
-      .replace(/\b([A-Za-z]{2,})(?:\s+\1\b)+/gi, "$1");
-
-    const trailingWhitespace = cleaned.match(/\s+$/)?.[0] ?? "";
-    const content = trailingWhitespace
-      ? cleaned.slice(0, -trailingWhitespace.length)
-      : cleaned;
-
-    const sentenceParts = content.match(/[^.!?]*[.!?]+|[^.!?]+$/g) ?? [];
-    const deduplicatedParts: string[] = [];
-
-    for (const sentence of sentenceParts) {
-      const normalized = sentence.trim();
-      const previous = deduplicatedParts.length
-        ? deduplicatedParts[deduplicatedParts.length - 1].trim()
-        : "";
-
-      if (
-        normalized.length >= 7 &&
-        previous.toLowerCase() === normalized.toLowerCase()
-      ) {
-        continue;
-      }
-
-      deduplicatedParts.push(sentence);
-    }
-
-    return (deduplicatedParts.join("") + trailingWhitespace).trimStart();
   }
 
 
@@ -1025,7 +987,7 @@ CORE AUTONOMOUS CAPABILITIES:
             }
             this.cancelTtsFallback();
           }
-          this.currentAgentTranscript = this.dedupeLiveTranscript(
+          this.currentAgentTranscript = dedupeLiveTranscript(
             this.currentAgentTranscript + data.text
           );
           audioEngine.updateLiveTranscript(this.currentAgentTranscript);
@@ -1314,7 +1276,7 @@ CORE AUTONOMOUS CAPABILITIES:
             this.awaitingNextTurn = false;
             this.cancelTtsFallback();
           }
-          this.currentAgentTranscript = this.dedupeLiveTranscript(
+          this.currentAgentTranscript = dedupeLiveTranscript(
             this.currentAgentTranscript + directOutputTx
           );
           audioEngine.updateLiveTranscript(this.currentAgentTranscript);
@@ -1385,7 +1347,7 @@ CORE AUTONOMOUS CAPABILITIES:
                 }
                 this.cancelTtsFallback();
               }
-              this.currentAgentTranscript = this.dedupeLiveTranscript(
+              this.currentAgentTranscript = dedupeLiveTranscript(
                 this.currentAgentTranscript + part.text
               );
               audioEngine.updateLiveTranscript(this.currentAgentTranscript);
