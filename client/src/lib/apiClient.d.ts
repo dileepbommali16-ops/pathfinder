@@ -1,6 +1,7 @@
 export declare const PROD_BACKEND_URL: string;
 export declare const getApiBase: () => string;
 export declare const API_BASE: string;
+export declare const createSecureSessionId: () => string;
 export declare const getSessionId: () => string;
 export declare const fetchWithTimeout: (url: string, options?: RequestInit, timeoutMs?: number) => Promise<Response>;
 export declare const api: {

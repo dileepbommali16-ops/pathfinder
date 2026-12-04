@@ -161,25 +161,25 @@ async def lifespan(app: FastAPI):
     if "PYTEST_CURRENT_TEST" not in os.environ:
         puck_warmup_task = asyncio.create_task(prewarm_puck_greetings())
 
-    yield  # Application serves requests immediately without blocking cold start
+    try:
+        yield  # Application serves requests immediately without blocking cold start
+    finally:
+        if puck_warmup_task and not puck_warmup_task.done():
+            puck_warmup_task.cancel()
+            try:
+                await puck_warmup_task
+            except (asyncio.CancelledError, Exception):
+                pass
 
-    if puck_warmup_task and not puck_warmup_task.done():
-        puck_warmup_task.cancel()
-        try:
-            await puck_warmup_task
-        except (asyncio.CancelledError, Exception):
-            pass
+        if not warmup_task.done():
+            warmup_task.cancel()
+            try:
+                await warmup_task
+            except (asyncio.CancelledError, Exception):
+                pass
 
-    if not warmup_task.done():
-        warmup_task.cancel()
-        try:
-            await warmup_task
-        except (asyncio.CancelledError, Exception):
-            pass
-
-    # Graceful shutdown
-    logger.info("Pathfinder 2.0 backend shutting down: flushing caches and closing connections.")
-    cache.clear()
+        logger.info("Pathfinder 2.0 backend shutting down: flushing caches and closing connections.")
+        cache.clear()
 
 
 # ============================================================================

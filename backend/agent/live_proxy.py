@@ -813,7 +813,11 @@ async def das_multimodal_live_ws(websocket: WebSocket):
         return
 
     from backend.owner_profile import is_owner_user
-    from backend.gemini_engine import _extract_remembered_guest_name
+    from backend.gemini_engine import (
+        _extract_remembered_guest_name,
+        _matches_exact_query,
+        _GREETING_QUERY_PREFIX,
+    )
 
     raw_role = str(websocket.query_params.get("role", "guest")).lower().strip()
     user_email = str(websocket.query_params.get("email", "")).strip().lower()
@@ -892,6 +896,12 @@ async def das_multimodal_live_ws(websocket: WebSocket):
     session_lifecycle_lock = asyncio.Lock()
     live_quota_cooldown_until = 0.0
     last_activity_mono = time.monotonic()
+    activity_event = asyncio.Event()
+
+    def _mark_activity():
+        nonlocal last_activity_mono
+        last_activity_mono = time.monotonic()
+        activity_event.set()
 
     try:
         # Immediately announce ONLINE so 50+ concurrent users never hang on CONNECTING
@@ -936,6 +946,8 @@ async def das_multimodal_live_ws(websocket: WebSocket):
         fallback_tasks: set[asyncio.Task] = set()
         pending_tool_futures: dict[str, asyncio.Future] = {}
         in_flight_tool_calls = 0
+        tool_calls_idle = asyncio.Event()
+        tool_calls_idle.set()
         post_tool_watchdog_task: asyncio.Task | None = None
         hi_greeting_count = 0
 
@@ -976,19 +988,16 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             return guest_name
 
         def is_pure_hi_greeting(txt: str) -> bool:
-            return bool(
-                _re_hi.match(
-                    r"^\s*(?:(?:hi+|hello+|hey+|namaste|good\s*(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?|das(?:\s+ai)?)[\s!.,?]*$",
-                    (txt or "").strip().lower(),
-                )
+            return _matches_exact_query(
+                txt,
+                r"(?:(?:hi+|hello+|hey+|namaste|good ?(?:morning|afternoon|evening)|yo+|hola|sup|hai+|hlo+|namaskaram)(?: (?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?|das(?: ai)?)",
             )
 
         def is_self_identity_query(txt: str) -> bool:
-            return bool(
-                _re_hi.match(
-                    r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|baby|babe|ai)?\s*[,!.-]*\s*)?(?:who\s+(?:am\s+i|i\s+am|i\s*m|im)|what(?:'s|\s+is)\s+my\s+name|do\s+you\s+know\s+(?:who\s+i\s+(?:am|m)|me)|nenu\s+evaru)[\s!.,?]*$",
-                    (txt or "").strip().lower(),
-                )
+            return _matches_exact_query(
+                txt,
+                _GREETING_QUERY_PREFIX
+                + r"(?:who (?:am i|i am|i ?m)|what(?:'s| is) my name|do you know (?:who i (?:am|m)|me)|nenu evaru)",
             )
 
         def get_self_identity_reply(role_str: str) -> str:
@@ -1004,19 +1013,17 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             return "You're exploring Pathfinder 2.0 in a Guest session — tell me your name once and I'll remember it!"
 
         def is_agent_name_query(txt: str) -> bool:
-            return bool(
-                _re_hi.match(
-                    r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)[\s!.,?]*$",
-                    (txt or "").strip().lower(),
-                )
+            return _matches_exact_query(
+                txt,
+                _GREETING_QUERY_PREFIX
+                + r"(?:what(?:'s| is) (?:your|ur) name|who are (?:you|u)|tell me (?:your|ur) name|nee peru enti|your name)",
             )
 
         def is_capabilities_query(txt: str) -> bool:
-            return bool(
-                _re_hi.match(
-                    r"^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)\s+(?:can|will)?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$",
-                    (txt or "").strip().lower(),
-                )
+            return _matches_exact_query(
+                txt,
+                _GREETING_QUERY_PREFIX
+                + r"(?:(?:what|wt|wht) (?:all )?(?:(?:can|do|will) (?:you|u)|(?:you|u) (?:can|will)?) do(?: (?:for me|here|on this website|in this website))?|what are (?:your|ur) capabilit\w*|how can (?:you|u) help(?: me)?|nuvvu em chey\w*|em cheyyagalav\w*)",
             )
 
         def get_capabilities_reply(role_str: str) -> str:
@@ -1279,7 +1286,16 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         picked_idx = idx_p
                         break
                 else:
-                    num_m = _re_hi.search(r"(?:(?:blueprint|project)\s*#?|#)\s*(\d{1,2})\b", q_low)
+                    num_m = None
+                    for keyword_match in _re_hi.finditer(r"(?:blueprint|project)", q_low):
+                        number_text = q_low[keyword_match.end():].lstrip()
+                        if number_text.startswith("#"):
+                            number_text = number_text[1:].lstrip()
+                        num_m = _re_hi.match(r"(\d{1,2})\b", number_text)
+                        if num_m:
+                            break
+                    if not num_m:
+                        num_m = _re_hi.search(r"#\s*(\d{1,2})\b", q_low)
                     if num_m and 1 <= int(num_m.group(1)) <= len(projects):
                         picked_idx = int(num_m.group(1)) - 1
                     elif any(w in q_low for w in ("small", "chinna", "starter", "beginner", "easy", "simple", "mini")):
@@ -1736,7 +1752,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 gemini_turn_active = False
                 pending_response_until_mono = 0.0
                 output_tx_in_turn = False
-                last_activity_mono = time.monotonic()
+                _mark_activity()
 
                 now_mono = time.monotonic()
                 geo_blocked_now = now_mono < max(_GLOBAL_LIVE_GEO_BLOCKED_UNTIL, _GLOBAL_REST_GEO_BLOCKED_UNTIL)
@@ -1915,7 +1931,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 gemini_turn_active = False
                 pending_response_until_mono = 0.0
                 output_tx_in_turn = False
-                last_activity_mono = time.monotonic()
+                _mark_activity()
 
                 tts_res = await synthesize_puck_pcm(reply_text)
                 if (
@@ -2015,7 +2031,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             session = new_sess
                             connected_model = model_name
                             live_quota_cooldown_until = 0.0
-                            last_activity_mono = time.monotonic()
+                            _mark_activity()
                             gemini_reader_task = asyncio.create_task(receive_from_gemini(new_sess))
                             live_logger.info(
                                 f"[DAS Live Proxy] On-demand upstream connected to '{connected_model}' (role={user_role})."
@@ -2063,7 +2079,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             req_client_turn_id: int = 0,
         ):
             nonlocal audio_turn_open, pending_response_until_mono, pending_user_text, last_activity_mono, turn_dispatch_seq, last_live_user_text, active_watchdog_task
-            last_activity_mono = time.monotonic()
+            _mark_activity()
             user_visible_text = pending_user_text if (is_user_text and pending_user_text) else prompt_text
             if is_user_text:
                 last_live_user_text = user_visible_text
@@ -2133,12 +2149,12 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             await _deliver_fallback_turn(user_visible_text, client_turn_id=req_client_turn_id)
                             return
 
-                        # Stage B: 5.8s total completion/audio guard (defers while tool calls execute, then rescues half-stalled Live turns)
+                        # Stage B: completion/audio guard; waits for tool calls to drain before rescuing stalled turns.
                         await asyncio.sleep(2.4)
-                        wait_tool_slices = 0
-                        while in_flight_tool_calls > 0 and wait_tool_slices < 25:
-                            await asyncio.sleep(0.4)
-                            wait_tool_slices += 1
+                        try:
+                            await asyncio.wait_for(tool_calls_idle.wait(), timeout=10.0)
+                        except asyncio.TimeoutError:
+                            pass
                         if in_flight_tool_calls > 0:
                             return
                         if (
@@ -2192,7 +2208,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
         async def _send_instant_spoken_reply(reply_text: str, req_client_turn_id: int):
             nonlocal pending_user_text, last_activity_mono, turn_id, completed_turn_id
             pending_user_text = None
-            last_activity_mono = time.monotonic()
+            _mark_activity()
 
             if (
                 req_client_turn_id > 0 and active_client_turn_id > req_client_turn_id
@@ -2265,7 +2281,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
         async def _handle_speak_verbatim(v_text: str):
             nonlocal audio_turn_open, pending_response_until_mono, last_activity_mono, turn_id, completed_turn_id
-            last_activity_mono = time.monotonic()
+            _mark_activity()
             active_sess = await ensure_live_session()
             if active_sess is None:
                 from backend.routers.voice_routes import synthesize_puck_pcm
@@ -2320,7 +2336,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
                     # 1a. Proactive Warmup when user clicks Speak or focuses chat input
                     if msg_type == "warmup":
-                        last_activity_mono = time.monotonic()
+                        _mark_activity()
                         t_w = asyncio.create_task(ensure_live_session())
                         fallback_tasks.add(t_w)
                         t_w.add_done_callback(fallback_tasks.discard)
@@ -2354,7 +2370,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 if len(pcm_bytes) % 2 == 1:
                                     pcm_bytes = pcm_bytes[:-1]
                                 if pcm_bytes:
-                                    last_activity_mono = time.monotonic()
+                                    _mark_activity()
                                     if active_voice_watchdog_task and not active_voice_watchdog_task.done():
                                         active_voice_watchdog_task.cancel()
                                     if not audio_turn_open:
@@ -2393,7 +2409,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
                     elif msg_type == "audio_stream_end":
                         audio_turn_open = False
-                        last_activity_mono = time.monotonic()
+                        _mark_activity()
                         captured = bytes(live_voice_buf)
                         if not captured and fallback_audio_buf:
                             captured = bytes(fallback_audio_buf)
@@ -2666,6 +2682,8 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 pass
             except Exception as b_err:
                 live_logger.warning(f"[Browser Receive Notice] {b_err}")
+            finally:
+                activity_event.set()
 
         async def receive_from_gemini(active_sess):
             nonlocal audio_turn_open, turn_id, completed_turn_id, gemini_turn_active, audio_end_mono, pending_response_until_mono, output_tx_in_turn, part_text_in_turn, pending_user_text, last_activity_mono, live_quota_cooldown_until, last_live_user_text
@@ -2726,7 +2744,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     yielded_any = False
                     async for response in active_sess.receive():
                         yielded_any = True
-                        last_activity_mono = time.monotonic()
+                        _mark_activity()
                         if getattr(response, "go_away", None):
                             live_logger.info("[DAS Live Proxy] Upstream go_away received; releasing Live session cleanly while keeping browser ONLINE.")
                             await close_live_session(active_sess)
@@ -2975,6 +2993,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             function_responses = []
                             executed_summary = []
                             in_flight_tool_calls += 1
+                            tool_calls_idle.clear()
                             try:
                                 for fc in response.tool_call.function_calls:
                                     exec_res = await _execute_single_tool_call(
@@ -2994,6 +3013,9 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                     )
                             finally:
                                 in_flight_tool_calls = max(0, in_flight_tool_calls - 1)
+                                if in_flight_tool_calls == 0:
+                                    tool_calls_idle.set()
+                                    _mark_activity()
 
                             if function_responses:
                                 summary_text = "\n".join(executed_summary)
@@ -3071,13 +3093,32 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     t.add_done_callback(fallback_tasks.discard)
 
         async def idle_reaper_loop():
+            idle_limit = 180.0
             while websocket.client_state != WebSocketState.DISCONNECTED:
-                await asyncio.sleep(10.0)
-                if session is not None and not is_turn_busy() and not audio_turn_open:
-                    idle_limit = 180.0
-                    if time.monotonic() - last_activity_mono >= idle_limit:
-                        live_logger.info("[DAS Live Proxy] Releasing idle upstream Gemini Live slot (browser stays ONLINE).")
-                        await close_live_session(session)
+                if session is None:
+                    await activity_event.wait()
+                    activity_event.clear()
+                    continue
+
+                remaining = max(0.0, idle_limit - (time.monotonic() - last_activity_mono))
+                try:
+                    await asyncio.wait_for(activity_event.wait(), timeout=remaining)
+                except asyncio.TimeoutError:
+                    pass
+                activity_event.clear()
+
+                if websocket.client_state == WebSocketState.DISCONNECTED:
+                    break
+                if time.monotonic() - last_activity_mono < idle_limit:
+                    continue
+                if is_turn_busy() or audio_turn_open:
+                    await activity_event.wait()
+                    activity_event.clear()
+                    continue
+
+                if session is not None:
+                    live_logger.info("[DAS Live Proxy] Releasing idle upstream Gemini Live slot (browser stays ONLINE).")
+                    await close_live_session(session)
 
         async def _proactive_prewarm():
             if time.monotonic() < live_quota_cooldown_until or _PREWARM_SEM.locked():

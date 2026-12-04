@@ -328,9 +328,11 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
             </div>
 
             <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-black">
-              <div
+              <button
+                type="button"
                 onClick={() => setShowDemoModal(true)}
-                className="relative aspect-video w-full cursor-pointer bg-black"
+                aria-label="Open Pathfinder 2.0 product walkthrough"
+                className="relative aspect-video w-full cursor-pointer bg-black text-left"
               >
                 <video
                   src="/demo/pathfinder-launch.mp4"
@@ -342,7 +344,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                   preload="metadata"
                   className="h-full w-full object-cover"
                 />
-              </div>
+              </button>
 
               <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] bg-[#0D0D12] px-4 py-3 sm:px-6">
                 <button
