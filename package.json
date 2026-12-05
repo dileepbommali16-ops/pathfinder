@@ -51,7 +51,12 @@
   },
   "pnpm": {
     "overrides": {
-      "tailwindcss>nanoid": "3.3.7"
+      "tailwindcss>nanoid": "3.3.7",
+      "@vitest/mocker": "4.1.12",
+      "dompurify": "3.5.1",
+      "katex": "0.18.2",
+      "source-map-js": "1.2.2",
+      "ws": "8.23.1"
     },
     "onlyBuiltDependencies": [
       "esbuild"
