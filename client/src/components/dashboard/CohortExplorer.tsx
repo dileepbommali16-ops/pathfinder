@@ -252,7 +252,7 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
               id="cohort-filter-year"
               name="cohortYear"
               value={filters.year}
-              onChange={(e) => onFilterChange({ ...filters, year: parseInt(e.target.value, 10) })}
+              onChange={(e) => onFilterChange({ ...filters, year: Number.parseInt(e.target.value, 10) })}
               className="pf-input h-11 w-full rounded-xl px-3.5 text-xs font-medium text-[#FAFAFA]"
             >
               <option value={0} className="bg-[#09090B]">

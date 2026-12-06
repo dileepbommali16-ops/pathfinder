@@ -82,9 +82,9 @@ export const cleanTtsSpokenText = (text: string): string => {
     .replace(/`([^`]+)`/g, "$1")
     .replace(/`+/g, "")
     .replace(/[#*_~>|\\{}[\]()]/g, "")
-    .replace(/^\s*[-•+*]\s*/gm, "")
-    .replace(/^\s*\d+\.\s*/gm, "")
-    .replace(/<[^>]+>/g, "")
+    .replace(/^[ \t]*[-•+*][ \t]*/gm, "")
+    .replace(/^[ \t]*\d+\.[ \t]*/gm, "")
+    .replace(/<[^<>]+>/g, "")
     .replace(/\bCGPA\b/g, "C G P A")
     .replace(/\bDSA\b/g, "D S A")
     .replace(/\bDBMS\b/g, "D B M S")
@@ -593,7 +593,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
         isSpeakingSentenceRef.current = false;
         setCurrentSpokenSentence("");
         if (genId === generationIdRef.current && speechQueueRef.current.length > 0) {
-          processSpeechQueue(targetLang, genId);
+          void processSpeechQueue(targetLang, genId);
         } else {
           isSpeakingRef.current = false;
           setVoiceStatus("idle");
@@ -622,7 +622,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     const cleaned = cleanTtsSpokenText(sentence);
     if (!cleaned) return;
     speechQueueRef.current.push(cleaned);
-    processSpeechQueue(targetLang, genId);
+    void processSpeechQueue(targetLang, genId);
   };
 
   // Streaming Voice Query Handler: POST /api/voice/stream with Sentence-by-Sentence TTS
@@ -817,7 +817,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
 
           lastSentTranscriptRef.current = finalQuery;
           lastSentTimeRef.current = now;
-          handleVoiceQuery(finalQuery);
+          void handleVoiceQuery(finalQuery);
         }
       };
 
@@ -855,7 +855,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     isSpeakingRef.current = true;
     setSpeakingIndex(index ?? -1);
     speechQueueRef.current = sentences;
-    processSpeechQueue(targetLang, currentGen);
+    void processSpeechQueue(targetLang, currentGen);
   };
 
   // Cleanup speech synthesis and listeners on unmount
@@ -898,7 +898,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
 
         if (shouldSpeak && voiceStatus === "idle") {
           isVoiceTriggeredRef.current = false;
-          speakText(last.content, messages.length - 1);
+          void speakText(last.content, messages.length - 1);
         }
       }
     }
@@ -933,7 +933,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
   };
 
   const handleCopy = (text: string, index: number) => {
-    navigator.clipboard.writeText(cleanDisplayContent(text));
+    navigator.clipboard.writeText(cleanDisplayContent(text)).catch(() => { });
     setCopiedIndex(index);
     setTimeout(() => setCopiedIndex(null), 2000);
   };
@@ -1024,13 +1024,16 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
             {/* Overflow Dropdown Card */}
             {isOverflowOpen && (
               <div
+                role="menu"
                 className="absolute right-0 mt-2 w-56 rounded-2xl border border-white/10 bg-[#000000] p-2 shadow-2xl z-30 space-y-1"
-                onClick={() => setIsOverflowOpen(false)}
               >
                 {/* Chat vs Interview Mode Toggle */}
                 <button
                   type="button"
-                  onClick={() => setMode((prev) => (prev === "chat" ? "interview" : "chat"))}
+                  onClick={() => {
+                    setIsOverflowOpen(false);
+                    setMode((prev) => (prev === "chat" ? "interview" : "chat"));
+                  }}
                   className="w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors text-left"
                 >
                   <span className="flex items-center gap-2">
@@ -1043,7 +1046,10 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                 {/* Test Speaker */}
                 <button
                   type="button"
-                  onClick={testSpeakerAudio}
+                  onClick={() => {
+                    setIsOverflowOpen(false);
+                    void testSpeakerAudio();
+                  }}
                   disabled={speakerTestState === "testing"}
                   className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors text-left disabled:opacity-50"
                 >
@@ -1054,7 +1060,10 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                 {/* View Full History Sheet */}
                 <button
                   type="button"
-                  onClick={() => setIsSheetOpen(true)}
+                  onClick={() => {
+                    setIsOverflowOpen(false);
+                    setIsSheetOpen(true);
+                  }}
                   className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10 transition-colors text-left"
                 >
                   <FileText className="h-3.5 w-3.5 text-[#f8fafc]" />
@@ -1065,6 +1074,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    setIsOverflowOpen(false);
                     handleStopAll();
                     onClearChat();
                   }}
@@ -1082,11 +1092,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
       {/* Speaker Diagnostic Status Banner */}
       {speakerTestMsg && (
         <div
-          className={`flex items-center justify-between border-b px-6 py-2 text-xs font-semibold ${
-            speakerTestState === "error"
-              ? "border-[#2B2024]/30 bg-[#2B2024]/10 text-[#2B2024]"
-              : "border-[#2B2024]/30 bg-[#2B2024]/10 text-[#2B2024]"
-          }`}
+          className="flex items-center justify-between border-b border-[#2B2024]/30 bg-[#2B2024]/10 px-6 py-2 text-xs font-semibold text-[#2B2024]"
         >
           <div className="flex items-center gap-2">
             <Volume2 className="h-4 w-4 shrink-0 text-[#2B2024]" />
@@ -1370,8 +1376,10 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
       {isSheetOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
           {/* Backdrop */}
-          <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity"
+          <button
+            type="button"
+            aria-label="Close history drawer"
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity border-0 p-0 cursor-default"
             onClick={() => setIsSheetOpen(false)}
           />
 

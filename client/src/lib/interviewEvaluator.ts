@@ -155,7 +155,10 @@ function matchExpectedKeywords(
 function extractJsonObject(raw: string): Record<string, any> | null {
   let cleaned = (raw || "").trim();
   if (cleaned.startsWith("```")) {
-    cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").trimEnd();
+    if (cleaned.endsWith("```")) {
+      cleaned = cleaned.slice(0, -3).trimEnd();
+    }
   }
   try {
     const parsed = JSON.parse(cleaned);

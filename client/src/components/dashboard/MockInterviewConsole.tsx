@@ -842,7 +842,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText(currentQ.benchmarkAnswer);
+                        navigator.clipboard.writeText(currentQ.benchmarkAnswer).catch(() => { });
                         setCopiedBenchmark(true);
                         setTimeout(() => setCopiedBenchmark(false), 2000);
                       }}

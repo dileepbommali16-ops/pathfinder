@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Avatar3D } from "./Avatar3D";
 import { preloadFacecapModel } from "./WireframeFace";
 import { dasSocket, UserHonorificRole } from "./agentSocket";
+import { dedupeLiveTranscript } from "./transcriptUtils";
 import {
   codingStudioController,
   SUPPORTED_LANGUAGES,
@@ -33,6 +34,8 @@ import {
   setRememberedGuestName,
   extractGuestIntroducedName,
   isPureGuestNameIntroduction,
+  stripLeadingGreetingPrefix,
+  normalizeQueryForMatch,
   HonorificKey,
 } from "@/lib/auth";
 import { toast } from "sonner";
@@ -111,26 +114,20 @@ function cleanHudReplyText(raw: string): string {
       }
     }
   }
-  return raw
-    .split("|||")[0]
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ")
-    .replace(/[*_`~#>]/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/\b([A-Za-z]{2,})(?:\s+\1\b)+/gi, "$1")
-    .replace(/([^.!?]{6,}[.!?])\s*\1+/gi, "$1")
-    .trim();
+  return dedupeLiveTranscript(raw).trim();
 }
 
 function isAgentNameQuery(text: string): boolean {
-  return /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)[\s!.,?]*$/i.test(
-    (text || "").trim()
+  const clean = normalizeQueryForMatch(stripLeadingGreetingPrefix(text, true));
+  return /^(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)$/i.test(
+    clean
   );
 }
 
 function isCapabilitiesQuery(text: string): boolean {
-  return /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)\s+(?:can|will)?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$/i.test(
-    (text || "").trim()
+  const clean = normalizeQueryForMatch(stripLeadingGreetingPrefix(text, true));
+  return /^(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)\s+(?:can|will)?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)$/i.test(
+    clean
   );
 }
 

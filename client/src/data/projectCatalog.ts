@@ -871,7 +871,7 @@ export function findBestMatchingBlueprint(
   preferredBranch?: string
 ): { project: ProjectBlueprint; index: number } {
   const list = Array.isArray(catalog) && catalog.length > 0 ? catalog : DEFAULT_PROJECT_CATALOG;
-  const q = (rawQuery || "").toLowerCase().trim();
+  const q = (rawQuery || "").toLowerCase().replace(/\s+/g, " ").trim();
   const branchHint = (preferredBranch || "").toLowerCase().trim();
 
   if (!q) {
@@ -889,9 +889,9 @@ export function findBestMatchingBlueprint(
   }
 
   // 2. Explicit Blueprint # number ("blueprint 3", "#5", "project 1")
-  const numMatch = q.match(/(?:blueprint|project|#)\s*#?\s*(\d{1,2})\b/i);
+  const numMatch = q.match(/(?:(?:blueprint|project)(?:\s?#\s?|\s)|#\s?)(\d{1,2})\b/i);
   if (numMatch) {
-    const n = parseInt(numMatch[1], 10);
+    const n = Number.parseInt(numMatch[1], 10);
     if (n >= 1 && n <= list.length) {
       return { project: list[n - 1], index: n };
     }

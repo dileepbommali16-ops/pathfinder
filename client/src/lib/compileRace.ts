@@ -279,7 +279,11 @@ export function runCodeWithParallelFallback({
 
     void (async () => {
       try {
-        const cleanBase = apiBase.replace(/\/+$/, "");
+        let baseEnd = apiBase.length;
+        while (baseEnd > 0 && apiBase[baseEnd - 1] === "/") {
+          baseEnd--;
+        }
+        const cleanBase = apiBase.slice(0, baseEnd);
         const res = await fetchFn(`${cleanBase}/api/compile`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },

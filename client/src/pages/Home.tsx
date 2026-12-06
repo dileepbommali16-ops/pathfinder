@@ -949,7 +949,10 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     }
 
     if (token) {
-      localStorage.setItem("pathfinder_token", token);
+      if (!/^[A-Za-z0-9._-]{10,2048}$/.test(token)) {
+        setOauthError("Invalid OAuth session token format. Please sign in again.");
+        return;
+      }
       void (async () => {
         try {
           const meResp = await fetchWithTimeout(
@@ -962,6 +965,13 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
           if (meResp.ok) {
             const userData = await meResp.json();
             if (userData && userData.email) {
+              const verifiedToken =
+                typeof userData.token === "string" && userData.token.trim()
+                  ? userData.token.trim()
+                  : "";
+              if (verifiedToken) {
+                localStorage.setItem("pathfinder_token", verifiedToken);
+              }
               localStorage.setItem("pathfinder_user", JSON.stringify(userData));
               setUserRole(userData.role || "student");
               await handleLogin({
@@ -2142,7 +2152,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         const lastUserText = messages[i].content;
         const priorMessages = messages.slice(0, i);
         setMessages(priorMessages);
-        handleSendMessage(lastUserText, priorMessages);
+        void handleSendMessage(lastUserText, priorMessages);
         break;
       }
     }
@@ -2882,7 +2892,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                       return;
                     }
                     setProfile(DEFAULT_STUDENT_PROFILE);
-                    handleSaveProfile(DEFAULT_STUDENT_PROFILE);
+                    void handleSaveProfile(DEFAULT_STUDENT_PROFILE);
                   }}
                   onGoToDashboard={() => {
                     setActiveTab("overview");

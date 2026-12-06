@@ -143,7 +143,7 @@ export const ProjectRecommender: React.FC<ProjectRecommenderProps> = ({
   }, [apiBase]);
 
   const handleCopyBullet = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(text).catch(() => { });
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2500);
   };
@@ -327,7 +327,7 @@ export const ProjectRecommender: React.FC<ProjectRecommenderProps> = ({
             };
 
             return (
-              <div
+              <article
                 key={proj.id}
                 id={`project-card-${proj.id}`}
                 data-project-id={proj.id}
@@ -337,7 +337,7 @@ export const ProjectRecommender: React.FC<ProjectRecommenderProps> = ({
                 data-blueprint-data={bpData}
                 data-difficulty={proj.difficulty}
                 onMouseEnter={notifyActiveProject}
-                onClick={notifyActiveProject}
+                onFocus={notifyActiveProject}
                 className={`flex flex-col justify-between rounded-2xl border p-7 sm:p-9 transition-all duration-200 ${isHighlighted
                   ? "border-[#FAFAFA] bg-[#14141A]/95 ring-2 ring-white/35 shadow-[0_0_40px_rgba(255,255,255,0.12)]"
                   : "pf-titanium-card"
@@ -434,7 +434,10 @@ export const ProjectRecommender: React.FC<ProjectRecommenderProps> = ({
                       <span>Google X-Y-Z Resume Bullet</span>
                       <button
                         type="button"
-                        onClick={() => handleCopyBullet(proj.id, proj.resumeBullet)}
+                        onClick={() => {
+                          notifyActiveProject();
+                          handleCopyBullet(proj.id, proj.resumeBullet);
+                        }}
                         className="text-[10px] font-medium text-[#FAFAFA] hover:underline cursor-pointer"
                         title="Copy bullet point to clipboard"
                       >
@@ -509,7 +512,7 @@ export const ProjectRecommender: React.FC<ProjectRecommenderProps> = ({
                     Ask DAS to Explain Build
                   </button>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>

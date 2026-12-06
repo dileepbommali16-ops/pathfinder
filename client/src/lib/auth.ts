@@ -29,6 +29,63 @@ const NON_NAME_WORDS = new Set([
   "boy", "girl", "man", "woman", "male", "female", "nothing", "none", "wait", "stop",
 ]);
 
+const NAME_TRIM_CHARS = new Set([".", "'", "-"]);
+const TRAILING_PUNCT_CHARS = new Set([".", "!", ",", "?"]);
+const OPTIONAL_AGENT_ADDRESS_WORDS = new Set(["das", "boss", "bro", "ai", "there"]);
+const GUEST_TRAILING_HONORIFICS = new Set(["here", "andi", "bro", "sir", "madam", "das"]);
+
+export function trimEdgeChars(value: string, chars: Set<string>, leading = true, trailing = true): string {
+  let start = 0;
+  let end = value.length;
+  if (leading) {
+    while (start < end && chars.has(value[start])) {
+      start++;
+    }
+  }
+  if (trailing) {
+    while (end > start && chars.has(value[end - 1])) {
+      end--;
+    }
+  }
+  return value.slice(start, end);
+}
+
+export function stripLeadingGreetingPrefix(
+  value: string,
+  allowYoGreeting = false
+): string {
+  const normalized = (value || "").trim().replace(/\s+/g, " ");
+  const firstWordEnd = normalized.search(/[ ,!.-]/);
+  const firstWord = (firstWordEnd === -1 ? normalized : normalized.slice(0, firstWordEnd)).toLowerCase();
+  const matchesGreeting =
+    /^h(?:i+|e+y+|a+i+|l+o+|e+l+o+)$/.test(firstWord) ||
+    firstWord === "namaste" ||
+    (allowYoGreeting && /^yo+$/.test(firstWord));
+  if (!matchesGreeting || firstWordEnd === -1) {
+    return normalized;
+  }
+  let rest = normalized.slice(firstWordEnd);
+  let idx = 0;
+  while (idx < rest.length && " ,!.-".includes(rest[idx])) {
+    idx++;
+  }
+  rest = rest.slice(idx);
+  const secondEnd = rest.search(/[ ,!.-]/);
+  const secondWord = (secondEnd === -1 ? rest : rest.slice(0, secondEnd)).toLowerCase();
+  if (OPTIONAL_AGENT_ADDRESS_WORDS.has(secondWord) && secondEnd !== -1) {
+    let idx2 = secondEnd;
+    while (idx2 < rest.length && " ,!.-".includes(rest[idx2])) {
+      idx2++;
+    }
+    rest = rest.slice(idx2);
+  }
+  return rest;
+}
+
+export function normalizeQueryForMatch(value: string): string {
+  return trimEdgeChars((value || "").trim().replace(/\s+/g, " "), TRAILING_PUNCT_CHARS, false, true).trim();
+}
+
 function normalizeHumanName(raw: string): string {
   const cleaned = (raw || "")
     .replace(/[^a-zA-Z\s.'-]/g, " ")
@@ -37,7 +94,7 @@ function normalizeHumanName(raw: string): string {
   if (!cleaned) return "";
   const tokens = cleaned
     .split(" ")
-    .map((t) => t.replace(/^[.'-]+|[.'-]+$/g, ""))
+    .map((t) => trimEdgeChars(t, NAME_TRIM_CHARS))
     .filter(Boolean)
     .slice(0, 2);
   if (tokens.length === 0) return "";
@@ -113,11 +170,22 @@ export function extractGuestIntroducedName(
   const text = (rawText || "").trim();
   if (!text) return null;
 
+  const afterGreeting = stripLeadingGreetingPrefix(text, false);
   const explicitPatterns = [
     /\b(?:my\s+name\s+is|i\s+am|i'm|im|this\s+is|myself|it's|its|naa?\s+peru|na\s+name|nenu|mera\s+naam|i\s+said(?:\s+you)?|told\s+you(?:\s+i'm|\s+i\s+am)?|cheppanu(?:\s+kadha)?)\s+([a-zA-Z][a-zA-Z.'-]*(?:\s+[a-zA-Z][a-zA-Z.'-]*)?)/i,
-    /^\s*(?:hi+|hello+|hey+|hai+|hlo+|namaste)\s*,?\s*(?:das\s*,?\s*)?(?:i\s+am|i'm|im|my\s+name\s+is|this\s+is|nenu|naa?\s+peru)\s+([a-zA-Z][a-zA-Z.'-]*(?:\s+[a-zA-Z][a-zA-Z.'-]*)?)/i,
     /\bcall\s+me\s+([a-zA-Z][a-zA-Z.'-]*)\b/i,
   ];
+  const greetingNameMatch =
+    afterGreeting !== text.replace(/\s+/g, " ")
+      ? afterGreeting.match(
+          /^(?:i am|i'm|im|my name is|this is|nenu|naa? peru)\s+([a-zA-Z][a-zA-Z.'-]*(?:\s+[a-zA-Z][a-zA-Z.'-]*)?)/i
+        )
+      : null;
+
+  if (greetingNameMatch && greetingNameMatch[1]) {
+    const candidate = normalizeHumanName(greetingNameMatch[1]);
+    if (candidate) return candidate;
+  }
 
   for (const rx of explicitPatterns) {
     const m = text.match(rx);
@@ -128,11 +196,15 @@ export function extractGuestIntroducedName(
   }
 
   if (awaitingNamePrompt) {
-    const stripped = text
-      .replace(/^\s*(?:hi+|hello+|hey+|hai+|hlo+|namaste|it's|its)\s+/i, "")
-      .replace(/\s+(?:here|andi|bro|sir|madam|das)\s*$/i, "")
-      .replace(/[.!,?]+$/g, "")
-      .trim();
+    let leadStripped = text.replace(/^(?:hi+|hello+|hey+|hai+|hlo+|namaste|it's|its)\s+/i, "").trim();
+    const lastSpaceIdx = leadStripped.lastIndexOf(" ");
+    if (lastSpaceIdx !== -1) {
+      const lastWord = leadStripped.slice(lastSpaceIdx + 1).toLowerCase();
+      if (GUEST_TRAILING_HONORIFICS.has(lastWord)) {
+        leadStripped = leadStripped.slice(0, lastSpaceIdx).trimEnd();
+      }
+    }
+    const stripped = trimEdgeChars(leadStripped, TRAILING_PUNCT_CHARS, false, true).trim();
     if (/^[a-zA-Z]{2,20}(?:\s+[a-zA-Z]{2,20})?$/.test(stripped)) {
       const candidate = normalizeHumanName(stripped);
       if (candidate) return candidate;

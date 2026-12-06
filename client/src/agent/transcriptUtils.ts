@@ -14,12 +14,14 @@ export function dedupeLiveTranscript(text: string): string {
   const sentenceParts: string[] = [];
   let partStart = 0;
 
-  for (let index = 0; index < content.length; index++) {
+  let index = 0;
+  while (index < content.length) {
     if (
       content[index] !== "." &&
       content[index] !== "!" &&
       content[index] !== "?"
     ) {
+      index++;
       continue;
     }
 
@@ -34,7 +36,7 @@ export function dedupeLiveTranscript(text: string): string {
 
     sentenceParts.push(content.slice(partStart, partEnd));
     partStart = partEnd;
-    index = partEnd - 1;
+    index = partEnd;
   }
 
   if (partStart < content.length) {

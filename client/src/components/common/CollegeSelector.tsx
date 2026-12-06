@@ -38,8 +38,7 @@ export const CollegeSelector: React.FC<CollegeSelectorProps> = ({
   const searchTerm = (open ? query : "").trim().toLowerCase();
 
   const filteredColleges = useMemo(() => {
-    const q = searchTerm || (open && query === "" ? "" : "");
-    if (!q) return VERIFIED_COLLEGES;
+    if (!searchTerm) return VERIFIED_COLLEGES;
     return VERIFIED_COLLEGES.filter((c) => {
       const haystack = [
         c.name,
@@ -52,9 +51,9 @@ export const CollegeSelector: React.FC<CollegeSelectorProps> = ({
       ]
         .join(" ")
         .toLowerCase();
-      return haystack.includes(q);
+      return haystack.includes(searchTerm);
     });
-  }, [searchTerm, open, query]);
+  }, [searchTerm]);
 
   const matchedCollege = useMemo(() => {
     const normalized = value.trim().toLowerCase();

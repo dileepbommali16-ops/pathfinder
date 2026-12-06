@@ -70,7 +70,7 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
         console.warn("Branch intelligence API warning:", err);
       }
     };
-    fetchBranches();
+    void fetchBranches();
     return () => {
       isMounted = false;
     };

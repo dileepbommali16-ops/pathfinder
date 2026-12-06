@@ -64,6 +64,13 @@ class _StepTimer:
         logger.info(f"[oauth:{self.provider}:{self.phase}] step={name} elapsed_ms={elapsed_ms} {extra}".rstrip())
 
 
+def _sanitize_log_value(value: Any, max_len: int = 120) -> str:
+    """Strip CR/LF and unsafe characters so HTTP parameters cannot forge log lines."""
+    single_line = str(value or "").replace("\r", " ").replace("\n", " ")
+    cleaned = re.sub(r"[^A-Za-z0-9_.:-]", "_", single_line).strip("_")
+    return cleaned[:max_len] or "unknown"
+
+
 # -----------------------------------------------------------------------------
 # SIGNED TOKEN HELPERS (HMAC-SHA256 keyed with JWT_SECRET)
 # -----------------------------------------------------------------------------
@@ -559,8 +566,9 @@ async def google_oauth_callback(
     if error:
         peek = verify_and_consume_oauth_state(state, "google", consume=False)
         frontend_base = resolve_frontend_redirect_base(peek.get("origin") if peek else None)
-        logger.warning(f"[Google OAuth] Error received from Google: {error}")
-        timer.step("provider_error", error=error)
+        safe_error = _sanitize_log_value(error.replace("\r", " ").replace("\n", " "))
+        logger.warning("[Google OAuth] Error received from Google: %s", safe_error)
+        timer.step("provider_error", error=safe_error)
         return _error_redirect(frontend_base, "google_cancelled" if error == "access_denied" else "google_failed")
 
     state_data = verify_and_consume_oauth_state(state, "google")
@@ -708,8 +716,9 @@ async def github_oauth_callback(
     if error:
         peek = verify_and_consume_oauth_state(state, "github", consume=False)
         frontend_base = resolve_frontend_redirect_base(peek.get("origin") if peek else None)
-        logger.warning(f"[GitHub OAuth] Error received from GitHub: {error}")
-        timer.step("provider_error", error=error)
+        safe_error = _sanitize_log_value(error.replace("\r", " ").replace("\n", " "))
+        logger.warning("[GitHub OAuth] Error received from GitHub: %s", safe_error)
+        timer.step("provider_error", error=safe_error)
         return _error_redirect(frontend_base, "github_cancelled" if error == "access_denied" else "github_failed")
 
     state_data = verify_and_consume_oauth_state(state, "github")

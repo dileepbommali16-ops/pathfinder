@@ -23,18 +23,14 @@ import {
   setRememberedGuestName,
   extractGuestIntroducedName,
   isPureGuestNameIntroduction,
+  normalizeQueryForMatch,
 } from "@/lib/auth";
 
 export const EMBEDDING_DIM = 384;
 export const MAX_SYSTEM_PROMPT_TOKENS = 2000;
 
 const matchesExactQuery = (text, pattern) => {
-  const normalized = text
-    .trim()
-    .replace(/\s+/g, " ")
-    .replace(/[!.,?]+$/, "")
-    .trim();
-  return pattern.test(normalized);
+  return pattern.test(normalizeQueryForMatch(text));
 };
 
 export const SUPABASE_URL =
@@ -875,7 +871,7 @@ export const getCareerAgentResponse = (
 
   // 2c. Natural Compliment & Appreciation Response (never reset to "Hi Boss! What's up?" on praise)
   const isCompliment =
-    /^\s*(good|nice|awesome|super|superb|great|excellent|well\s*done|good\s*job|great\s*job|great\s*answer|nice\s*answer|love\s*it|proud\s*of\s*you|thanks|thank\s*you|thx|ty|baga\s*chepthunnav|bhaga\s*chepthunnav|baaga\s*cheppav|super\s*ra|good\s*(?:one|work)|you\s*(?:answer|explain)\s*(?:well|good|great|nicely)|(?:good|nice|great)\s*(?:boss|das|bro|baby))[\s!.,🙏❤️🔥👏✨]*$/iu.test(
+    /^\s*(good|nice|awesome|super|superb|great|excellent|well\s*done|good\s*job|great\s*job|great\s*answer|nice\s*answer|love\s*it|proud\s*of\s*you|thanks|thank\s*you|thx|ty|baga\s*chepthunnav|bhaga\s*chepthunnav|baaga\s*cheppav|super\s*ra|good\s*(?:one|work)|you\s*(?:answer|explain)\s*(?:well|good|great|nicely)|(?:good|nice|great)\s*(?:boss|das|bro|baby))(?:❤️|[\s!.,🙏❤🔥👏✨])*$/iu.test(
       text
     );
   if (isCompliment) {

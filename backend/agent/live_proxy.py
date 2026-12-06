@@ -799,43 +799,17 @@ def _pcm16_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 16000) -> bytes:
     return header + payload
 
 
-@router.websocket("/agent/ws")
-async def das_multimodal_live_ws(websocket: WebSocket):
-    await websocket.accept()
-
-    api_keys = get_gemini_key_candidates()
-    if not api_keys:
-        await websocket.send_json({
-            "type": "error",
-            "message": "GEMINI_API_KEY is not configured in backend environment variables."
-        })
-        await websocket.close(code=1008, reason="Missing GEMINI_API_KEY")
-        return
-
-    from backend.owner_profile import is_owner_user
-    from backend.gemini_engine import (
-        _extract_remembered_guest_name,
-        _matches_exact_query,
-        _GREETING_QUERY_PREFIX,
-    )
-
-    raw_role = str(websocket.query_params.get("role", "guest")).lower().strip()
-    user_email = str(websocket.query_params.get("email", "")).strip().lower()
-    raw_ws_name = str(websocket.query_params.get("name", "")).strip()
-    guest_name = (
-        ""
-        if raw_ws_name.lower() in ("", "guest", "guest student", "sample student", "student", "visitor", "candidate")
-        else raw_ws_name
-    )
-    ws_token = str(websocket.query_params.get("token", "")).strip()
+async def _verify_ws_token_identity(ws_token: str) -> tuple[str, str]:
     verified_email = ""
     verified_name = ""
+    if not ws_token:
+        return verified_email, verified_name
     from backend.oauth import verify_signed_session_token
     oauth_sess = verify_signed_session_token(ws_token)
     if oauth_sess and oauth_sess.email:
         verified_email = oauth_sess.email.strip().lower()
         verified_name = (getattr(oauth_sess, "name", None) or getattr(oauth_sess, "username", None) or "").strip()
-    if not verified_email and ws_token and ws_token.count(".") == 2:
+    if not verified_email and ws_token.count(".") == 2:
         try:
             from backend.config.settings import get_settings
             settings = get_settings()
@@ -855,27 +829,78 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     verified_name = str(payload.get("username") or payload.get("name") or "").strip()
         except Exception:
             verified_email = ""
+    return verified_email, verified_name
+
+
+def _resolve_ws_identity(
+    raw_role: str,
+    user_email: str,
+    raw_ws_name: str,
+    verified_email: str,
+    verified_name: str,
+) -> tuple[str, bool, bool, str]:
+    from backend.owner_profile import is_owner_user
+    clean_email = (user_email or "").strip().lower()
+    clean_role = (raw_role or "guest").lower().strip()
+    clean_name = (raw_ws_name or "").strip()
+    guest_name = (
+        ""
+        if clean_name.lower() in ("", "guest", "guest student", "sample student", "student", "visitor", "candidate")
+        else clean_name
+    )
     is_owner = bool(
         is_owner_user(
-            email=verified_email or user_email,
-            username=verified_name or raw_ws_name,
+            email=verified_email or clean_email,
+            username=verified_name or clean_name,
         )
     )
-    
     is_guest = (
-        not user_email
-        or user_email == "guest@pathfinder.ai"
-        or user_email.startswith("guest@")
-        or user_email.endswith("@guest.local")
+        not clean_email
+        or clean_email == "guest@pathfinder.ai"
+        or clean_email.startswith("guest@")
+        or clean_email.endswith("@guest.local")
     )
     if is_owner:
         user_role = "boss"
-    elif is_guest or raw_role == "guest":
+    elif is_guest or clean_role == "guest":
         user_role = "guest"
-    elif raw_role in ("madam", "mam", "ma'am"):
+    elif clean_role in ("madam", "mam", "ma'am"):
         user_role = "madam"
     else:
         user_role = "sir"
+    return user_role, is_owner, is_guest, guest_name
+
+
+@router.websocket("/agent/ws")
+async def das_multimodal_live_ws(websocket: WebSocket):
+    await websocket.accept()
+
+    api_keys = get_gemini_key_candidates()
+    if not api_keys:
+        await websocket.send_json({
+            "type": "error",
+            "message": "GEMINI_API_KEY is not configured in backend environment variables."
+        })
+        await websocket.close(code=1008, reason="Missing GEMINI_API_KEY")
+        return
+
+    from backend.gemini_engine import (
+        _extract_remembered_guest_name,
+        _matches_exact_query,
+        _GREETING_QUERY_PREFIX,
+    )
+
+    raw_role = str(websocket.query_params.get("role", "guest")).lower().strip()
+    user_email = str(websocket.query_params.get("email", "")).strip().lower()
+    raw_ws_name = str(websocket.query_params.get("name", "")).strip()
+    ws_token = str(websocket.query_params.get("token", "")).strip()
+    verified_email, verified_name = await _verify_ws_token_identity(ws_token)
+    user_role, is_owner, is_guest, guest_name = _resolve_ws_identity(
+        raw_role, user_email, raw_ws_name, verified_email, verified_name
+    )
+    session_auth_ready = asyncio.Event()
+    if verified_email or user_email:
+        session_auth_ready.set()
 
     config = create_gemini_live_config(
         system_prompt=get_das_system_instruction(user_role, guest_name=guest_name),
@@ -2322,7 +2347,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 await close_live_session(active_sess)
 
         async def receive_from_browser():
-            nonlocal audio_turn_open, latest_page_context, pending_response_until_mono, pending_user_text, user_role, config, last_activity_mono, fallback_audio_active, hi_greeting_count, turn_id, completed_turn_id, active_client_turn_id, active_turn_task, voice_turn_seq, active_voice_watchdog_task, warmup_task, gemini_turn_active, audio_end_mono, output_tx_in_turn, part_text_in_turn
+            nonlocal audio_turn_open, latest_page_context, pending_response_until_mono, pending_user_text, user_role, is_owner, is_guest, guest_name, config, last_activity_mono, fallback_audio_active, hi_greeting_count, turn_id, completed_turn_id, active_client_turn_id, active_turn_task, voice_turn_seq, active_voice_watchdog_task, warmup_task, gemini_turn_active, audio_end_mono, output_tx_in_turn, part_text_in_turn
             try:
                 while True:
                     raw = await websocket.receive_text()
@@ -2628,21 +2653,35 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             fallback_tasks.add(t_v)
                             t_v.add_done_callback(fallback_tasks.discard)
 
-                    # 5. Role Switch (enforces strict Boss lock for owner email only, Guest mode with persistent name memory)
-                    elif msg_type == "role_switch":
+                    # 5. Session Auth (sent over WebSocket after open so tokens/emails stay out of URL query strings) & Role Switch
+                    elif msg_type in ("session_auth", "role_switch"):
                         req_role = str(msg.get("role", "guest")).lower().strip()
                         req_name = str(msg.get("name", "")).strip()
-                        if is_owner:
-                            new_role = "boss"
-                        elif is_guest or req_role == "guest":
-                            new_role = "guest"
-                        elif req_role in ("madam", "mam", "ma'am"):
-                            new_role = "madam"
+                        if msg_type == "session_auth":
+                            auth_email = str(msg.get("email", "")).strip().lower()
+                            auth_token = str(msg.get("token", "")).strip()
+                            v_email, v_name = await _verify_ws_token_identity(auth_token)
+                            new_role, new_owner, new_guest, new_guest_name = _resolve_ws_identity(
+                                req_role, auth_email, req_name, v_email, v_name
+                            )
+                            is_owner = new_owner
+                            is_guest = new_guest
+                            user_role = new_role
+                            if new_guest_name:
+                                guest_name = new_guest_name
+                            session_auth_ready.set()
                         else:
-                            new_role = "sir"
-                        user_role = new_role
-                        if new_role == "guest" and req_name and req_name.lower() not in ("guest", "guest student", "sample student", "student", "visitor"):
-                            guest_name = req_name
+                            if is_owner:
+                                new_role = "boss"
+                            elif is_guest or req_role == "guest":
+                                new_role = "guest"
+                            elif req_role in ("madam", "mam", "ma'am"):
+                                new_role = "madam"
+                            else:
+                                new_role = "sir"
+                            user_role = new_role
+                            if new_role == "guest" and req_name and req_name.lower() not in ("guest", "guest student", "sample student", "student", "visitor"):
+                                guest_name = req_name
                         config = create_gemini_live_config(
                             system_prompt=get_das_system_instruction(user_role, guest_name=guest_name),
                             tools_list=DAS_TOOLS,
@@ -2673,7 +2712,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                     )
                             except Exception:
                                 await close_live_session(session)
-                        elif time.monotonic() >= live_quota_cooldown_until:
+                        elif msg_type != "session_auth" and time.monotonic() >= live_quota_cooldown_until:
                             t_w = asyncio.create_task(ensure_live_session())
                             fallback_tasks.add(t_w)
                             t_w.add_done_callback(fallback_tasks.discard)
@@ -3121,6 +3160,11 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     await close_live_session(session)
 
         async def _proactive_prewarm():
+            if not session_auth_ready.is_set():
+                try:
+                    await asyncio.wait_for(session_auth_ready.wait(), timeout=0.15)
+                except asyncio.TimeoutError:
+                    pass
             if time.monotonic() < live_quota_cooldown_until or _PREWARM_SEM.locked():
                 return
             async with _PREWARM_SEM:

@@ -26,6 +26,49 @@ const RENDER_WS_URL =
   import.meta.env.VITE_WS_URL ||
   "wss://pathfinder-backend-sg.onrender.com/agent/ws";
 
+const DEFAULT_RENDER_WS_URL = "wss://pathfinder-backend-sg.onrender.com/agent/ws";
+const DEFAULT_DIRECT_LIVE_WS_URL =
+  "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
+const ALLOWED_RENDER_WS_HOSTS = new Set([
+  "pathfinder-backend-sg.onrender.com",
+  "localhost",
+  "127.0.0.1",
+]);
+const ALLOWED_SOCKET_ROLES = new Set<UserHonorificRole>(["boss", "sir", "madam", "guest"]);
+
+function resolveValidatedRenderWsBase(): string {
+  try {
+    const parsed = new URL(RENDER_WS_URL);
+    const hostname = parsed.hostname.toLowerCase();
+    const isLocal = hostname === "localhost" || hostname === "127.0.0.1";
+    const isAllowedHost =
+      ALLOWED_RENDER_WS_HOSTS.has(hostname) ||
+      hostname.endsWith(".onrender.com") ||
+      (typeof window !== "undefined" && hostname === window.location.hostname.toLowerCase());
+    const validScheme = parsed.protocol === "wss:" || (isLocal && parsed.protocol === "ws:");
+    if (validScheme && isAllowedHost) {
+      return `${parsed.origin}${parsed.pathname}`;
+    }
+  } catch {
+    // Fall back to verified production endpoint
+  }
+  return DEFAULT_RENDER_WS_URL;
+}
+
+function resolveValidatedDirectWsBase(rawUrl: unknown): string {
+  if (typeof rawUrl === "string") {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol === "wss:" && parsed.hostname.toLowerCase() === "generativelanguage.googleapis.com") {
+        return `${parsed.origin}${parsed.pathname}`;
+      }
+    } catch {
+      // Ignore invalid URL and use verified default
+    }
+  }
+  return DEFAULT_DIRECT_LIVE_WS_URL;
+}
+
 class DasAgentSocket {
   private ws: WebSocket | null = null;
   private isDirectGoogle = false;
@@ -411,10 +454,7 @@ class DasAgentSocket {
           if (resp.ok) {
             const data = await resp.json().catch(() => null);
             const tok = typeof data?.token === "string" ? data.token.trim() : "";
-            const wsBase =
-              typeof data?.ws_url === "string" && data.ws_url.startsWith("wss://")
-                ? data.ws_url
-                : "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
+            const wsBase = resolveValidatedDirectWsBase(data?.ws_url);
             if (tok) {
               this.isFetchingLiveToken = false;
               if (this.liveTokenAbort === ac) this.liveTokenAbort = null;
@@ -453,20 +493,9 @@ class DasAgentSocket {
 
   private openRenderSocket(role: UserHonorificRole, mySeq: number) {
     this.isDirectGoogle = false;
-    const storedEmail =
-      typeof window !== "undefined" ? localStorage.getItem("userEmail") || "" : "";
-    const storedName =
-      typeof window !== "undefined" ? localStorage.getItem("userName") || "" : "";
-    const effectiveName = role === "guest" ? getRememberedGuestName() : storedName;
-    const qs = new URLSearchParams({ role });
-    if (storedEmail) qs.set("email", storedEmail);
-    const token =
-      typeof window !== "undefined"
-        ? localStorage.getItem("pathfinder_token") || sessionStorage.getItem("pathfinder_token") || ""
-        : "";
-    if (token) qs.set("token", token);
-    if (effectiveName) qs.set("name", effectiveName);
-    const renderWs = new WebSocket(`${RENDER_WS_URL}?${qs.toString()}`);
+    const safeRole: UserHonorificRole = ALLOWED_SOCKET_ROLES.has(role) ? role : "guest";
+    const safeWsBase = resolveValidatedRenderWsBase();
+    const renderWs = new WebSocket(`${safeWsBase}?role=${safeRole}`);
     this.ws = renderWs;
     this.attachSocketHandlers(renderWs, mySeq);
 
@@ -494,6 +523,29 @@ class DasAgentSocket {
       }
       this.lastPongAt = Date.now();
       if (!this.isDirectGoogle) {
+        try {
+          const authRole: UserHonorificRole = ALLOWED_SOCKET_ROLES.has(this.savedRole)
+            ? this.savedRole
+            : "guest";
+          const storedEmail =
+            typeof window !== "undefined" ? localStorage.getItem("userEmail") || "" : "";
+          const storedName =
+            typeof window !== "undefined" ? localStorage.getItem("userName") || "" : "";
+          const effectiveName = authRole === "guest" ? getRememberedGuestName() : storedName;
+          const token =
+            typeof window !== "undefined"
+              ? localStorage.getItem("pathfinder_token") || sessionStorage.getItem("pathfinder_token") || ""
+              : "";
+          ws.send(
+            JSON.stringify({
+              type: "session_auth",
+              role: authRole,
+              email: storedEmail,
+              name: effectiveName,
+              token,
+            })
+          );
+        } catch { }
         if (!this.hasConversationActivity) {
           this.savedOnTranscript?.("Connecting to DAS Core...");
         }

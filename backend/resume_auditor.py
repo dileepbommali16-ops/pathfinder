@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import io
+from itertools import islice
 import re
 from typing import Any, Dict, List, Optional, Tuple, Union
 
@@ -354,7 +355,7 @@ def _build_project_upgrades(toy_count: int, detected_projects: List[str], low: s
         upgrades.append("Instrument and benchmark every project: record exact API p95 latency (ms), dataset size, active users, accuracy %, or speedups instead of vague feature descriptions.")
     if not re.search(r"\b(docker|ci/?cd|pytest|jest|unit test)\b", low):
         upgrades.append("Add Docker Compose setup, PyTest/Jest test suite (75%+ coverage), and a green GitHub Actions CI badge to prove enterprise engineering discipline.")
-    return upgrades[:5]
+    return list(islice(upgrades, 5))
 
 
 def _build_bullet_rewrites(detected_projects: List[str], toy_only: bool, low: str) -> List[BulletRewriteItem]:

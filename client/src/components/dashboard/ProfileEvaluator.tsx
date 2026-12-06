@@ -149,7 +149,7 @@ export const ProfileEvaluator: React.FC<ProfileEvaluatorProps> = ({
               max="10.0"
               step="0.1"
               value={profile.cgpa}
-              onChange={(e) => onChange({ cgpa: parseFloat(e.target.value) })}
+              onChange={(e) => onChange({ cgpa: Number.parseFloat(e.target.value) })}
               className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#000000] accent-[#ffffff]"
             />
             <div className="flex justify-between text-[10px] text-[#94a3b8]">
@@ -175,7 +175,7 @@ export const ProfileEvaluator: React.FC<ProfileEvaluatorProps> = ({
               max="6"
               step="1"
               value={profile.backlogs}
-              onChange={(e) => onChange({ backlogs: parseInt(e.target.value, 10) })}
+              onChange={(e) => onChange({ backlogs: Number.parseInt(e.target.value, 10) })}
               className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#000000] accent-rose-500"
             />
             <div className="flex justify-between text-[10px] text-[#94a3b8]">
@@ -201,7 +201,7 @@ export const ProfileEvaluator: React.FC<ProfileEvaluatorProps> = ({
               max="4"
               step="1"
               value={profile.internships}
-              onChange={(e) => onChange({ internships: parseInt(e.target.value, 10) })}
+              onChange={(e) => onChange({ internships: Number.parseInt(e.target.value, 10) })}
               className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#000000] accent-[#ffffff]"
             />
             <div className="flex justify-between text-[10px] text-[#94a3b8]">
@@ -227,7 +227,7 @@ export const ProfileEvaluator: React.FC<ProfileEvaluatorProps> = ({
               max="10"
               step="1"
               value={profile.coding}
-              onChange={(e) => onChange({ coding: parseInt(e.target.value, 10) })}
+              onChange={(e) => onChange({ coding: Number.parseInt(e.target.value, 10) })}
               className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#000000] accent-[#ffffff]"
             />
             <div className="flex justify-between text-[10px] text-[#94a3b8]">
@@ -253,7 +253,7 @@ export const ProfileEvaluator: React.FC<ProfileEvaluatorProps> = ({
               max="10"
               step="1"
               value={profile.communication}
-              onChange={(e) => onChange({ communication: parseInt(e.target.value, 10) })}
+              onChange={(e) => onChange({ communication: Number.parseInt(e.target.value, 10) })}
               className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#000000] accent-[#ffffff]"
             />
             <div className="flex justify-between text-[10px] text-[#94a3b8]">
@@ -344,7 +344,7 @@ export const ProfileEvaluator: React.FC<ProfileEvaluatorProps> = ({
                   id="eval-grad-year"
                   name="evalGraduationYear"
                   value={profile.graduationYear}
-                  onChange={(e) => onChange({ graduationYear: parseInt(e.target.value, 10) })}
+                  onChange={(e) => onChange({ graduationYear: Number.parseInt(e.target.value, 10) })}
                   className="w-full rounded-xl border border-[#000000] bg-[#000000] px-3 py-2.5 text-xs font-medium text-[#f8fafc] outline-none focus:border-white/50 focus:ring-1 focus:ring-white/20"
                 >
                   {[2028, 2027, 2026, 2025, 2024].map((y) => (

@@ -190,7 +190,7 @@ export function applyCodeEdit(currentCode: string, args: CodingStudioActionArgs)
 
   if (mode === "append") {
     if (!base.trim()) return incoming;
-    return `${base.replace(/\s+$/, "")}\n${incoming}`;
+    return `${base.trimEnd()}\n${incoming}`;
   }
 
   if (mode === "insert_lines") {
