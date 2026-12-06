@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -50,14 +50,77 @@ const cleanProcessEnv = { ...process.env };
 delete cleanProcessEnv.npm_config_cache_dir;
 delete cleanProcessEnv.NPM_CONFIG_CACHE_DIR;
 
+const nodePath = process.execPath;
+const nodeDir = path.dirname(nodePath);
+
+function resolveToolCommand(toolName) {
+  const npmExecPath = process.env.npm_execpath;
+  if (npmExecPath && path.isAbsolute(npmExecPath) && fs.existsSync(npmExecPath)) {
+    const base = path.basename(npmExecPath).toLowerCase();
+    if (base.startsWith(toolName.toLowerCase())) {
+      return { command: nodePath, prefixArgs: [npmExecPath] };
+    }
+  }
+
+  const scriptCandidatesByTool = {
+    pnpm: [
+      path.join(nodeDir, 'node_modules', 'corepack', 'dist', 'pnpm.js'),
+      path.join(nodeDir, 'node_modules', 'pnpm', 'bin', 'pnpm.cjs'),
+      path.resolve(nodeDir, '..', 'lib', 'node_modules', 'corepack', 'dist', 'pnpm.js'),
+      path.resolve(nodeDir, '..', 'lib', 'node_modules', 'pnpm', 'bin', 'pnpm.cjs'),
+    ],
+    npm: [
+      path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+      path.resolve(nodeDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    ],
+    npx: [
+      path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npx-cli.js'),
+      path.resolve(nodeDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npx-cli.js'),
+    ],
+  };
+
+  for (const scriptPath of scriptCandidatesByTool[toolName] || []) {
+    if (path.isAbsolute(scriptPath) && fs.existsSync(scriptPath)) {
+      return { command: nodePath, prefixArgs: [scriptPath] };
+    }
+  }
+
+  if (process.platform !== 'win32') {
+    for (const fixedBinDir of [nodeDir, '/usr/local/bin', '/usr/bin', '/bin']) {
+      const binPath = path.join(fixedBinDir, toolName);
+      if (path.isAbsolute(binPath) && fs.existsSync(binPath)) {
+        return { command: binPath, prefixArgs: [] };
+      }
+    }
+  }
+
+  return null;
+}
+
+function runTool(toolName, args, options) {
+  const resolved = resolveToolCommand(toolName);
+  if (!resolved) {
+    throw new Error(`Unable to locate ${toolName} in verified installation directories.`);
+  }
+  execFileSync(resolved.command, [...resolved.prefixArgs, ...args], options);
+}
+
 if (!hasCoreDeps) {
   console.log('[Pathfinder Build] Core dependencies (@tailwindcss/vite or three) not found. Installing dependencies...');
   try {
-    execSync('pnpm install --no-frozen-lockfile --reporter=silent', { cwd: projectRoot, stdio: 'inherit', env: cleanProcessEnv });
+    runTool('pnpm', ['install', '--no-frozen-lockfile', '--reporter=silent'], {
+      cwd: projectRoot,
+      stdio: 'inherit',
+      env: cleanProcessEnv,
+    });
   } catch (err) {
     console.warn('[Pathfinder Build] pnpm install failed, falling back to npm install...');
     try {
-      execSync('npm install --legacy-peer-deps --include=dev --quiet --no-audit --no-fund', { cwd: projectRoot, stdio: 'inherit', env: cleanProcessEnv });
+      runTool('npm', ['install', '--legacy-peer-deps', '--include=dev', '--quiet', '--no-audit', '--no-fund'], {
+        cwd: projectRoot,
+        stdio: 'inherit',
+        env: cleanProcessEnv,
+      });
     } catch (npmErr) {
       console.error('[Pathfinder Build] Failed to install dependencies:', npmErr);
       process.exit(1);
@@ -69,7 +132,6 @@ if (!hasCoreDeps) {
   }
 }
 
-const nodePath = process.execPath;
 const viteConfig = path.join(projectRoot, 'vite.config.ts');
 
 const possibleViteJs = [
@@ -99,7 +161,7 @@ let buildSuccess = false;
 // Strategy 1: Direct node invocation of vite.js with NODE_PATH
 if (fs.existsSync(viteJs)) {
   try {
-    execSync(`"${nodePath}" "${viteJs}" build --config "${viteConfig}"`, {
+    execFileSync(nodePath, [viteJs, 'build', '--config', viteConfig], {
       cwd: projectRoot,
       stdio: 'inherit',
       env: buildEnv
@@ -113,7 +175,7 @@ if (fs.existsSync(viteJs)) {
 // Strategy 2: pnpm exec vite build
 if (!buildSuccess) {
   try {
-    execSync(`pnpm exec vite build --config "${viteConfig}"`, {
+    runTool('pnpm', ['exec', 'vite', 'build', '--config', viteConfig], {
       cwd: projectRoot,
       stdio: 'inherit',
       env: buildEnv
@@ -127,7 +189,7 @@ if (!buildSuccess) {
 // Strategy 3: npx vite build executed with cwd: projectRoot
 if (!buildSuccess) {
   try {
-    execSync(`npx vite build --config "${viteConfig}"`, {
+    runTool('npx', ['vite', 'build', '--config', viteConfig], {
       cwd: projectRoot,
       stdio: 'inherit',
       env: buildEnv

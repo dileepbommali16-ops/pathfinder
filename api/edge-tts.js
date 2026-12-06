@@ -130,6 +130,39 @@ function applyEdgeFade(pcmBuf, sampleRate = 24000) {
   return pcmBuf;
 }
 
+function dedupeRepeatedSentences(text) {
+  if (!text) return "";
+  const sentenceParts = [];
+  let partStart = 0;
+  let idx = 0;
+  while (idx < text.length) {
+    if (text[idx] !== "." && text[idx] !== "!" && text[idx] !== "?") {
+      idx++;
+      continue;
+    }
+    let partEnd = idx + 1;
+    while (text[partEnd] === "." || text[partEnd] === "!" || text[partEnd] === "?") {
+      partEnd++;
+    }
+    sentenceParts.push(text.slice(partStart, partEnd));
+    partStart = partEnd;
+    idx = partEnd;
+  }
+  if (partStart < text.length) {
+    sentenceParts.push(text.slice(partStart));
+  }
+  const deduplicated = [];
+  for (const part of sentenceParts) {
+    const trimmed = part.trim();
+    const prev = deduplicated.length ? deduplicated[deduplicated.length - 1].trim() : "";
+    if (trimmed.length >= 7 && prev.toLowerCase() === trimmed.toLowerCase()) {
+      continue;
+    }
+    deduplicated.push(part);
+  }
+  return deduplicated.join("");
+}
+
 export async function OPTIONS() {
   return new Response(null, { status: 204 });
 }
@@ -138,8 +171,8 @@ export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const rawText = String(body?.text || "").trim().slice(0, 1500);
-    const cleanedText = rawText
-      .replace(/O\(\s*n\s*(?:\*|\s+)?log\s*n\s*\)/gi, "Big O of n log n")
+    const normalizedText = rawText
+      .replace(/O\(\s*n\s*(?:\*\s*)?log\s*n\s*\)/gi, "Big O of n log n")
       .replace(/O\(\s*log\s*n\s*\)/gi, "Big O of log n")
       .replace(/O\(\s*n\s*(?:²|\^2)\s*\)/gi, "Big O of n squared")
       .replace(/O\(\s*n\s*\*\s*k\s*\)/gi, "Big O of n times k")
@@ -152,8 +185,8 @@ export async function POST(request) {
       .replace(/[*_#`>|~]/g, " ")
       .replace(/\s+/g, " ")
       .replace(/\b(\w+(?:\s+\w+){0,4})(?:\s+\1\b)+/gi, "$1")
-      .replace(/([^.!?]{6,}[.!?])\s*\1+/gi, "$1")
       .trim();
+    const cleanedText = dedupeRepeatedSentences(normalizedText).trim();
     const text =
       cleanedText.length > 1100
         ? (() => {

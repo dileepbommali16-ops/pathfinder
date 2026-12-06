@@ -186,10 +186,10 @@ export async function POST(req) {
     );
 
     const extractValidJsonText = (rawText) => {
-      const stripped = rawText
-        .replace(/^```(?:json)?\s*/i, "")
-        .replace(/\s*```$/i, "")
-        .trim();
+      let stripped = rawText.replace(/^```(?:json)?\s*/i, "").trim();
+      if (stripped.endsWith("```")) {
+        stripped = stripped.slice(0, -3).trim();
+      }
       try {
         const parsed = JSON.parse(stripped);
         if (parsed && typeof parsed === "object") return stripped;

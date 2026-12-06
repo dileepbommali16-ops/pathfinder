@@ -1,5 +1,44 @@
 import crypto from "node:crypto";
 
+const TRAILING_PUNCT = new Set([".", "!", ",", "?"]);
+const OPTIONAL_ADDRESS_WORDS = new Set(["das", "boss", "bro", "baby", "babe", "ai", "there"]);
+
+function trimTrailingPunct(text) {
+  let end = text.length;
+  while (end > 0 && TRAILING_PUNCT.has(text[end - 1])) {
+    end--;
+  }
+  return text.slice(0, end);
+}
+
+function normalizeEdgeCommandQuery(text) {
+  const normalized = String(text || "").trim().replace(/\s+/g, " ");
+  const firstSep = normalized.search(/[ ,!.-]/);
+  const firstWord = (firstSep === -1 ? normalized : normalized.slice(0, firstSep)).toLowerCase();
+  const isGreetingLead =
+    /^h(?:i+|e+y+|a+i+|l+o+|e+l+o+)$/.test(firstWord) ||
+    firstWord === "namaste" ||
+    /^yo+$/.test(firstWord);
+  let rest = normalized;
+  if (isGreetingLead && firstSep !== -1) {
+    let idx = firstSep;
+    while (idx < rest.length && " ,!.-".includes(rest[idx])) {
+      idx++;
+    }
+    rest = rest.slice(idx);
+    const secondSep = rest.search(/[ ,!.-]/);
+    const secondWord = (secondSep === -1 ? rest : rest.slice(0, secondSep)).toLowerCase();
+    if (OPTIONAL_ADDRESS_WORDS.has(secondWord) && secondSep !== -1) {
+      let idx2 = secondSep;
+      while (idx2 < rest.length && " ,!.-".includes(rest[idx2])) {
+        idx2++;
+      }
+      rest = rest.slice(idx2);
+    }
+  }
+  return trimTrailingPunct(rest).trim();
+}
+
 const OWNER_EMAIL = (process.env.OWNER_EMAIL || "").trim().toLowerCase();
 const JWT_SECRET = (process.env.JWT_SECRET || "").trim();
 const keyCooldownUntil = new Map();
@@ -106,7 +145,7 @@ function extractGuestName(message = "", history = [], pageContext = {}, profile 
   if (history.length >= 1) {
     const lastAssistant = [...history].reverse().find((t) => t?.role === "assistant");
     if (lastAssistant && /know your name|what(?:'s| is) your name|tell me your name/i.test(String(lastAssistant.content || ""))) {
-      const solo = String(message || "").trim().replace(/^(?:hi+|hello+|hey+)\s+/i, "").replace(/[.!,?]+$/g, "").trim();
+      const solo = trimTrailingPunct(String(message || "").trim().replace(/^(?:hi+|hello+|hey+)\s+/i, "")).trim();
       if (/^[a-zA-Z]{2,20}(?:\s+[a-zA-Z]{2,20})?$/.test(solo) && !/^(hi|hello|hey|yes|no|ok|okay|good|fine|thanks|what|who|open|show|pick|project|blueprints|code|python|guest|student|boss|sir|madam)$/i.test(solo)) {
         return solo.replace(/\b\w/g, (ch) => ch.toUpperCase());
       }
@@ -261,8 +300,9 @@ export async function POST(request) {
       });
     }
 
-    const isAgentName = /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)[\s!.,?]*$/i.test(
-      message
+    const normalizedCmd = normalizeEdgeCommandQuery(message);
+    const isAgentName = /^(?:what(?:'s|\s+is)\s+(?:your|ur)\s+name|who\s+are\s+(?:you|u)|tell\s+me\s+(?:your|ur)\s+name|nee\s+peru\s+enti|your\s+name)$/i.test(
+      normalizedCmd
     );
     if (isAgentName) {
       return Response.json({
@@ -274,8 +314,8 @@ export async function POST(request) {
       });
     }
 
-    const isCapabilities = /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|ai|there)?\s*[,!.-]*\s*)?(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)\s+(?:can|will)?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)[\s!.,?]*$/i.test(
-      message
+    const isCapabilities = /^(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)\s+(?:can|will)?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)$/i.test(
+      normalizedCmd
     );
     if (isCapabilities) {
       const capAddr = honorific === "Guest" ? guestName || "there" : honorific;
@@ -291,8 +331,8 @@ export async function POST(request) {
       });
     }
 
-    const isSelfIdentity = /^\s*(?:(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste)\s*(?:das|boss|bro|baby|babe|ai)?\s*[,!.-]*\s*)?(?:who\s+(?:am\s+i|i\s+am|i\s*m|im)|what(?:'s|\s+is)\s+my\s+name|do\s+you\s+know\s+(?:who\s+i\s+(?:am|m)|me)|nenu\s+evaru)[\s!.,?]*$/i.test(
-      message
+    const isSelfIdentity = /^(?:who\s+(?:am\s+i|i\s+am|i\s*m|im)|what(?:'s|\s+is)\s+my\s+name|do\s+you\s+know\s+(?:who\s+i\s+(?:am|m)|me)|nenu\s+evaru)$/i.test(
+      normalizedCmd
     );
     if (isSelfIdentity) {
       const candName = guestName || String(profile?.name || pageContext?.userName || "").trim();
