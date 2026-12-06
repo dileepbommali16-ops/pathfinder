@@ -32,7 +32,6 @@
     "react-router-dom": "^7.18.5",
     "recharts": "^2.15.4",
     "sonner": "^2.0.8",
-    "streamdown": "^1.6.11",
     "tailwind-merge": "^3.7.0",
     "tailwindcss": "^4.3.3",
     "three": "^0.186.1",
