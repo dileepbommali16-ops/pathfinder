@@ -126,7 +126,7 @@ function isAgentNameQuery(text: string): boolean {
 
 function isCapabilitiesQuery(text: string): boolean {
   const clean = normalizeQueryForMatch(stripLeadingGreetingPrefix(text, true));
-  return /^(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)\s+(?:can|will)?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)$/i.test(
+  return /^(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)(?:\s+(?:can|will))?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)$/i.test(
     clean
   );
 }
@@ -628,14 +628,14 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     const unsubEdgeUpgrade = canUseSameOriginEdgeTurn
       ? dasSocket.onEdgeUpgrade(() => {
-          if (settled || askCoachNonceRef.current !== nonce) return;
-          if (timerId !== null) {
-            window.clearTimeout(timerId);
-            timerId = null;
-          }
-          void deliverRestReply();
-        })
-      : () => {};
+        if (settled || askCoachNonceRef.current !== nonce) return;
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+        }
+        void deliverRestReply();
+      })
+      : () => { };
     askCoachUnbindRef.current = cleanup;
 
     const latestTranscript = (transcriptRef.current || "").trim();
@@ -1332,9 +1332,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           is_running: isRunningCodeRef.current,
           ...(action === "explain_code"
             ? {
-                instruction:
-                  "Walk the user clearly through this exact code line-by-line, explain its real-world logic, time/space complexity, and point out any real bug or compiler error in stderr honestly.",
-              }
+              instruction:
+                "Walk the user clearly through this exact code line-by-line, explain its real-world logic, time/space complexity, and point out any real bug or compiler error in stderr honestly.",
+            }
             : {}),
         };
       }
@@ -1594,7 +1594,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                         .then(() => {
                           toast.success("Code copied to clipboard!");
                         })
-                        .catch(() => {});
+                        .catch(() => { });
                     }}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#141419] hover:bg-[#1E1E26] border border-white/[0.12] rounded-lg text-xs text-[#FAFAFA] transition cursor-pointer"
                   >
