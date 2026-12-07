@@ -1267,5 +1267,19 @@ class TestAPIEndpoints(unittest.TestCase):
             self.assertEqual(ok_res[0]["id"], "v1_row")
 
 
+    def test_slide_four_explanation_uses_local_knowledge_when_live_llm_is_unavailable(self):
+        from backend.gemini_engine import generate_smart_fallback_reply
+
+        reply = generate_smart_fallback_reply(
+            "go to slide 4 and explain in 2 lines",
+            active_tab="overview",
+            page_context={"honorific": "Guest", "userEmail": "guest@pathfinder.ai"},
+        )
+        lines = [line for line in reply.splitlines() if line.strip()]
+        self.assertEqual(len(lines), 2, reply)
+        self.assertIn("What-If & GitHub Proof", reply)
+        self.assertIn("Counterfactual", reply)
+        self.assertNotIn("temporarily unavailable", reply.lower())
+
 if __name__ == "__main__":
     unittest.main()
