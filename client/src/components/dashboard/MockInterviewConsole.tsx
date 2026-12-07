@@ -171,7 +171,6 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
   const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
   const [copiedBenchmark, setCopiedBenchmark] = useState<boolean>(false);
   const speakGenRef = useRef<number>(0);
-  const ttsCacheRef = useRef<Map<string, { pcm: string; rate: number }>>(new Map());
   const [evaluationResult, setEvaluationResult] = useState<{
     overallScore: number;
     technicalPrecision: number;
@@ -276,20 +275,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
     );
     const gen = ++speakGenRef.current;
 
-    const cached = ttsCacheRef.current.get(answerText);
-    if (cached) {
-      setIsSpeaking(true);
-      const ok = await audioEngine.playWholePcmBase64(
-        cached.pcm,
-        cached.rate,
-        () => {
-          if (speakGenRef.current === gen) setIsSpeaking(false);
-        },
-        answerText
-      );
-      if (!ok && speakGenRef.current === gen) {
-        setIsSpeaking(false);
-        setIsLoadingVoice(true);
+    setIsLoadingVoice(true);
         try {
           const fallbackPlayed = await audioEngine.speakTextPuckOrLocal(answerText, API_BASE, {
             shouldContinue: () => speakGenRef.current === gen,
