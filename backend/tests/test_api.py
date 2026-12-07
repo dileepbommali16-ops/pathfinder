@@ -1106,11 +1106,13 @@ class TestAPIEndpoints(unittest.TestCase):
                     "GEMINI_API_KEY_2": "test_key_two",
                     "GEMINI_API_KEY_3": "test_key_three",
                     "GEMINI_API_KEY_4": "test_key_four",
+                    "GEMINI_API_KEY_5": "test_key_five",
                 },
                 clear=False,
             ):
                 keys = kr.get_gemini_key_candidates()
                 self.assertIn("test_key_four", keys)
+                self.assertIn("test_key_five", keys)
         finally:
             kr.clear_gemini_key_cooldowns()
 
