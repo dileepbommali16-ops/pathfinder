@@ -701,10 +701,19 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           forcePuckTts: options?.forcePuckTts,
         })
         .then((played) => {
-          if (!played) revealTextOnce();
+          if (!played) {
+            revealTextOnce();
+            if (!ttsAc.signal.aborted && shouldContinueFn()) {
+              toast.error("DAS Puck voice is unavailable. Check Gemini quota or audio permissions, then retry.");
+            }
+          }
         })
-        .catch(() => {
+        .catch((error) => {
           revealTextOnce();
+          if (!ttsAc.signal.aborted && shouldContinueFn()) {
+            console.error("[DAS] Puck TTS playback failed:", error);
+            toast.error("DAS Puck voice failed to play. Please retry your message.");
+          }
         });
     };
 
