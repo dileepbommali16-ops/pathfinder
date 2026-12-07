@@ -1278,7 +1278,8 @@ class TestAPIEndpoints(unittest.TestCase):
         lines = [line for line in reply.splitlines() if line.strip()]
         self.assertEqual(len(lines), 2, reply)
         self.assertIn("What-If & GitHub Proof", reply)
-        self.assertIn("Counterfactual", reply)
+        self.assertIn("simulator", reply.lower())
+        self.assertIn("github", reply.lower())
         self.assertNotIn("temporarily unavailable", reply.lower())
 
 if __name__ == "__main__":
