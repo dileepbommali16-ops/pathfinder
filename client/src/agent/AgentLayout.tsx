@@ -794,20 +794,23 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     const wasSocketReady = dasSocket.isSocketConnected;
+    // Run explicit dashboard commands locally in both chat and coach modes.
+    // Navigation must not depend on Gemini/Render being online.
+    const intentKey = queryText.toLowerCase().trim();
+    const recentSame =
+      lastVoiceIntentRef.current.key === intentKey &&
+      Date.now() - lastVoiceIntentRef.current.at < 1500;
+    const clientRan = !recentSame && tryExecuteClientAutomationIntent(queryText, navigate);
+    if (clientRan) {
+      lastVoiceIntentRef.current = { key: intentKey, at: Date.now() };
+    }
+    const freshCtx =
+      (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__) || {};
+    ctx = { ...ctx, ...freshCtx, ...(clientRan ? { clientActionExecuted: true } : {}) };
+
     if (mode === "coach") {
       dasSocket.askCoach(queryText, ctx);
     } else {
-      const intentKey = queryText.toLowerCase().trim();
-      const recentSame =
-        lastVoiceIntentRef.current.key === intentKey &&
-        Date.now() - lastVoiceIntentRef.current.at < 1500;
-      const clientRan = !recentSame && tryExecuteClientAutomationIntent(queryText, navigate);
-      if (clientRan) {
-        lastVoiceIntentRef.current = { key: intentKey, at: Date.now() };
-      }
-      const freshCtx =
-        (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__) || {};
-      ctx = { ...ctx, ...freshCtx, ...(clientRan ? { clientActionExecuted: true } : {}) };
       if (dasSocket.isSocketConnected) {
         dasSocket.sendPageContext(ctx);
       }
