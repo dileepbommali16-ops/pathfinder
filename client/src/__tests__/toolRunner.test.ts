@@ -145,7 +145,17 @@ describe("toolRunner & internal DAS automations", () => {
     presenterEngine.syncFromSpokenText(t1);
     expect(presenterEngine.getState().sectionLabel).toContain("Company Placement Radar");
 
-    const t2 = `${t1} Now moving to Slide 02 JD and Resume Lab, first check the ATS Resume Audit.`;
+    // An out-of-order cue must not skip ahead to Slide 06 while Slide 02 is next.
+    const prematureSlideSix = `${t1} Jumping directly to Slide 06 My Progress.`;
+    presenterEngine.syncFromSpokenText(prematureSlideSix);
+    expect(presenterEngine.getState()).toMatchObject({
+      active: true,
+      slideId: "overview",
+      stepIndex: 1,
+      totalSteps: 3,
+    });
+
+    const t2 = `${prematureSlideSix} Now moving to Slide 02 JD and Resume Lab, first check the ATS Resume Audit.`;
     presenterEngine.syncFromSpokenText(t2);
     expect(presenterEngine.getState()).toMatchObject({
       active: true,
