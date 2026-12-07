@@ -611,6 +611,9 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     const layoutSrc = fs.readFileSync(path.join(srcRoot, "agent/AgentLayout.tsx"), "utf-8");
     const geminiLiveSrc = fs.readFileSync(path.join(srcRoot, "agent/geminiLive.ts"), "utf-8");
     const coachSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/AICoachConsole.tsx"), "utf-8");
+    const socketSrc = fs.readFileSync(path.join(srcRoot, "agent/agentSocket.ts"), "utf-8");
+    const arenaSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/LiveCodingInterviewArena.tsx"), "utf-8");
+    const mockInterviewSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/MockInterviewConsole.tsx"), "utf-8");
 
     // Genuine Gemini Puck Render TTS must be attempted unless a real geo-block cooldown is active.
     const speakBody = audioSrc.slice(audioSrc.indexOf("public async speakTextPuckOrLocal("));
@@ -620,12 +623,26 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(edgeTtsIdx).toBeGreaterThan(voiceTtsIdx);
     expect(speakBody).toContain("canUseSameOriginEdge && Date.now() < this.renderTtsGeoBlockedUntil");
     expect(speakBody).not.toContain('effectiveApiBase.includes("pathfinder-backend-sg.onrender.com")');
+    const prefetchBody = audioSrc.slice(audioSrc.indexOf("public async prefetchPuckTts("), audioSrc.indexOf("public async speakTextPuckOrLocal("));
+    expect(prefetchBody).not.toContain("isKnownGeoBlockedSg");
+    expect(prefetchBody).toContain("Date.now() < this.renderTtsGeoBlockedUntil");
+
+    // WebSocket TTS fallback must await an actual first Puck audio chunk and handle cancellation.
+    expect(speakBody).toContain("const liveStarted = await new Promise<boolean>");
+    expect(speakBody).toContain("liveSock.cancelPendingVerbatim?.(verbatimToken)");
+    expect(speakBody).toContain("onPlaybackStart?.()");
 
     // Puck playback must return the real PCM playback result, not unconditional success.
     expect(geminiLiveSrc).toContain("return await audioEngine.speakTextPuckOrLocal(clean, API_BASE)");
     expect(geminiLiveSrc).not.toMatch(/await this\\.speakAloud\\(text\\);\\s*return true;/);
     expect(layoutSrc).toContain("DAS Puck voice is unavailable");
     expect(coachSrc).toContain("Gemini Puck voice could not play this sentence");
+    expect(socketSrc).toContain("das-puck-voice-error");
+    expect(socketSrc).toContain("Retain");
+    expect(arenaSrc).toContain("Gemini Puck voice could not play the question");
+    expect(arenaSrc).toContain("Gemini Puck voice could not play the hiring verdict");
+    expect(mockInterviewSrc).toContain("Gemini Puck voice could not play this answer");
+    expect(mockInterviewSrc).not.toContain("dasSocket?.speakVerbatim?.(answerText)");
 
     // Guided tour listener & cancellation cleanup must both be wired in Home.tsx and AgentLayout.tsx
     expect(homeSrc).toContain('addEventListener("das-guided-tour"');
