@@ -616,6 +616,9 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     isSpeakingRef.current = false;
     setVoiceStatus("idle");
     setSpeakingIndex(null);
+    if (genId === generationIdRef.current) {
+      setVoiceError("Gemini Puck voice could not play this sentence. Check Gemini quota and audio permissions, then retry.");
+    }
   };
 
   const queueSentenceForTts = (sentence: string, targetLang: "te-IN" | "hi-IN" | "en-IN", genId: number) => {
