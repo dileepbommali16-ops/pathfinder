@@ -82,6 +82,7 @@ class DasAgentSocket {
   private upstreamGeoBlockedUntil = 0;
   private directLiveFailedUntil = 0;
   private directLiveRetryCount = 0;
+  private directLiveNextKeyIndex = 0;
   private isFetchingLiveToken = false;
   private liveTokenAbort: AbortController | null = null;
   private pendingSpeakStartCb: (() => void) | null = null;
@@ -471,13 +472,17 @@ class DasAgentSocket {
           const resp = await fetch("/api/edge-live-token", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ attempt: this.directLiveRetryCount }),
+            body: JSON.stringify({ startIndex: this.directLiveNextKeyIndex }),
             signal: ac.signal,
           });
           if (mySeq !== this.connSeq || this.manualClose) return;
           if (resp.ok) {
             const data = await resp.json().catch(() => null);
             const tok = typeof data?.token === "string" ? data.token.trim() : "";
+            const nextKeyIndex = Number(data?.next_key_index);
+            if (Number.isInteger(nextKeyIndex) && nextKeyIndex >= 0) {
+              this.directLiveNextKeyIndex = nextKeyIndex;
+            }
             const wsBase = resolveValidatedDirectWsBase(data?.ws_url);
             if (tok) {
               this.isFetchingLiveToken = false;
@@ -906,7 +911,10 @@ CORE AUTONOMOUS CAPABILITIES:
         // 1. Direct Google AI Studio Setup Complete
         if (data.setupComplete !== undefined) {
           completedSetup = true;
-          if (this.isDirectGoogle) this.directLiveRetryCount = 0;
+          if (this.isDirectGoogle) {
+            this.directLiveRetryCount = 0;
+            this.directLiveNextKeyIndex = 0;
+          }
           this.isConnected = true;
           this.savedOnStatusChange?.(true);
           if (
@@ -2048,6 +2056,7 @@ CORE AUTONOMOUS CAPABILITIES:
   public disconnect() {
     this.manualClose = true;
     this.directLiveRetryCount = 0;
+    this.directLiveNextKeyIndex = 0;
     this.connSeq++;
     this.activeAudioTurnId = null;
     this.audioChunksInTurn = 0;
