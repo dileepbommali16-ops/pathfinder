@@ -819,17 +819,21 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       : wasSocketReady
         ? 1400
         : 700;
-    timerId = window.setTimeout(() => {
-      if (
-        settled ||
-        askCoachNonceRef.current !== nonce ||
-        dasSocket.isAgentSpeaking ||
-        audioEngine.isSpeaking()
-      ) {
-        return;
-      }
-      void deliverRestReply();
-    }, fallbackDelayMs);
+    // Never race a second REST/TTS answer against a healthy Direct Gemini Live turn.
+    // Direct Live already returns native Puck audio; its own watchdog handles a genuinely stalled turn.
+    if (!dasSocket.isDirectLiveConnected) {
+      timerId = window.setTimeout(() => {
+        if (
+          settled ||
+          askCoachNonceRef.current !== nonce ||
+          dasSocket.isAgentSpeaking ||
+          audioEngine.isSpeaking()
+        ) {
+          return;
+        }
+        void deliverRestReply();
+      }, fallbackDelayMs);
+    }
   };
   dispatchTurnRef.current = dispatchTurnWithVoiceFallback;
 
@@ -961,6 +965,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     await audioEngine.startMicCapture((b64) => dasSocket.sendAudioChunk(b64), {
       deviceId: deviceId || undefined,
       rawMode: false,
+      continuousStream: true,
       // Strict Listen ONLY -> Execute Task FIRST -> Then Speak gate:
       // suppress mic capture while DAS is executing tools, awaiting response, or speaking
       shouldSuppressEcho: () =>
@@ -977,7 +982,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       },
       onSpeechIdle: () => {
-        dasSocket.sendAudioStreamEnd();
+        // Keep the realtime audio stream open; Gemini Live server-side VAD owns turn boundaries.
         if (!dasSocket.isAgentSpeaking && !audioEngine.isSpeaking()) {
           setTranscript("Executing request...");
         }
