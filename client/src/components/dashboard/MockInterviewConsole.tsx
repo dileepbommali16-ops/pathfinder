@@ -276,31 +276,6 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
     const gen = ++speakGenRef.current;
 
     setIsLoadingVoice(true);
-        try {
-          const fallbackPlayed = await audioEngine.speakTextPuckOrLocal(answerText, API_BASE, {
-            shouldContinue: () => speakGenRef.current === gen,
-            onPlaybackStart: () => {
-              if (speakGenRef.current === gen) {
-                setIsLoadingVoice(false);
-                setIsSpeaking(true);
-              }
-            },
-          });
-          if (!fallbackPlayed && speakGenRef.current === gen) {
-            setIsLoadingVoice(false);
-            toast.error("Gemini Puck voice could not play this answer. Check quota and audio permissions, then retry.");
-          }
-        } catch {
-          if (speakGenRef.current === gen) {
-            setIsLoadingVoice(false);
-            toast.error("Gemini Puck voice failed while reading this answer. Please retry.");
-          }
-        }
-      }
-      return;
-    }
-
-    setIsLoadingVoice(true);
     try {
       const played = await audioEngine.speakTextPuckOrLocal(answerText, API_BASE, {
         shouldContinue: () => speakGenRef.current === gen,
