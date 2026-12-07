@@ -302,6 +302,8 @@ class LivePresenterEngine {
    * if speech transcripts are unavailable (e.g. audio-only mode).
    */
   public startPresentation(slides: string[], fallbackIntervalMs = 8500) {
+    // Retained for call-site compatibility; slide progression is transcript-driven, never timer-driven.
+    void fallbackIntervalMs;
     const cleanSlides = slides.filter((s) => Boolean(SLIDE_LABELS[s]));
     if (cleanSlides.length === 0) return;
 
