@@ -638,7 +638,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(layoutSrc).toContain("DAS Puck voice is unavailable");
     expect(coachSrc).toContain("Gemini Puck voice could not play this sentence");
     expect(socketSrc).toContain("das-puck-voice-error");
-    expect(socketSrc).toContain("Retain");
+    expect(socketSrc).toContain("replay");
     expect(arenaSrc).toContain("Gemini Puck voice could not play the question");
     expect(arenaSrc).toContain("Gemini Puck voice could not play the hiring verdict");
     expect(mockInterviewSrc).toContain("Gemini Puck voice could not play this answer");
