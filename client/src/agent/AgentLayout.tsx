@@ -1752,6 +1752,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                 data-das-layout="background"
                 data-hero-stage="ambient"
                 data-state={agentStage}
+                data-focus-mode={focusMode ? "true" : "false"}
                 className={`fixed inset-0 pointer-events-none transition-[opacity,transform] duration-500 ease-out ${bgFaceTransformClass} ${focusMode ? "z-40 opacity-100" : `z-[1] ${bgFaceOpacityClass}`
                   }`}
               >
