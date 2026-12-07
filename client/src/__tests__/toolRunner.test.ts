@@ -106,7 +106,7 @@ describe("toolRunner & internal DAS automations", () => {
     expect(tryExecuteClientAutomationIntent(command)).toBe(true);
 
     const reply = getOfflineSlideExplanation("projects");
-    expect(reply.split("\\n")).toHaveLength(2);
+    expect(reply.split("\n")).toHaveLength(2);
     expect(reply).toContain("Slide 04 — What-If & GitHub Proof");
     expect(reply).toContain("ML simulator");
     expect(reply).toContain("GitHub audit");
