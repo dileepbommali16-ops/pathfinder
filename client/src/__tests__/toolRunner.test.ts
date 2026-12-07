@@ -4,6 +4,7 @@ import {
   tryExecuteClientAutomationIntent,
   executeWebsiteControl,
   extractRequestedSlides,
+  getOfflineSlideExplanation,
   runTool,
 } from "../agent/toolRunner";
 import { codingStudioController } from "../agent/codingStudioController";
@@ -97,6 +98,19 @@ describe("toolRunner & internal DAS automations", () => {
     expect(tryExecuteClientAutomationIntent("set backlogs as 2")).toBe(true);
     expect(tryExecuteClientAutomationIntent("set internships to 1")).toBe(true);
     expect(tryExecuteClientAutomationIntent("blueprint #5")).toBe(true);
+  });
+
+  it("routes the exact typed slide command and supplies a two-line offline explanation", () => {
+    const command = "go to slide 4 and explain in 2 lines";
+    expect(extractRequestedSlides(command)).toEqual(["projects"]);
+    expect(tryExecuteClientAutomationIntent(command)).toBe(true);
+
+    const reply = getOfflineSlideExplanation("projects");
+    expect(reply.split("\\n")).toHaveLength(2);
+    expect(reply).toContain("Slide 04 — What-If & GitHub Proof");
+    expect(reply).toContain("ML simulator");
+    expect(reply).toContain("GitHub audit");
+    expect(reply).not.toContain("Project Blueprints");
   });
 
   it("tracks login-to-logout user activity and clears cleanly on logout", () => {
