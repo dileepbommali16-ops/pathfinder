@@ -30,6 +30,7 @@ from backend.site_knowledge import (
     generate_project_guide,
     get_builder_ecosystem_guide,
     answer_builder_or_monitor_question,
+    TABS_KNOWLEDGE,
 )
 from backend.owner_profile import is_owner_user
 from backend.data_service import (
