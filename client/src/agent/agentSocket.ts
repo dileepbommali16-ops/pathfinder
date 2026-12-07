@@ -1635,6 +1635,16 @@ CORE AUTONOMOUS CAPABILITIES:
 
     ws.onclose = (e) => {
       if (mySeq !== this.connSeq) return;
+      // If the connection drops before any assistant transcript arrives, replay
+      // the unanswered user text once after reconnect instead of silently losing it.
+      if (
+        this.lastUnansweredText &&
+        !this.currentAgentTranscript.trim() &&
+        !this.pendingTexts.includes(this.lastUnansweredText)
+      ) {
+        this.pendingTexts.unshift(this.lastUnansweredText);
+        this.clearTurnWatchdog();
+      }
       this.isConnected = false;
       this.isSpeakingTurn = false;
       this.activeAudioTurnId = null;
