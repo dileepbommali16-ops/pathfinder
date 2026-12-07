@@ -651,7 +651,13 @@ export class PathfinderGeminiLive {
 
     emit(replyText);
     options?.onStageChange?.("speaking");
-    if (shouldSpeak) await this.speakAloud(replyText);
+    if (shouldSpeak) {
+      const played = await this.speakAloud(replyText);
+      if (!played) {
+        console.warn("[DAS] Reply text was generated, but Gemini Puck audio could not be played.");
+        options?.callbacks?.onStatusChange?.("error");
+      }
+    }
     return replyText;
   }
 
