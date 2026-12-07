@@ -1074,18 +1074,18 @@ def generate_smart_fallback_reply(
         ),
     }
     slide_match = re.search(
-        r"\\bslides?\\s*(?:number\\s*)?(?:#\\s*)?(one|first|1st|01|1|two|second|2nd|02|2|three|third|3rd|03|3|four|fourth|4th|04|4|five|fifth|5th|05|5|six|sixth|6th|06|6)\\b",
+        r"\bslides?\s*(?:number\s*)?(?:#\s*)?(one|first|1st|01|1|two|second|2nd|02|2|three|third|3rd|03|3|four|fourth|4th|04|4|five|fifth|5th|05|5|six|sixth|6th|06|6)\b",
         low_msg,
     )
     if slide_match:
         slide_tail = low_msg[slide_match.end():]
         another_slide = re.match(
-            r"\\s*(?:,|and|&|to|through)\\s*(?:slide\\s*)?(?:one|first|1st|01|1|two|second|2nd|02|2|three|third|3rd|03|3|four|fourth|4th|04|4|five|fifth|5th|05|5|six|sixth|6th|06|6)\\b",
+            r"\s*(?:,|and|&|to|through)\s*(?:slide\s*)?(?:one|first|1st|01|1|two|second|2nd|02|2|three|third|3rd|03|3|four|fourth|4th|04|4|five|fifth|5th|05|5|six|sixth|6th|06|6)\b",
             slide_tail,
         )
         slide_number = slide_number_names.get(slide_match.group(1))
         if slide_number in slide_details and not another_slide:
-            return "\\n".join(slide_details[slide_number])
+            return "\n".join(slide_details[slide_number])
 
     is_career_or_site_query = any(
         k in low_msg
