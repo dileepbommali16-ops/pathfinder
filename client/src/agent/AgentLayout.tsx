@@ -295,6 +295,20 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [isRunningCode]);
 
+  // Surface failures from the shared text-only Puck recovery path.
+  useEffect(() => {
+    const onPuckVoiceError = (event: Event) => {
+      const message = (event as CustomEvent)?.detail?.message;
+      toast.error(
+        typeof message === "string" && message.trim()
+          ? message
+          : "Gemini Puck voice could not play. Please retry."
+      );
+    };
+    window.addEventListener("das-puck-voice-error", onPuckVoiceError);
+    return () => window.removeEventListener("das-puck-voice-error", onPuckVoiceError);
+  }, []);
+
   // Preload facecap.glb + MeshoptDecoder while on Landing/Sign-In so the full 3D hologram appears instantly on dashboard entry
   useEffect(() => {
     void preloadFacecapModel()?.catch(() => { });
