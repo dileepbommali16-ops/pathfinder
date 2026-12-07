@@ -1493,6 +1493,8 @@ class AudioEngine {
       const onOuterAbort = () => localAc.abort();
       options?.signal?.addEventListener("abort", onOuterAbort, { once: true });
       const timerId = window.setTimeout(() => localAc.abort(), timeoutMs);
+      const routeStartedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const routeName = url.includes("/api/voice/tts") ? "render-puck-tts" : "vercel-puck-tts";
       try {
         const resp = await fetch(url, {
           method: "POST",
@@ -1506,6 +1508,13 @@ class AudioEngine {
           (options?.shouldContinue && !options.shouldContinue())
         ) {
           return false;
+        }
+        if (!resp.ok) {
+          console.warn("[DAS Puck TTS] endpoint rejected request", {
+            route: routeName,
+            status: resp.status,
+            durationMs: Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - routeStartedAt),
+          });
         }
         if (resp.ok) {
           const data = await resp.json();
@@ -1543,12 +1552,30 @@ class AudioEngine {
               cleaned,
               options?.onPlaybackStart
             );
-            if (played) return true;
+            if (played) {
+              console.info("[DAS Puck TTS] playback started", {
+                route: routeName,
+                durationMs: Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - routeStartedAt),
+                sampleRate: sr,
+                audioBytes: Math.floor(data.pcm_base64.length * 0.75),
+              });
+              return true;
+            }
+          } else if (data?.status) {
+            console.warn("[DAS Puck TTS] endpoint returned no playable audio", {
+              route: routeName,
+              status: String(data.status),
+              durationMs: Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - routeStartedAt),
+            });
           }
         }
       } catch (err: any) {
         if (options?.signal?.aborted) return false;
-        void err;
+        console.warn("[DAS Puck TTS] endpoint request failed", {
+          route: routeName,
+          durationMs: Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - routeStartedAt),
+          reason: err?.name === "AbortError" ? "timeout" : String(err?.message || "network_error").slice(0, 120),
+        });
       } finally {
         window.clearTimeout(timerId);
         options?.signal?.removeEventListener("abort", onOuterAbort);
