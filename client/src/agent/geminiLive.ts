@@ -629,16 +629,20 @@ export class PathfinderGeminiLive {
       }
     } catch (e: any) {
       console.error("[DAS] sendTurn error:", e);
-      const salutation = isBoss
-        ? "Boss"
-        : honorific === "Madam"
-          ? "Madam"
-          : honorific === "Guest"
-            ? getRememberedGuestName() || "there"
-            : "Sir";
-      replyText = isBoss
-        ? `Boss, I am online. Tell me which dashboard tab or tool to open!`
-        : `Hi ${salutation}, I am online. Tell me which dashboard tab or tool to open!`;
+      if (offlineSlideReply) {
+        replyText = offlineSlideReply;
+      } else {
+        const salutation = isBoss
+          ? "Boss"
+          : honorific === "Madam"
+            ? "Madam"
+            : honorific === "Guest"
+              ? getRememberedGuestName() || "there"
+              : "Sir";
+        replyText = isBoss
+          ? `Boss, I am online. Tell me which dashboard tab or tool to open!`
+          : `Hi ${salutation}, I am online. Tell me which dashboard tab or tool to open!`;
+      }
     }
 
     emit(replyText);
