@@ -998,7 +998,9 @@ CORE AUTONOMOUS CAPABILITIES:
             return;
           }
           if (tId !== null && this.activeAudioTurnId !== null && tId !== this.activeAudioTurnId) {
-            audioEngine.clearAudioQueue();
+            // A new Gemini turn ID can be a continuation after a tool/function round.
+            // Keep already-scheduled PCM playing; clearing here truncates the previous
+            // Puck sentence whenever the next response turn starts.
             this.currentAgentTranscript = "";
             this.audioChunksInTurn = 0;
           }
@@ -1205,7 +1207,12 @@ CORE AUTONOMOUS CAPABILITIES:
           this.clearPostToolRescueTimer();
           this.clearAudioRescueTimer();
           const tId = typeof data.turn_id === "number" ? data.turn_id : null;
-          if (tId !== null && tId === this.activeAudioTurnId) {
+          // Ignore delayed interruption packets for an earlier Gemini turn. They must
+          // never clear PCM belonging to the currently active response turn.
+          if (tId !== null && this.activeAudioTurnId !== null && tId !== this.activeAudioTurnId) {
+            return;
+          }
+          if (tId !== null) {
             this.interruptedTurnIds.add(tId);
             if (this.interruptedTurnIds.size > 40) {
               const first = this.interruptedTurnIds.values().next().value;
