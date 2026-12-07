@@ -441,6 +441,8 @@ export interface MicCaptureOptions {
   onAutoDeviceSwitch?: (device: MediaDeviceOption) => void;
   onVoiceHealthAlert?: (alert: VoiceHealthAlert) => void;
   shouldSuppressEcho?: () => boolean;
+  /** Stream PCM continuously and let Gemini Live's server-side VAD detect utterance boundaries. */
+  continuousStream?: boolean;
   onSpeechStart?: () => void;
   onSpeechIdle?: () => void;
 }
@@ -2144,6 +2146,33 @@ class AudioEngine {
       this.inUtterance = false;
       this.tailSilenceSentMs = 0;
       this.preRollChunks = [];
+      return;
+    }
+
+    // Gemini Live owns VAD in continuous mode. Keep sending real 16kHz PCM frames (including
+    // silence) so a slightly quiet voice or a local threshold mismatch cannot silently drop speech.
+    // We still use the local detector only for HUD state; it never gates the audio sent upstream.
+    if (options?.continuousStream) {
+      if (!this.inUtterance && gateOpen) {
+        this.inUtterance = true;
+        options.onSpeechStart?.();
+      } else if (this.inUtterance && this.speechFramesInUtterance >= 3 && this.postSpeechSilenceMs >= 520) {
+        this.inUtterance = false;
+        this.speechFramesInUtterance = 0;
+        this.postSpeechSilenceMs = 0;
+        this.gateHoldMs = 0;
+        options.onSpeechIdle?.();
+      }
+
+      const livePcm = downsampleTo16k(filtered, inputSampleRate, Math.max(1.0, this.softGain), true);
+      if (livePcm.length > 0) {
+        const liveBytes = new Uint8Array(livePcm.buffer);
+        let liveBinary = "";
+        for (let i = 0; i < liveBytes.length; i++) {
+          liveBinary += String.fromCharCode(liveBytes[i]);
+        }
+        onPcmChunk(window.btoa(liveBinary));
+      }
       return;
     }
 
