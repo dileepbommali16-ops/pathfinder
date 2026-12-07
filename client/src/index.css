@@ -528,3 +528,31 @@ code {
 .das-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(161, 161, 170, 0.52);
 }
+
+/* DAS responsive voice stage: keep the hologram decorative on phones and reserve
+   a bounded, safe-area-aware control surface for the actual page content. */
+@media (max-width: 767px) {
+  [data-hero-stage="ambient"] {
+    inset: 9vh 0 auto !important;
+    height: 44vh !important;
+    opacity: 0.14 !important;
+    transform: none !important;
+  }
+
+  #das-bottom-hud {
+    bottom: max(0.5rem, env(safe-area-inset-bottom)) !important;
+    width: calc(100% - 1rem) !important;
+    max-height: min(46dvh, 390px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+  }
+
+  #das-bottom-hud form {
+    flex-wrap: nowrap;
+  }
+
+  #das-bottom-hud form input {
+    min-width: 0;
+  }
+}
