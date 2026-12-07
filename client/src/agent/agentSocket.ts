@@ -81,6 +81,8 @@ class DasAgentSocket {
   public currentRole: UserHonorificRole = "guest";
   private upstreamGeoBlockedUntil = 0;
   private directLiveFailedUntil = 0;
+  private directLiveRetryCount = 0;
+  private directLiveNextKeyIndex = 0;
   private isFetchingLiveToken = false;
   private liveTokenAbort: AbortController | null = null;
   private pendingSpeakStartCb: (() => void) | null = null;
@@ -114,6 +116,28 @@ class DasAgentSocket {
         window.location.hostname !== "127.0.0.1"
       )
     );
+  }
+
+  private retryDirectLiveAfterHandshakeFailure(mySeq: number) {
+    if (mySeq !== this.connSeq || this.manualClose) return;
+
+    this.directLiveRetryCount += 1;
+    this.isDirectGoogle = false;
+
+    if (this.directLiveRetryCount > 3) {
+      this.directLiveRetryCount = 0;
+      this.directLiveFailedUntil = Date.now() + 60_000;
+      this.savedOnTranscript?.(
+        "Gemini Live could not connect after trying the configured keys. Continuing with the existing Gemini Puck fallback."
+      );
+    } else {
+      this.directLiveFailedUntil = 0;
+      this.savedOnTranscript?.(
+        `Gemini Live connection failed. Retrying with another configured key (${this.directLiveRetryCount}/3)...`
+      );
+    }
+
+    this.forceReconnectNow();
   }
 
   public get isSocketConnected(): boolean {
@@ -448,12 +472,17 @@ class DasAgentSocket {
           const resp = await fetch("/api/edge-live-token", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ startIndex: this.directLiveNextKeyIndex }),
             signal: ac.signal,
           });
           if (mySeq !== this.connSeq || this.manualClose) return;
           if (resp.ok) {
             const data = await resp.json().catch(() => null);
             const tok = typeof data?.token === "string" ? data.token.trim() : "";
+            const nextKeyIndex = Number(data?.next_key_index);
+            if (Number.isInteger(nextKeyIndex) && nextKeyIndex >= 0) {
+              this.directLiveNextKeyIndex = nextKeyIndex;
+            }
             const wsBase = resolveValidatedDirectWsBase(data?.ws_url);
             if (tok) {
               this.isFetchingLiveToken = false;
@@ -467,8 +496,7 @@ class DasAgentSocket {
                 this.connectTimeoutTimer = null;
                 if (mySeq !== this.connSeq || this.manualClose) return;
                 if (!this.isConnected) {
-                  this.directLiveFailedUntil = Date.now() + 90_000;
-                  this.forceReconnectNow();
+                  this.retryDirectLiveAfterHandshakeFailure(mySeq);
                 }
               }, 7000);
               return;
@@ -883,6 +911,11 @@ CORE AUTONOMOUS CAPABILITIES:
         // 1. Direct Google AI Studio Setup Complete
         if (data.setupComplete !== undefined) {
           completedSetup = true;
+          if (this.isDirectGoogle) {
+            // Keep the next-key cursor after a successful setup so a later fresh
+            // session does not always restart with the first configured key.
+            this.directLiveRetryCount = 0;
+          }
           this.isConnected = true;
           this.savedOnStatusChange?.(true);
           if (
@@ -1573,9 +1606,6 @@ CORE AUTONOMOUS CAPABILITIES:
       if (mySeq !== this.connSeq) return;
       this.isConnected = false;
       this.savedOnStatusChange?.(false);
-      if (this.isDirectGoogle && !completedSetup) {
-        this.directLiveFailedUntil = Date.now() + 90_000;
-      }
       this.savedOnTranscript?.("Connecting to DAS Core...");
     };
 
@@ -1607,18 +1637,8 @@ CORE AUTONOMOUS CAPABILITIES:
         this.isDirectGoogle &&
         (!completedSetup || e.code === 1008 || e.code === 1007 || e.code === 1002)
       ) {
-        this.directLiveFailedUntil = Date.now() + 90_000;
-        this.isDirectGoogle = false;
         this.ws = null;
-        this.connect(
-          this.savedRole,
-          this.savedOnTranscript,
-          this.savedOnStatusChange,
-          this.savedNavigateFn,
-          this.savedOnUserTranscript,
-          this.savedOnInterrupted,
-          this.savedOnCodeReady
-        );
+        this.retryDirectLiveAfterHandshakeFailure(mySeq);
         return;
       }
 
@@ -2036,6 +2056,8 @@ CORE AUTONOMOUS CAPABILITIES:
 
   public disconnect() {
     this.manualClose = true;
+    this.directLiveRetryCount = 0;
+    this.directLiveNextKeyIndex = 0;
     this.connSeq++;
     this.activeAudioTurnId = null;
     this.audioChunksInTurn = 0;
