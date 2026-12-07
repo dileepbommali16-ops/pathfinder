@@ -665,7 +665,11 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       { role: "user" as const, content: queryText },
     ].slice(-12);
 
-    const deliverSyncedReply = (replyText: string, shouldContinueFn: () => boolean) => {
+    const deliverSyncedReply = (
+      replyText: string,
+      shouldContinueFn: () => boolean,
+      options?: { forcePuckTts?: boolean }
+    ) => {
       const cleanText = cleanHudReplyText(replyText) || replyText;
       let textRevealed = false;
       let revealCapId: number | null = null;
@@ -694,6 +698,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           signal: ttsAc.signal,
           shouldContinue: shouldContinueFn,
           onPlaybackStart: revealTextOnce,
+          forcePuckTts: options?.forcePuckTts,
         })
         .then((played) => {
           if (!played) revealTextOnce();
@@ -742,38 +747,19 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    // Strict deterministic "Hi" rule across roles (0ms cached Puck playback -> pre-warmed WS -> REST Puck)
+    // Deterministic greetings always use Gemini Puck PCM TTS.
+    // Do not let a conversational Live WS turn choose a different initial voice.
     if (mode === "chat" && isPureHiGreeting(queryText)) {
       const activeKey = getHonorificKey();
       const exactHi = getExactHiReply(activeKey, hiGreetCountRef.current);
       hiGreetCountRef.current += 1;
-      if (audioEngine.hasCachedPuckTts(exactHi)) {
-        cleanup();
-        dasSocket.warmup();
-        deliverSyncedReply(exactHi, () => askCoachNonceRef.current === nonce);
-        return;
-      }
-      if (dasSocket.isSocketConnected) {
-        tryExecuteClientAutomationIntent(queryText, navigate);
-        dasSocket.sendTextCommand(queryText);
-        timerId = window.setTimeout(() => {
-          if (
-            settled ||
-            askCoachNonceRef.current !== nonce ||
-            dasSocket.isAgentSpeaking ||
-            audioEngine.isSpeaking()
-          ) {
-            return;
-          }
-          cleanup();
-          dasSocket.muteActiveTurn(false);
-          deliverSyncedReply(exactHi, () => askCoachNonceRef.current === nonce);
-        }, 1600);
-        return;
-      }
       cleanup();
       dasSocket.muteActiveTurn(false);
-      deliverSyncedReply(exactHi, () => askCoachNonceRef.current === nonce);
+      deliverSyncedReply(
+        exactHi,
+        () => askCoachNonceRef.current === nonce,
+        { forcePuckTts: true }
+      );
       return;
     }
 
