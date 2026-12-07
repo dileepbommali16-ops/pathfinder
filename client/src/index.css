@@ -532,7 +532,7 @@ code {
 /* DAS responsive voice stage: keep the hologram decorative on phones and reserve
    a bounded, safe-area-aware control surface for the actual page content. */
 @media (max-width: 767px) {
-  [data-hero-stage="ambient"] {
+  [data-hero-stage="ambient"][data-focus-mode="false"] {
     inset: 9vh 0 auto !important;
     height: 44vh !important;
     opacity: 0.14 !important;
