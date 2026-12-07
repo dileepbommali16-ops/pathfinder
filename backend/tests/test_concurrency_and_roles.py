@@ -79,6 +79,24 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
         )
         self.assertEqual(guest_hi_after_name, "Hi Deepika, I'm right here!")
 
+    def test_guest_single_slide_question_gets_grounded_two_line_offline_answer(self):
+        reply = generate_smart_fallback_reply(
+            "go to slide 4 and explain in 2 lines",
+            page_context={
+                "userEmail": "guest@pathfinder.ai",
+                "userName": "Guest Student",
+                "honorific": "Guest",
+            },
+        )
+
+        lines = reply.splitlines()
+        self.assertEqual(len(lines), 2, reply)
+        self.assertIn("Slide 04 — What-If & GitHub Proof", lines[0])
+        self.assertIn("ML simulator", lines[0])
+        self.assertIn("GitHub audit", lines[1])
+        self.assertNotIn("temporarily unavailable", reply.lower())
+        self.assertNotIn("Project Blueprints", reply)
+
     def test_screen_monitor_and_builder_encyclopedia_answers(self):
         monitor_reply = generate_smart_fallback_reply(
             "which slide am i on and what project am i looking at?",

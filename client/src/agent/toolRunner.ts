@@ -191,6 +191,28 @@ export const WORKSPACE_SLIDE_ORDER = [
   "progress",
 ] as const;
 
+const OFFLINE_SLIDE_EXPLANATIONS: Record<(typeof WORKSPACE_SLIDE_ORDER)[number], string> = {
+  overview:
+    "Slide 01 — Overview: See your hybrid placement-readiness score, five-axis skill gaps, and target-company radar.\nUse it to identify the weakest metric and compare your profile with hiring targets.",
+  resume:
+    "Slide 02 — JD & Resume Lab: Scan a resume for ATS issues, compare it with a job description, and find missing keywords.\nUse the X-Y-Z bullet tailor and one-page PDF export to make your application more relevant to the role.",
+  interview:
+    "Slide 03 — Coding & Viva Arena: Practice in the 11-language compiler, solve coding problems, and defend complexity decisions in a viva.\nIt also provides company-style mock interviews and STAR project-defense practice.",
+  projects:
+    "Slide 04 — What-If & GitHub Proof: Adjust profile inputs in the ML simulator to see how CGPA, DSA, internships, projects, and backlogs affect the estimate.\nThe GitHub audit checks public repository and commit evidence against claimed skills, with a proof-report export.",
+  analytics:
+    "Slide 05 — Dataset & Roadmap: Explore the 972-record synthetic placement benchmarks and compare outcomes by year, branch, and skill domain.\nFollow the six-week roadmap to turn those insights into measurable weekly preparation tasks.",
+  progress:
+    "Slide 06 — My Progress: Track your readiness trend and recorded activity across the placement-preparation workspace.\nThe page brings together earned ATS, coding, interview, and roadmap progress so you can see what has actually improved.",
+};
+
+export function getOfflineSlideExplanation(slideId: string): string {
+  if (!(WORKSPACE_SLIDE_ORDER as readonly string[]).includes(slideId)) {
+    return "I can explain slides 01 to 06. Tell me which numbered slide you want to open.";
+  }
+  return OFFLINE_SLIDE_EXPLANATIONS[slideId as (typeof WORKSPACE_SLIDE_ORDER)[number]];
+}
+
 const SLIDE_WORD_TO_NUM: Record<string, string> = {
   one: "1",
   first: "1",

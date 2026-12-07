@@ -36,7 +36,8 @@
     "tailwindcss": "^4.3.3",
     "three": "^0.186.1",
     "typescript": "5.9.3",
-    "vite": "^7.3.7"
+    "vite": "^7.3.7",
+    "streamdown": "^2.8.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.0",

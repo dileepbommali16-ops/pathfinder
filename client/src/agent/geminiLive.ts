@@ -6,6 +6,9 @@ import { dasSocket } from "./agentSocket";
 import {
   PATHFINDER_TOOLS,
   executeWebsiteTool,
+  extractRequestedSlides,
+  executeWebsiteControl,
+  getOfflineSlideExplanation,
   type VoicePipelineStage
 } from "./toolRunner";
 
@@ -516,7 +519,24 @@ export class PathfinderGeminiLive {
     // Smart Response + Tool Execution
     options?.onStageChange?.("thinking");
     let replyText = "";
+    const requestedSlides = extractRequestedSlides(trimmed);
+    const offlineSlideReply =
+      requestedSlides.length === 1 ? getOfflineSlideExplanation(requestedSlides[0]) : "";
+
     try {
+      // Typed AI Coach messages do not pass through the WebSocket slide-command parser.
+      // Reuse the existing website controller so an explicit slide request still navigates
+      // immediately, even when Gemini text generation is unavailable.
+      if (requestedSlides.length === 1) {
+        const navigation = executeWebsiteControl({
+          action: "navigate",
+          route: requestedSlides[0],
+        });
+        if (!navigation.ok) {
+          console.warn("[DAS] Local slide navigation did not complete:", navigation.explain);
+        }
+      }
+
       await this.resolveSessionKey();
 
       const queryPrompt = trimmed;
@@ -587,6 +607,14 @@ export class PathfinderGeminiLive {
         }
       }
 
+      if (
+        offlineSlideReply &&
+        (!replyText ||
+          /My live external search\/LLM connection is temporarily unavailable/i.test(replyText))
+      ) {
+        replyText = offlineSlideReply;
+      }
+
       if (!replyText) {
         const salutation = isBoss
           ? "Boss"
@@ -601,16 +629,20 @@ export class PathfinderGeminiLive {
       }
     } catch (e: any) {
       console.error("[DAS] sendTurn error:", e);
-      const salutation = isBoss
-        ? "Boss"
-        : honorific === "Madam"
-          ? "Madam"
-          : honorific === "Guest"
-            ? getRememberedGuestName() || "there"
-            : "Sir";
-      replyText = isBoss
-        ? `Boss, I am online. Tell me which dashboard tab or tool to open!`
-        : `Hi ${salutation}, I am online. Tell me which dashboard tab or tool to open!`;
+      if (offlineSlideReply) {
+        replyText = offlineSlideReply;
+      } else {
+        const salutation = isBoss
+          ? "Boss"
+          : honorific === "Madam"
+            ? "Madam"
+            : honorific === "Guest"
+              ? getRememberedGuestName() || "there"
+              : "Sir";
+        replyText = isBoss
+          ? `Boss, I am online. Tell me which dashboard tab or tool to open!`
+          : `Hi ${salutation}, I am online. Tell me which dashboard tab or tool to open!`;
+      }
     }
 
     emit(replyText);

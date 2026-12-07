@@ -1037,6 +1037,56 @@ def generate_smart_fallback_reply(
             "track your live session progress from login to logout, and answer real-world questions honestly without fake answers."
         )
 
+    # Numbered Pathfinder slide requests must remain answerable without a live LLM.
+    # The browser performs navigation; this fallback supplies the grounded narration.
+    slide_number_names = {
+        "one": "1", "first": "1", "1st": "1", "01": "1", "1": "1",
+        "two": "2", "second": "2", "2nd": "2", "02": "2", "2": "2",
+        "three": "3", "third": "3", "3rd": "3", "03": "3", "3": "3",
+        "four": "4", "fourth": "4", "4th": "4", "04": "4", "4": "4",
+        "five": "5", "fifth": "5", "5th": "5", "05": "5", "5": "5",
+        "six": "6", "sixth": "6", "6th": "6", "06": "6", "6": "6",
+    }
+    slide_details = {
+        "1": (
+            "Slide 01 — Overview: See your hybrid placement-readiness score, five-axis skill gaps, and target-company radar.",
+            "Use it to identify the weakest metric and compare your profile with hiring targets.",
+        ),
+        "2": (
+            "Slide 02 — JD & Resume Lab: Scan a resume for ATS issues, compare it with a job description, and find missing keywords.",
+            "Use the X-Y-Z bullet tailor and one-page PDF export to make your application more relevant to the role.",
+        ),
+        "3": (
+            "Slide 03 — Coding & Viva Arena: Practice in the 11-language compiler, solve coding problems, and defend complexity decisions in a viva.",
+            "It also provides company-style mock interviews and STAR project-defense practice.",
+        ),
+        "4": (
+            "Slide 04 — What-If & GitHub Proof: Adjust profile inputs in the ML simulator to see how CGPA, DSA, internships, projects, and backlogs affect the estimate.",
+            "The GitHub audit checks public repository and commit evidence against claimed skills, with a proof-report export.",
+        ),
+        "5": (
+            "Slide 05 — Dataset & Roadmap: Explore the 972-record synthetic placement benchmarks and compare outcomes by year, branch, and skill domain.",
+            "Follow the six-week roadmap to turn those insights into measurable weekly preparation tasks.",
+        ),
+        "6": (
+            "Slide 06 — My Progress: Track your readiness trend and recorded activity across the placement-preparation workspace.",
+            "The page brings together earned ATS, coding, interview, and roadmap progress so you can see what has actually improved.",
+        ),
+    }
+    slide_match = re.search(
+        r"\bslides?\s*(?:number\s*)?(?:#\s*)?(one|first|1st|01|1|two|second|2nd|02|2|three|third|3rd|03|3|four|fourth|4th|04|4|five|fifth|5th|05|5|six|sixth|6th|06|6)\b",
+        low_msg,
+    )
+    if slide_match:
+        slide_tail = low_msg[slide_match.end():]
+        another_slide = re.match(
+            r"\s*(?:,|and|&|to|through)\s*(?:slide\s*)?(?:one|first|1st|01|1|two|second|2nd|02|2|three|third|3rd|03|3|four|fourth|4th|04|4|five|fifth|5th|05|5|six|sixth|6th|06|6)\b",
+            slide_tail,
+        )
+        slide_number = slide_number_names.get(slide_match.group(1))
+        if slide_number in slide_details and not another_slide:
+            return "\n".join(slide_details[slide_number])
+
     is_career_or_site_query = any(
         k in low_msg
         for k in (
@@ -1045,7 +1095,7 @@ def generate_smart_fallback_reply(
             "salary", "package", "company", "role", "rag", "llm", "vercel", "render", "antigravity",
             "section", "simulator", "what-if", "trajectory", "workspace", "sync", "jd", "tailor",
             "arena", "viva", "cohort", "fraud", "radar", "overview", "dashboard", "settings", "profile",
-            "compiler", "c++", "python", "java", "sql",
+            "compiler", "c++", "python", "java", "sql", "slide", "slides", "presentation",
         )
     )
     if not is_career_or_site_query and (
