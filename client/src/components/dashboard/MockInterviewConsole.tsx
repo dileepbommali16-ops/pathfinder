@@ -288,7 +288,28 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
         answerText
       );
       if (!ok && speakGenRef.current === gen) {
-        (window as any).dasSocket?.speakVerbatim?.(answerText);
+        setIsSpeaking(false);
+        setIsLoadingVoice(true);
+        try {
+          const fallbackPlayed = await audioEngine.speakTextPuckOrLocal(answerText, API_BASE, {
+            shouldContinue: () => speakGenRef.current === gen,
+            onPlaybackStart: () => {
+              if (speakGenRef.current === gen) {
+                setIsLoadingVoice(false);
+                setIsSpeaking(true);
+              }
+            },
+          });
+          if (!fallbackPlayed && speakGenRef.current === gen) {
+            setIsLoadingVoice(false);
+            toast.error("Gemini Puck voice could not play this answer. Check quota and audio permissions, then retry.");
+          }
+        } catch {
+          if (speakGenRef.current === gen) {
+            setIsLoadingVoice(false);
+            toast.error("Gemini Puck voice failed while reading this answer. Please retry.");
+          }
+        }
       }
       return;
     }
@@ -308,6 +329,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
       setIsLoadingVoice(false);
       if (!played) {
         setIsSpeaking(false);
+        toast.error("Gemini Puck voice could not play this answer. Check quota and audio permissions, then retry.");
       } else {
         let sawSpeaking = audioEngine.isSpeaking();
         let unsub: (() => void) | null = null;
@@ -328,6 +350,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
       if (speakGenRef.current === gen) {
         setIsLoadingVoice(false);
         setIsSpeaking(false);
+        toast.error("Gemini Puck voice failed while reading this answer. Please retry.");
       }
     }
   };
