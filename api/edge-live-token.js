@@ -1,17 +1,15 @@
 const keyCooldownUntil = new Map();
-let preferredKey = "";
 
-function markKeyRateLimited(apiKey, cooldownMs = 45000) {
+function markKeyRateLimited(apiKey, cooldownMs = 60000) {
   if (!apiKey) return;
   const until = Date.now() + cooldownMs;
   if (until > (keyCooldownUntil.get(apiKey) || 0)) {
     keyCooldownUntil.set(apiKey, until);
   }
-  if (preferredKey === apiKey) preferredKey = "";
 }
 
-function getKeyCandidates() {
-  const seen = new Set();
+function getKeyCandidates(startIndex = 0) {
+  const seen = new Map();
   for (const rawEnv of [
     process.env.GEMINI_API_KEY,
     process.env.GOOGLE_API_KEY,
@@ -25,27 +23,53 @@ function getKeyCandidates() {
     if (!rawEnv) continue;
     for (const part of String(rawEnv).split(/[,;\r\n]+/)) {
       const cleaned = part.trim();
-      if (cleaned) seen.add(cleaned);
+      if (cleaned && !seen.has(cleaned)) seen.set(cleaned, seen.size);
     }
   }
+
+  const entries = Array.from(seen, ([key, index]) => ({ key, index }));
+  if (entries.length === 0) return { candidates: [], total: 0, retryAfterSeconds: 0 };
+
+  const offset = ((startIndex % entries.length) + entries.length) % entries.length;
+  const rotated = entries.map((_, index) => entries[(index + offset) % entries.length]);
   const now = Date.now();
-  const healthy = [];
-  const cooled = [];
-  if (preferredKey && seen.has(preferredKey) && (keyCooldownUntil.get(preferredKey) || 0) <= now) {
-    healthy.push(preferredKey);
-  }
-  for (const k of seen) {
-    if (k === preferredKey && healthy.includes(k)) continue;
-    const until = keyCooldownUntil.get(k) || 0;
+  const candidates = [];
+  const cooldowns = [];
+
+  for (const entry of rotated) {
+    const until = keyCooldownUntil.get(entry.key) || 0;
     if (until <= now) {
-      keyCooldownUntil.delete(k);
-      healthy.push(k);
+      keyCooldownUntil.delete(entry.key);
+      candidates.push(entry);
     } else {
-      cooled.push({ k, until });
+      cooldowns.push(until);
     }
   }
-  cooled.sort((a, b) => a.until - b.until);
-  return [...healthy, ...cooled.map((x) => x.k)];
+
+  const retryAfterSeconds = cooldowns.length
+    ? Math.max(1, Math.ceil((Math.min(...cooldowns) - now) / 1000))
+    : 0;
+
+  return { candidates, total: entries.length, retryAfterSeconds };
+}
+
+function isSameOriginRequest(request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+
+  try {
+    const originUrl = new URL(origin);
+    const requestUrl = new URL(request.url);
+    // Use the canonical request URL host; do not trust caller-supplied forwarding headers.
+    const requestHost = requestUrl.host.toLowerCase();
+
+    return (
+      originUrl.protocol === "https:" &&
+      originUrl.host.toLowerCase() === requestHost
+    );
+  } catch {
+    return false;
+  }
 }
 
 export async function OPTIONS() {
@@ -57,13 +81,43 @@ export async function OPTIONS() {
  * so browsers connect directly to models/gemini-3.8-live with zero API key exposure
  * and zero Render-Singapore geo-blocking.
  */
-export async function POST() {
+export async function POST(request) {
   try {
-    const keys = getKeyCandidates();
+    if (!isSameOriginRequest(request)) {
+      return Response.json(
+        { status: "forbidden", detail: "Same-origin request required." },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const payload = await request.json().catch(() => ({}));
+    const requestedStartIndex = Number(payload?.startIndex);
+    const startIndex = Number.isSafeInteger(requestedStartIndex)
+      ? Math.max(0, requestedStartIndex)
+      : 0;
+    const { candidates: keys, total, retryAfterSeconds } = getKeyCandidates(startIndex);
+
+    if (total === 0) {
+      return Response.json(
+        { status: "unavailable", detail: "Gemini Live API keys are not configured." },
+        { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
     if (keys.length === 0) {
       return Response.json(
-        { status: "unavailable", detail: "GEMINI_API_KEY not configured." },
-        { status: 503, headers: { "Cache-Control": "no-store" } }
+        {
+          status: "unavailable",
+          detail: "All configured Gemini Live keys are temporarily cooling down.",
+          retry_after_seconds: retryAfterSeconds,
+        },
+        {
+          status: 503,
+          headers: {
+            "Cache-Control": "no-store",
+            "Retry-After": String(retryAfterSeconds || 60),
+          },
+        }
       );
     }
 
@@ -71,7 +125,8 @@ export async function POST() {
     const expireTime = new Date(nowMs + 30 * 60 * 1000).toISOString();
     const newSessionExpireTime = new Date(nowMs + 2 * 60 * 1000).toISOString();
 
-    for (const apiKey of keys) {
+    for (const candidate of keys) {
+      const apiKey = candidate.key;
       try {
         const resp = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
           method: "POST",
@@ -90,13 +145,21 @@ export async function POST() {
         if (!resp.ok) {
           const errTxt = await resp.text().catch(() => "");
           if (resp.status === 429) {
-            markKeyRateLimited(apiKey, 45000);
-            console.warn(`[edge-live-token] HTTP 429; rotating key.`);
+            const retryHeader = Number(resp.headers.get("retry-after"));
+            const cooldownMs = Number.isFinite(retryHeader) && retryHeader > 0
+              ? Math.min(retryHeader * 1000, 5 * 60 * 1000)
+              : 60000;
+            markKeyRateLimited(apiKey, cooldownMs);
+            console.warn(`[edge-live-token] HTTP 429; rotating candidate ${candidate.index + 1}/${total}.`);
             continue;
           }
-          if (resp.status === 401 || resp.status === 403 || (resp.status === 400 && /api key not valid/i.test(errTxt))) {
+          if (
+            resp.status === 401 ||
+            resp.status === 403 ||
+            (resp.status === 400 && /api key not valid/i.test(errTxt))
+          ) {
             markKeyRateLimited(apiKey, 3600000);
-            console.warn(`[edge-live-token] HTTP ${resp.status}; skipping invalid key.`);
+            console.warn(`[edge-live-token] HTTP ${resp.status}; skipping candidate ${candidate.index + 1}/${total}.`);
             continue;
           }
           console.warn(`[edge-live-token] HTTP ${resp.status}: ${errTxt.slice(0, 160)}`);
@@ -106,7 +169,6 @@ export async function POST() {
         const data = await resp.json();
         const tokenName = typeof data?.name === "string" ? data.name.trim() : "";
         if (tokenName) {
-          preferredKey = apiKey;
           return Response.json(
             {
               status: "ok",
@@ -115,6 +177,7 @@ export async function POST() {
               ws_url:
                 "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained",
               expire_time: expireTime,
+              next_key_index: (candidate.index + 1) % total,
             },
             { headers: { "Cache-Control": "no-store" } }
           );
@@ -125,7 +188,7 @@ export async function POST() {
     }
 
     return Response.json(
-      { status: "unavailable", detail: "Could not mint Live API ephemeral token." },
+      { status: "unavailable", detail: "Could not mint Live API ephemeral token from the available keys." },
       { status: 503, headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
