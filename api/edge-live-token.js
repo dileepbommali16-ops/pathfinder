@@ -57,9 +57,19 @@ export async function OPTIONS() {
  * so browsers connect directly to models/gemini-3.8-live with zero API key exposure
  * and zero Render-Singapore geo-blocking.
  */
-export async function POST() {
+export async function POST(request) {
   try {
-    const keys = getKeyCandidates();
+    const payload = await request.json().catch(() => ({}));
+    const requestedAttempt = Number(payload?.attempt);
+    const attempt = Number.isInteger(requestedAttempt)
+      ? Math.max(0, Math.min(requestedAttempt, 4))
+      : 0;
+    const candidates = getKeyCandidates();
+    // A bounded client retry can start from the next configured key after a
+    // Live WebSocket handshake fails, without ever exposing a permanent key.
+    const keys = candidates.length
+      ? candidates.map((_, index) => candidates[(index + attempt) % candidates.length])
+      : [];
     if (keys.length === 0) {
       return Response.json(
         { status: "unavailable", detail: "GEMINI_API_KEY not configured." },
@@ -91,12 +101,12 @@ export async function POST() {
           const errTxt = await resp.text().catch(() => "");
           if (resp.status === 429) {
             markKeyRateLimited(apiKey, 45000);
-            console.warn(`[edge-live-token] HTTP 429; rotating key.`);
+            console.warn(`[edge-live-token] HTTP 429; rotating candidate ${keys.indexOf(apiKey) + 1}/${keys.length}.`);
             continue;
           }
           if (resp.status === 401 || resp.status === 403 || (resp.status === 400 && /api key not valid/i.test(errTxt))) {
             markKeyRateLimited(apiKey, 3600000);
-            console.warn(`[edge-live-token] HTTP ${resp.status}; skipping invalid key.`);
+            console.warn(`[edge-live-token] HTTP ${resp.status}; skipping candidate ${keys.indexOf(apiKey) + 1}/${keys.length}.`);
             continue;
           }
           console.warn(`[edge-live-token] HTTP ${resp.status}: ${errTxt.slice(0, 160)}`);
