@@ -21,7 +21,7 @@ function getKeyCandidates(startIndex = 0) {
     process.env.GEMINI_API_KEY_5,
   ]) {
     if (!rawEnv) continue;
-    for (const part of String(rawEnv).split(/[,;\\r\\n]+/)) {
+    for (const part of String(rawEnv).split(/[,;\r\n]+/)) {
       const cleaned = part.trim();
       if (cleaned && !seen.has(cleaned)) seen.set(cleaned, seen.size);
     }
