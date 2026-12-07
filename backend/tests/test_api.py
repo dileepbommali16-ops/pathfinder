@@ -910,6 +910,10 @@ class TestAPIEndpoints(unittest.TestCase):
             ["resume", "interview", "projects"],
         )
         self.assertEqual(extract_requested_slides("explain slide 4"), ["projects"])
+        self.assertEqual(
+            extract_requested_slides("go to slide 4 and explain in 2 lines"),
+            ["projects"],
+        )
         self.assertEqual(extract_requested_slides("what is 4 plus 5"), [])
 
         prompt_45 = build_slide_walkthrough_prompt(["projects", "analytics"], "now explain slides 4 and 5")
