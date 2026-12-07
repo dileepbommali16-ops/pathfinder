@@ -347,10 +347,27 @@ class DasAgentSocket {
         onPlaybackStart: revealOnce,
       })
       .then((played) => {
-        if (!played) revealOnce();
+        if (!played) {
+          revealOnce();
+          if (!ac.signal.aborted) {
+            window.dispatchEvent(
+              new CustomEvent("das-puck-voice-error", {
+                detail: { message: "Gemini Puck voice could not play this response. Check quota and audio permissions, then retry." },
+              })
+            );
+          }
+        }
       })
-      .catch(() => {
+      .catch((error) => {
         revealOnce();
+        if (!ac.signal.aborted) {
+          console.error("[DAS] Text-only Puck fallback failed:", error);
+          window.dispatchEvent(
+            new CustomEvent("das-puck-voice-error", {
+              detail: { message: "Gemini Puck voice failed to play this response. Please retry." },
+            })
+          );
+        }
       });
   }
 
@@ -1736,6 +1753,16 @@ CORE AUTONOMOUS CAPABILITIES:
 
   private forceReconnectNow() {
     if (this.manualClose) return;
+    // Keep a request that has not produced any transcript so a transient socket
+    // drop does not silently discard the user's turn. Never replay after partial output.
+    if (
+      this.lastUnansweredText &&
+      !this.currentAgentTranscript.trim() &&
+      !this.pendingTexts.includes(this.lastUnansweredText)
+    ) {
+      this.pendingTexts.unshift(this.lastUnansweredText);
+      this.clearTurnWatchdog();
+    }
     this.connSeq++;
     this.isConnected = false;
     this.isSpeakingTurn = false;
