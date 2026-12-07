@@ -326,17 +326,8 @@ class LivePresenterEngine {
     this.dispatchSlideNavigation(firstSlide);
     this.emit();
 
-    // Gentle audio-only fallback pacing (cancelled automatically as soon as speech cues drive transitions)
-    if (typeof window !== "undefined" && cleanSlides.length > 1) {
-      const safeMs = Math.max(5500, Math.min(14000, fallbackIntervalMs));
-      cleanSlides.slice(1).forEach((sId, idx) => {
-        const timerId = window.setTimeout(() => {
-          if (!this.state.active || this.speechDrivenSlideCount > 0) return;
-          this.switchPresenterSlide(sId, false);
-        }, (idx + 1) * safeMs);
-        this.fallbackTimers.push(timerId);
-      });
-    }
+    // No wall-clock slide switching: the next slide is opened only after its spoken cue
+    // arrives. This prevents long explanations from racing through the entire deck.
   }
 
   private switchPresenterSlide(slideId: string, bySpeech: boolean) {
@@ -391,11 +382,12 @@ class LivePresenterEngine {
     // 1. Detect explicit slide transitions in the newly spoken phrase
     for (const cue of SLIDE_SPEECH_CUES) {
       if (cue.pattern.test(recentWindow)) {
+        const currentPlanIndex = this.plannedSlides.indexOf(this.state.slideId);
+        const nextPlannedSlide =
+          currentPlanIndex >= 0 ? this.plannedSlides[currentPlanIndex + 1] : undefined;
         const allowSwitch =
           this.state.active
-            ? this.plannedSlides.length === 0 ||
-              this.plannedSlides.includes(cue.id) ||
-              cue.id === "profile"
+            ? this.plannedSlides.length === 0 || cue.id === nextPlannedSlide
             : /\b(?:slide\s*(?:0?[1-6]|one|two|three|four|five|six))\b/i.test(recentWindow);
         if (allowSwitch && cue.id !== activeSlide) {
           this.switchPresenterSlide(cue.id, true);
