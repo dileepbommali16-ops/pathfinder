@@ -1,7 +1,7 @@
 // client/src/agent/geminiLive.ts
 import { GoogleGenAI, Modality } from "@google/genai";
 import { API_BASE } from "@/lib/apiClient";
-import { speaker } from "./audioIO";
+import { audioEngine } from "./audioIO";
 import { dasSocket } from "./agentSocket";
 import {
   PATHFINDER_TOOLS,
@@ -478,17 +478,21 @@ export class PathfinderGeminiLive {
   }
 
   /* ---------------- Speak strictly via Gemini Puck 24kHz Audio ---------------- */
-  private async speakAloud(text: string): Promise<void> {
+  private async speakAloud(text: string): Promise<boolean> {
     const clean = text.replace(/[*#_`~]/g, "").trim();
-    if (!clean) return;
+    if (!clean) return false;
     try {
-      speaker.say(clean);
-    } catch { }
+      // Await the shared Puck-only PCM pipeline. Do not report success merely because
+      // a fire-and-forget speaker call was issued; callers use this result for recovery.
+      return await audioEngine.speakTextPuckOrLocal(clean, API_BASE);
+    } catch (error) {
+      console.error("[DAS] Gemini Puck playback failed:", error);
+      return false;
+    }
   }
 
   async speakText(text: string): Promise<boolean> {
-    await this.speakAloud(text);
-    return true;
+    return await this.speakAloud(text);
   }
 
   /* ---------------- Typed Command Bar Turn ---------------- */
