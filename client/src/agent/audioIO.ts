@@ -1382,10 +1382,10 @@ class AudioEngine {
         window.location.hostname !== "localhost" &&
         window.location.hostname !== "127.0.0.1"
       );
-    const isKnownGeoBlockedSg =
-      canUseSameOriginEdge && effectiveApiBase.includes("pathfinder-backend-sg.onrender.com");
+    // Render is not geo-blocked merely because it is the configured backend.
+    // Skip it only after an actual geo_blocked response established a cooldown.
     const prefetchUrl =
-      isKnownGeoBlockedSg || (canUseSameOriginEdge && Date.now() < this.renderTtsGeoBlockedUntil)
+      canUseSameOriginEdge && Date.now() < this.renderTtsGeoBlockedUntil
         ? "/api/edge-tts"
         : `${effectiveApiBase}/api/voice/tts`;
 
@@ -1646,7 +1646,8 @@ class AudioEngine {
       return false;
     }
 
-    // Tier 3: Connected Live WebSocket speakVerbatim (only when upstream Live WS is not geo-blocked)
+    // Tier 3: Connected Gemini Live Puck WebSocket. Do not report success until
+    // the socket confirms that its first Puck audio chunk has actually arrived.
     const liveSock = typeof window !== "undefined" ? (window as any).dasSocket : null;
     if (
       !options?.forcePuckTts &&
@@ -1658,9 +1659,54 @@ class AudioEngine {
         this.pendingUnlockSpeech = { text: cleaned, apiBase: effectiveApiBase };
         return false;
       }
-      options?.onPlaybackStart?.();
-      liveSock.speakVerbatim(cleaned);
-      return true;
+      const liveStarted = await new Promise<boolean>((resolve) => {
+        let settled = false;
+        let verbatimToken: number | undefined;
+        const finish = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(watchdog);
+          options?.signal?.removeEventListener("abort", onAbort);
+          resolve(ok);
+        };
+        const onAbort = () => {
+          liveSock.cancelPendingVerbatim?.(verbatimToken);
+          finish(false);
+        };
+        options?.signal?.addEventListener("abort", onAbort, { once: true });
+        const watchdogMs = Math.max(8000, Math.min(16000, Math.round(cleaned.length * 10 + 5000)));
+        const watchdog = window.setTimeout(() => {
+          liveSock.cancelPendingVerbatim?.(verbatimToken);
+          finish(false);
+        }, watchdogMs);
+        verbatimToken = liveSock.speakVerbatim(
+          cleaned,
+          "coach_read",
+          () => {
+            if (
+              speakSeq !== this.ttsSpeakSeq ||
+              options?.signal?.aborted ||
+              (options?.shouldContinue && !options.shouldContinue())
+            ) {
+              liveSock.cancelPendingVerbatim?.(verbatimToken);
+              finish(false);
+              return;
+            }
+            options?.onPlaybackStart?.();
+            finish(true);
+          },
+          () => finish(false),
+          true
+        );
+      });
+      if (liveStarted) return true;
+      if (
+        speakSeq !== this.ttsSpeakSeq ||
+        options?.signal?.aborted ||
+        (options?.shouldContinue && !options.shouldContinue())
+      ) {
+        return false;
+      }
     }
 
     if (this.audioCtx && this.audioCtx.state !== "running") {
