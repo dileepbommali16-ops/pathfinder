@@ -609,13 +609,23 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     const audioSrc = fs.readFileSync(path.join(srcRoot, "agent/audioIO.ts"), "utf-8");
     const homeSrc = fs.readFileSync(path.join(srcRoot, "pages/Home.tsx"), "utf-8");
     const layoutSrc = fs.readFileSync(path.join(srcRoot, "agent/AgentLayout.tsx"), "utf-8");
+    const geminiLiveSrc = fs.readFileSync(path.join(srcRoot, "agent/geminiLive.ts"), "utf-8");
+    const coachSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/AICoachConsole.tsx"), "utf-8");
 
-    // Genuine gemini-3.8-live Puck (/api/voice/tts) MUST be tried before /api/edge-tts
+    // Genuine Gemini Puck Render TTS must be attempted unless a real geo-block cooldown is active.
     const speakBody = audioSrc.slice(audioSrc.indexOf("public async speakTextPuckOrLocal("));
     const voiceTtsIdx = speakBody.indexOf("/api/voice/tts");
     const edgeTtsIdx = speakBody.indexOf("/api/edge-tts");
     expect(voiceTtsIdx).toBeGreaterThan(-1);
     expect(edgeTtsIdx).toBeGreaterThan(voiceTtsIdx);
+    expect(speakBody).toContain("canUseSameOriginEdge && Date.now() < this.renderTtsGeoBlockedUntil");
+    expect(speakBody).not.toContain('effectiveApiBase.includes("pathfinder-backend-sg.onrender.com")');
+
+    // Puck playback must return the real PCM playback result, not unconditional success.
+    expect(geminiLiveSrc).toContain("return await audioEngine.speakTextPuckOrLocal(clean, API_BASE)");
+    expect(geminiLiveSrc).not.toContain("await this.speakAloud(text);\\n    return true;");
+    expect(layoutSrc).toContain("DAS Puck voice is unavailable");
+    expect(coachSrc).toContain("Gemini Puck voice could not play this sentence");
 
     // Guided tour listener & cancellation cleanup must both be wired in Home.tsx and AgentLayout.tsx
     expect(homeSrc).toContain('addEventListener("das-guided-tour"');
