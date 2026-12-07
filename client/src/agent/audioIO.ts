@@ -1621,10 +1621,10 @@ class AudioEngine {
 
     // Tier 1: Hit backend /api/voice/tts FIRST when not on geo-blocked Render SG
     const liveTtsTimeoutMs = Math.max(9500, Math.min(20000, Math.round(cleaned.length * 16 + 5000)));
+    // Only skip Render while it is inside a geo-block cooldown learned from an actual
+    // geo_blocked response. Merely using Render as API_BASE is not evidence of a geo-block.
     const skipGeoBlockedRender =
-      canUseSameOriginEdge &&
-      (Date.now() < this.renderTtsGeoBlockedUntil ||
-        effectiveApiBase.includes("pathfinder-backend-sg.onrender.com"));
+      canUseSameOriginEdge && Date.now() < this.renderTtsGeoBlockedUntil;
     if (!skipGeoBlockedRender) {
       if (await tryTtsEndpoint(`${effectiveApiBase}/api/voice/tts`, liveTtsTimeoutMs)) {
         return true;
