@@ -1424,7 +1424,12 @@ class AudioEngine {
   public async speakTextPuckOrLocal(
     rawText: string,
     apiBase?: string,
-    options?: { signal?: AbortSignal; shouldContinue?: () => boolean; onPlaybackStart?: () => void }
+    options?: {
+      signal?: AbortSignal;
+      shouldContinue?: () => boolean;
+      onPlaybackStart?: () => void;
+      forcePuckTts?: boolean;
+    }
   ): Promise<boolean> {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
@@ -1555,6 +1560,7 @@ class AudioEngine {
     // ~0.5s latency, zero unary voice timbre drift, zero 10/day unary TTS quota burn)
     const directLiveSock = typeof window !== "undefined" ? (window as any).dasSocket : null;
     if (
+      !options?.forcePuckTts &&
       directLiveSock?.isDirectLiveConnected &&
       typeof directLiveSock.speakVerbatim === "function"
     ) {
@@ -1643,6 +1649,7 @@ class AudioEngine {
     // Tier 3: Connected Live WebSocket speakVerbatim (only when upstream Live WS is not geo-blocked)
     const liveSock = typeof window !== "undefined" ? (window as any).dasSocket : null;
     if (
+      !options?.forcePuckTts &&
       liveSock?.isSocketConnected &&
       !liveSock?.isUpstreamGeoBlocked &&
       typeof liveSock.speakVerbatim === "function"
