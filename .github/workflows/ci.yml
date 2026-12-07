@@ -7,7 +7,7 @@ on:
     branches: [ "main" ]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   backend-verify:
@@ -40,8 +40,6 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.pull_request.head.ref || github.ref }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
@@ -55,20 +53,7 @@ jobs:
           cache: "pnpm"
 
       - name: Install Node Dependencies
-        run: pnpm install --no-frozen-lockfile --ignore-scripts
-
-      - name: Commit regenerated pnpm lockfile to PR branch
-        if: github.event_name == 'pull_request'
-        run: |
-          git add pnpm-lock.yaml
-          if git diff --cached --quiet -- pnpm-lock.yaml; then
-            echo "pnpm-lock.yaml is already up to date."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: add Streamdown to pnpm lockfile"
-          git push origin "HEAD:${GITHUB_HEAD_REF}"
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Type Check (tsc --noEmit)
         run: pnpm run check
