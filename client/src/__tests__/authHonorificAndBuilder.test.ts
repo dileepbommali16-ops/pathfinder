@@ -316,6 +316,8 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
 
     const layoutSrc = fs.readFileSync(path.join(srcRoot, "agent/AgentLayout.tsx"), "utf-8");
     expect(audioSrc).not.toContain("speechSynthesis.speak(");
+    expect(audioSrc).toContain("!options?.forcePuckTts");
+    expect(layoutSrc).toContain("{ forcePuckTts: true }");
     expect(combinedVoiceSrc).not.toMatch(/SpeechSynthesisUtterance|Aoede|Kore|Fenrir|Charon|Donovan|fetchDeepgramMp3|playElevenLabs|speakElevenLabs/i);
     expect(audioSrc).not.toContain("CameraEngine");
     expect(audioSrc).not.toContain("startCameraCapture");
