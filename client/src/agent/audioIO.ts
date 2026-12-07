@@ -1619,7 +1619,7 @@ class AudioEngine {
         const watchdog = window.setTimeout(() => {
           directLiveSock.cancelPendingVerbatim?.(verbatimToken);
           finish(false);
-        }, 2600);
+        }, Math.max(4500, Math.min(9000, Math.round(cleaned.length * 4 + 3500))));
         verbatimToken = directLiveSock.speakVerbatim(
           cleaned,
           "coach_read",
