@@ -16,6 +16,6 @@ supabase>=2.10.0
 # Code-Verified Sub-Dependencies (Actively Imported in backend/*.py)
 # ==============================================================================
 reportlab>=4.2.0,<5       # Imported in backend/pdf_engine.py (PDF Resume generator)
-pypdf>=5.0.0,<6           # Imported in backend/pdf_engine.py (PDF Resume reader)
+pypdf>=6.21.4           # Imported in backend/pdf_engine.py (PDF Resume reader)
 PyJWT>=2.8.0              # Imported in backend/agent/router.py (JWT auth verification)
 python-multipart>=0.0.18  # Required by FastAPI for multipart file uploads
