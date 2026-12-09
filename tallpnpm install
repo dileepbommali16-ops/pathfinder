@@ -1,5 +1,0 @@
-[33m94d5f45[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Remove obsolete cached Mock Interview speech branch
-[33md2e9fba[m Test numbered Gemini key resolver through fifth backup key
-[33m61f3a61[m Use one verified Puck audio pipeline for Mock Interview playback
-[33m341bf07[m Correct Puck reconnect regression assertion
-[33m3829440[m Add regression checks for Puck recovery and voice component failures
