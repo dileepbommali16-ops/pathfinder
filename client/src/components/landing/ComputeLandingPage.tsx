@@ -23,7 +23,7 @@ const SLIDE_PREVIEWS: Record<
     metric: "120 Trees",
     metricLabel: "Hybrid score · Random Forest + evidence rubric",
     points: [
-      "Hybrid score: Random Forest (88% cross-validation accuracy on a 972-record synthetic placement dataset, generated to demonstrate the pipeline) blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS)",
+      "Hybrid score: Random Forest with measured cross-validation accuracy on a 972-record synthetic placement dataset, generated to demonstrate the pipeline, blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS)",
       "5-axis competency telemetry across academics, DSA, projects & STAR",
       "Reference cutoff benchmarks across Google, Razorpay, Amazon & TCS Digital",
     ],
@@ -395,8 +395,8 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                     Hybrid score: Random Forest + evidence rubric
                   </h3>
                   <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-[#A1A1AA]">
-                    Blends Random Forest (88% cross-validation accuracy on a 972-record synthetic
-                    placement dataset, generated to demonstrate the pipeline) with an evidence rubric
+                    Blends Random Forest with measured cross-validation accuracy on a 972-record synthetic
+                    placement dataset, generated to demonstrate the pipeline, with an evidence rubric
                     (projects, skills, GitHub, LeetCode, certifications, ATS).
                   </p>
                 </div>

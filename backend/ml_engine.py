@@ -1,15 +1,87 @@
 from pathlib import Path
+import pickle
+import threading
 from typing import Any, Dict, List, Optional, Tuple, Union
+
 import pandas as pd
 
 from backend.models import StudentProfile, PredictionResult
 from backend.data_service import get_placement_df
 
-import pickle
-
 MODEL_PKL_PATH = Path(__file__).resolve().parent / "model.pkl"
 _cached_model = None
 _cached_features = None
+_cached_model_diagnostics = None
+_model_diagnostics_lock = threading.Lock()
+
+
+def _get_training_data():
+    features = ["cgpa", "backlogs", "internships", "communication_score", "coding_score"]
+    df = get_placement_df().copy()
+    if df.empty:
+        raise RuntimeError("No placement records available in data service.")
+
+    training = df.rename(columns={
+        "communicationScore": "communication_score",
+        "codingScore": "coding_score",
+    })
+    if "backlogs" not in training.columns:
+        training["backlogs"] = 0
+
+    return training[features], training["placed"], features
+
+
+def get_model_diagnostics() -> Dict[str, Any]:
+    """Return cached accuracy measured with stratified cross-validation when possible."""
+    global _cached_model_diagnostics
+    if _cached_model_diagnostics is not None:
+        return dict(_cached_model_diagnostics)
+
+    with _model_diagnostics_lock:
+        if _cached_model_diagnostics is not None:
+            return dict(_cached_model_diagnostics)
+
+        diagnostics = {
+            "accuracy": None,
+            "accuracy_percent": None,
+            "validation_method": "unavailable (insufficient data for stratified cross-validation)",
+            "cv_folds": 0,
+        }
+        try:
+            features_df, target, _ = _get_training_data()
+            class_counts = target.value_counts()
+            if target.nunique() >= 2 and int(class_counts.min()) >= 2:
+                from sklearn.ensemble import RandomForestClassifier
+                from sklearn.model_selection import StratifiedKFold, cross_val_score
+
+                folds = min(5, int(class_counts.min()))
+                model = RandomForestClassifier(n_estimators=120, random_state=42)
+                cv = StratifiedKFold(n_splits=folds, shuffle=True, random_state=42)
+                scores = cross_val_score(
+                    model,
+                    features_df,
+                    target,
+                    cv=cv,
+                    scoring="accuracy",
+                    n_jobs=1,
+                )
+                accuracy = float(scores.mean())
+                diagnostics = {
+                    "accuracy": accuracy,
+                    "accuracy_percent": round(accuracy * 100, 1),
+                    "validation_method": f"{folds}-fold stratified cross-validation",
+                    "cv_folds": folds,
+                }
+        except Exception:
+            pass
+
+        _cached_model_diagnostics = diagnostics
+        return dict(diagnostics)
+
+
+def get_model_cv_accuracy() -> Optional[float]:
+    """Return the measured cross-validation accuracy as a fraction, or None if unavailable."""
+    return get_model_diagnostics()["accuracy"]
 
 
 def get_trained_model() -> Tuple[Any, List[str]]:
@@ -32,22 +104,12 @@ def get_trained_model() -> Tuple[Any, List[str]]:
             pass
 
     # 2. Train dynamically on verified cohort records if pkl not present
-    df = get_placement_df().copy()
-    if df.empty:
-        raise RuntimeError("No placement records available in data service.")
-
-    col_map = {
-        "communicationScore": "communication_score",
-        "codingScore": "coding_score"
-    }
-    training = df.rename(columns=col_map)
-    if "backlogs" not in training.columns:
-        training["backlogs"] = 0
+    training_features, training_target, features = _get_training_data()
 
     from sklearn.ensemble import RandomForestClassifier
 
     model = RandomForestClassifier(n_estimators=120, random_state=42)
-    model.fit(training[features], training["placed"])
+    model.fit(training_features, training_target)
 
     # 3. Cache in memory and persist model.pkl
     _cached_model = model
@@ -393,7 +455,7 @@ def predict_placement(
         priorities=priorities,
         breakdown=breakdown,
         is_estimated=is_estimated,
-        data_source="Hybrid Score: Random Forest (88% CV on 972 Synthetic Records) + Evidence Rubric"
+        data_source="Hybrid Score: Random Forest (measured cross-validation accuracy) + Evidence Rubric"
         if not is_estimated
         else "Evidence Rubric Calibration (Estimated)",
     )

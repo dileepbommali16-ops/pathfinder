@@ -13,6 +13,19 @@ class TestAPIEndpoints(unittest.TestCase):
         data = response.json()
         self.assertIn(data.get("status"), ["healthy", "operational", "ok", "online"])
 
+    def test_security_defaults_and_webhook_signature(self):
+        import hashlib
+        import hmac
+        from backend.security import AIUsageBudgetManager, MAX_RESUME_FILE_SIZE, verify_webhook_signature
+
+        self.assertEqual(AIUsageBudgetManager().daily_limit, 200)
+        self.assertEqual(MAX_RESUME_FILE_SIZE, 50 * 1024 * 1024)
+        payload = b'{"event":"test"}'
+        secret = "test-webhook-secret"
+        signature = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
+        self.assertTrue(verify_webhook_signature(payload, f"sha256={signature}", secret))
+        self.assertFalse(verify_webhook_signature(payload, f"sha256={signature}", "wrong-secret"))
+
     def test_predict_endpoint(self):
         payload = {
             "cgpa": 8.5,
@@ -233,7 +246,7 @@ class TestAPIEndpoints(unittest.TestCase):
             "EDUCATION: B.Tech CSE (Data Science), DR RVR NRI DEEMED TO BE UNIVERSITY, CGPA: 8.9/10\n"
             "SKILLS: Python, Java, C++, FastAPI, React, TypeScript, PostgreSQL, Docker, AWS, CI/CD, PyTest, Git, System Design, DSA\n"
             "EXPERIENCE: SDE Intern — Accomplished 42% latency reduction as measured by p95 Prometheus metrics by engineering Redis caching & async FastAPI microservices handling 2,400 RPS.\n"
-            "PROJECTS: Pathfinder 2.0 — Built full-stack AI placement intelligence platform serving 972 records with 88% Random Forest accuracy, PostgreSQL, Docker & GitHub Actions CI/CD.\n"
+            "PROJECTS: Pathfinder 2.0 — Built full-stack AI placement intelligence platform serving 972 synthetic records with measured Random Forest cross-validation accuracy, PostgreSQL, Docker & GitHub Actions CI/CD.\n"
             "CERTIFICATIONS: AWS Certified Solutions Architect, Azure AZ-900"
         )
         r_strong = self.client.post("/api/ai/resume", data={"resume_text": strong_resume})
@@ -356,6 +369,14 @@ class TestAPIEndpoints(unittest.TestCase):
         health = self.client.get("/api/health").json()
         self.assertIn("database_cloud", health)
         self.assertEqual(health["database_cloud"]["engine"], "supabase_postgres_pgvector")
+        self.assertNotIn("mysql", health)
+        self.assertNotIn("mongodb", health)
+        self.assertIn("accuracy_percent", health["ml_service"])
+        self.assertIn("validation_method", health["ml_service"])
+        accuracy = health["ml_service"]["accuracy"]
+        self.assertTrue(accuracy is None or 0.0 <= accuracy <= 1.0)
+        if accuracy is not None:
+            self.assertEqual(health["ml_service"]["accuracy_percent"], round(accuracy * 100, 1))
 
     def test_puck_voice_lock_and_camel_case_speech_config(self):
         from backend.agent.puck_voice import LIVE_MODEL, create_gemini_live_config

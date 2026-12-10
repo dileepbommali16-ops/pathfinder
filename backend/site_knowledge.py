@@ -11,7 +11,7 @@ PLATFORM_ARCHITECTURE = {
     "backend": "FastAPI, Python 3.11, Uvicorn, Scikit-Learn, Pandas",
     "database": "Persistent SQLite in WAL mode (data/pathfinder_production.db) with automatic JSON migrations",
     "ai_engine": "Google Gemini API (gemini-3.8-live locked to male Puck voice for real-time audio/tools, plus gemini-3.1-flash-lite and gemini-3.8-flash REST fallbacks) with multi-turn history & repeat protection",
-    "ml_engine": "Hybrid score: RandomForestClassifier (120 estimators, 5 numeric features: cgpa, backlogs, internships, communication_score, coding_score; 88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline — 35% weight) blended with an evidence rubric (65% weight: projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, target role)",
+    "ml_engine": "Hybrid score: RandomForestClassifier (120 estimators, 5 numeric features: cgpa, backlogs, internships, communication_score, coding_score; measured cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline — 35% weight) blended with an evidence rubric (65% weight: projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, target role)",
     "authentication": "Google OAuth 2.0, GitHub OAuth 2.0 with cryptographic state validation, signed JWT sessions, and guest instant access",
     "hosting": "Vercel (Frontend Client) + Render (Backend API Web Service)",
     "security": "Sliding-window rate limiter (60 req/min), daily token budget manager (200 req/day), HTML/JS XSS sanitization, SameSite secure cookies"
@@ -26,7 +26,7 @@ TABS_KNOWLEDGE: Dict[str, Dict[str, Any]] = {
             "5-Axis Skill Gap Telemetry: Academic index (CGPA), Coding/DSA proficiency, Communication confidence, Practical internship experience, and Backlog eligibility status.",
             "Target Company Placement Radar: Matches readiness against tier cutoffs for Google, Razorpay, Amazon, and TCS Digital."
         ],
-        "data_sources": "Hybrid score blending a 5-feature RandomForestClassifier (88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline — 35% weight: cgpa, backlogs, internships, communication_score, coding_score) with an evidence rubric (65% weight: projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, target role). Input values come from the user's active Student Profile.",
+        "data_sources": "Hybrid score blending a 5-feature RandomForestClassifier (measured cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline — 35% weight: cgpa, backlogs, internships, communication_score, coding_score) with an evidence rubric (65% weight: projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, target role). Input values come from the user's active Student Profile.",
         "how_to_use": "Review your overall readiness gauge, 5-axis telemetry, and Target Company Radar. Switch to Slide 04 (What-If & GitHub Proof) to simulate exact score improvements.",
         "limitations": "The percentage score is a statistical probability estimation based on synthetic dataset distributions and evidence rubric weights, not a contractual employment guarantee."
     },
@@ -692,7 +692,7 @@ def get_site_knowledge_context(active_tab: Optional[str] = None, page_context: O
         "benchmarking, and AI career coaching platform designed for engineering students.",
         f"ARCHITECTURE STACK: {PLATFORM_ARCHITECTURE['frontend']} | {PLATFORM_ARCHITECTURE['backend']} | {PLATFORM_ARCHITECTURE['database']} | ML: {PLATFORM_ARCHITECTURE['ml_engine']}",
         "PROVENANCE OF STATISTICS: Dataset is a 972-record synthetic placement dataset, generated to demonstrate the pipeline, mapped across 9 departments (CSE, IT, ECE, EEE, MECH, CIVIL, AIML, CSD, CSM) for 2024 to 2026 (324 records/year). Highest package is 44.9 LPA (CSM), followed by 44.6 LPA (AIML) and 44.0 LPA (CSE); 2026 slice placement rate is 50.9% (42.5% overall across all 972 records).",
-        "PREDICTION MODEL: Placement probability is a hybrid score blending a trained RandomForestClassifier (88% cross-validation accuracy on the synthetic dataset; 5 numeric features: CGPA, Backlogs, Internships, Coding Confidence, Communication Rating — 35% weight) with an evidence rubric (65% weight checking projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, and target role).",
+        "PREDICTION MODEL: Placement probability is a hybrid score blending a trained RandomForestClassifier with measured cross-validation accuracy on the synthetic dataset; 5 numeric features: CGPA, Backlogs, Internships, Coding Confidence, Communication Rating — 35% weight, with an evidence rubric (65% weight checking projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, and target role).",
         ""
     ]
 

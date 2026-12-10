@@ -24,7 +24,7 @@ export const SITE_KNOWLEDGE: Record<string, TabKnowledge> = {
       "5-Axis Skill Gap Telemetry: Academic index (CGPA), Coding/DSA proficiency, Communication confidence, Practical internship experience, and Backlog eligibility penalty.",
       "Target Company Placement Radar: Benchmarks your eligibility against Google, Razorpay, Amazon, TCS Digital, and Salesforce."
     ],
-    dataSource: "Hybrid score: Random Forest (88% cross-validation accuracy on a 972-record synthetic placement dataset, generated to demonstrate the pipeline; 5 features: cgpa, backlogs, internships, communication_score, coding_score — 35% weight) blended with an evidence rubric (65% weight: projects, skills, GitHub, LeetCode, certifications, ATS). Input values come from your active Student Profile.",
+    dataSource: "Hybrid score: Random Forest with measured cross-validation accuracy on a 972-record synthetic placement dataset, generated to demonstrate the pipeline; 5 features: cgpa, backlogs, internships, communication_score, coding_score — 35% weight, blended with an evidence rubric (65% weight: projects, skills, GitHub, LeetCode, certifications, ATS). Input values come from your active Student Profile.",
     howToUse: "Inspect your readiness gauge, check which axis holds you back, and see which target company cutoffs you currently clear or miss.",
     limitations: "The percentage score is a statistical probability estimation based on synthetic dataset distributions and evidence rubric weights, not a job guarantee."
   },

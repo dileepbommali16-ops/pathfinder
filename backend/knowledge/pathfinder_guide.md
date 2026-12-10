@@ -66,7 +66,7 @@
 ## 3. How the AI Works (Simple & Transparent)
 
 ### Hybrid Readiness Scoring (Random Forest + Evidence Rubric)
-- **Algorithm**: A hybrid score blending a calibrated `RandomForestClassifier` (120 decision trees, 88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline — 35% weight) with an evidence rubric (65% weight).
+- **Algorithm**: A hybrid score blending a calibrated `RandomForestClassifier` (120 decision trees, measured cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline — 35% weight) with an evidence rubric (65% weight).
 - **Random Forest Inputs (5 Numeric Features, 35% weight)**:
   1. `cgpa`: Academic performance on a 10.0 scale.
   2. `backlogs`: Count of active uncleared academic backlogs.
@@ -136,7 +136,7 @@
 **Answer**: No. The readiness score is a statistical probability based on historical criteria. Real placement depends on your live coding performance, company test cutoffs, interview performance, and current job market demand.
 
 ### Q2: How is the placement probability score calculated?
-**Answer**: It computes a hybrid score blending a Random Forest (88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline; 5 numeric features: `cgpa`, `backlogs`, `internships`, `communication_score`, `coding_score` — 35% weight) with an evidence rubric (65% weight checking projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, and target role).
+**Answer**: It computes a hybrid score blending a Random Forest (measured cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline; 5 numeric features: `cgpa`, `backlogs`, `internships`, `communication_score`, `coding_score` — 35% weight) with an evidence rubric (65% weight checking projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, and target role).
 
 ### Q3: Where does the student data come from?
 **Answer**: Pathfinder uses a 972-record synthetic placement dataset, generated to demonstrate the pipeline across 9 engineering branches (2024–2026) — not real placement records.

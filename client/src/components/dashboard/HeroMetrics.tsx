@@ -74,8 +74,8 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
             className="max-w-[58ch] text-sm leading-[1.7] text-[#A1A1AA] sm:text-base"
             style={{ textWrap: "pretty" }}
           >
-            Your workspace computes a hybrid score: Random Forest (88% cross-validation accuracy on
-            a 972-record synthetic placement dataset, generated to demonstrate the pipeline) blended
+            Your workspace computes a hybrid score: Random Forest with measured cross-validation
+            accuracy on a 972-record synthetic placement dataset, generated to demonstrate the pipeline, blended
             with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS) and
             live 3D voice coaching from DAS.
           </p>

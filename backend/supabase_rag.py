@@ -4,7 +4,7 @@ Pathfinder 2.0 - Supabase pgvector RAG Engine (28 Flagship Blueprints + 972 Plac
   28 project blueprints and 972-record synthetic placement dataset.
 - Syncs/queries Supabase `pathfinder_knowledge_embeddings` via `match_pathfinder_knowledge` RPC.
 - Provides instant (<2ms) in-memory cosine similarity fallback and enforces a strict
-  < 2000 token Groq system prompt with ONLY the Top 3 semantic matches injected.
+  < 2000 token Gemini/DAS context with ONLY the Top 3 semantic matches injected.
 """
 
 import csv
@@ -322,7 +322,7 @@ async def build_rag_system_prompt(
     active_tab: str = "overview",
 ) -> str:
     """
-    Performs semantic search (Top 3 matches) and constructs the Groq system prompt
+    Performs semantic search (Top 3 matches) and constructs the Gemini/DAS context
     guaranteed to be strictly < 2,000 tokens.
     """
     prof = profile or {}

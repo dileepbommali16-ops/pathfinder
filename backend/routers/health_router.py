@@ -19,7 +19,7 @@ from backend.supabase_store import is_cloud_db_configured
 from backend.data_service import get_placement_df
 from backend.config.key_resolver import get_gemini_key_candidates
 from backend.gemini_engine import get_last_gemini_diagnostic, get_gemini_models
-from backend.ml_engine import get_trained_model
+from backend.ml_engine import get_model_diagnostics, get_trained_model
 
 health_router = APIRouter(tags=["Health & System Diagnostics"])
 
@@ -55,6 +55,7 @@ def full_health_check():
     ml_status = "ready"
     estimators_count = 120
     features_count = 0
+    ml_diagnostics = get_model_diagnostics()
     try:
         rf_model, rf_features = get_trained_model()
         estimators_count = int(getattr(rf_model, "n_estimators", 120))
@@ -74,14 +75,6 @@ def full_health_check():
             "port": settings.port,
             "host": settings.host,
             "environment": settings.environment
-        },
-        "mysql": {
-            "status": "connected" if "mysql" in str(settings.database_url or "").lower() else "standalone_mode",
-            "configured": bool(settings.mysql_url) or ("mysql" in str(settings.database_url or "").lower())
-        },
-        "mongodb": {
-            "status": "connected" if settings.mongodb_uri else "standalone_mode",
-            "configured": bool(settings.mongodb_uri)
         },
         "database_sql": {
             "status": "ready" if sqlite_ok else "initializing",
@@ -111,7 +104,9 @@ def full_health_check():
         "ml_service": {
             "status": ml_status,
             "model": f"RandomForestClassifier(n_estimators={estimators_count})",
-            "accuracy": 0.88,
+            "accuracy": ml_diagnostics["accuracy"],
+            "accuracy_percent": ml_diagnostics["accuracy_percent"],
+            "validation_method": ml_diagnostics["validation_method"],
             "features_count": features_count,
             "scoring_mode": "hybrid_rf_and_evidence_rubric",
         },

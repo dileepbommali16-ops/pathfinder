@@ -1,6 +1,10 @@
 import unittest
+from unittest.mock import patch
+import pandas as pd
+
+from backend import ml_engine
 from backend.models import StudentProfile
-from backend.ml_engine import predict_placement, get_trained_model
+from backend.ml_engine import get_model_diagnostics, predict_placement, get_trained_model
 
 class TestMLEngine(unittest.TestCase):
     def test_model_training_and_caching(self):
@@ -9,6 +13,40 @@ class TestMLEngine(unittest.TestCase):
         self.assertEqual(len(features), 5)
         self.assertIn("cgpa", features)
         self.assertIn("coding_score", features)
+
+    def test_model_diagnostics_measure_and_cache_cross_validation_accuracy(self):
+        previous_diagnostics = ml_engine._cached_model_diagnostics
+        ml_engine._cached_model_diagnostics = None
+        try:
+            diagnostics = get_model_diagnostics()
+            self.assertIsNotNone(diagnostics["accuracy"])
+            self.assertGreaterEqual(diagnostics["accuracy"], 0.0)
+            self.assertLessEqual(diagnostics["accuracy"], 1.0)
+            self.assertGreaterEqual(diagnostics["accuracy_percent"], 0.0)
+            self.assertIn("stratified cross-validation", diagnostics["validation_method"])
+
+            with patch("backend.ml_engine._get_training_data", side_effect=AssertionError):
+                self.assertEqual(get_model_diagnostics(), diagnostics)
+        finally:
+            ml_engine._cached_model_diagnostics = previous_diagnostics
+
+    def test_model_diagnostics_guard_imbalanced_data(self):
+        previous_diagnostics = ml_engine._cached_model_diagnostics
+        ml_engine._cached_model_diagnostics = None
+        features = ["cgpa", "backlogs", "internships", "communication_score", "coding_score"]
+        training_features = pd.DataFrame([[7, 0, 0, 7, 7]] * 4, columns=features)
+        target = pd.Series([0, 0, 0, 1])
+        try:
+            with patch(
+                "backend.ml_engine._get_training_data",
+                return_value=(training_features, target, features),
+            ):
+                diagnostics = get_model_diagnostics()
+            self.assertIsNone(diagnostics["accuracy"])
+            self.assertEqual(diagnostics["cv_folds"], 0)
+            self.assertIn("unavailable", diagnostics["validation_method"])
+        finally:
+            ml_engine._cached_model_diagnostics = previous_diagnostics
 
     def test_predict_placement_high_caliber(self):
         verified_profile = StudentProfile(

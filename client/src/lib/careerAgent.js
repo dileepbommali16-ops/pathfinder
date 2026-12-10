@@ -268,7 +268,7 @@ const PLACEMENT_COHORT_VECTORS_RAW = [
     branch: "ALL",
     skill_category: "Cutoffs & Eligibility",
     content:
-      "[972-Record Synthetic Placement Dataset (generated to demonstrate the pipeline)]: Random Forest ML achieves 88% cross-validation accuracy on the synthetic dataset; overall dataset highest package is 44.9 LPA (CSM), followed by 44.6 LPA (AIML) and 44.0 LPA (CSE). Reference cutoffs: Tier-1 7.5+ CGPA & 0 backlogs; Tier-2 6.5+ CGPA & <=1 backlog.",
+      "[972-Record Synthetic Placement Dataset (generated to demonstrate the pipeline)]: Random Forest ML uses measured cross-validation accuracy on the synthetic dataset; overall dataset highest package is 44.9 LPA (CSM), followed by 44.6 LPA (AIML) and 44.0 LPA (CSE). Reference cutoffs: Tier-1 7.5+ CGPA & 0 backlogs; Tier-2 6.5+ CGPA & <=1 backlog.",
   },
 ];
 
@@ -915,9 +915,9 @@ export const getCareerAgentResponse = (
     text.includes("how does pathfinder work")
   ) {
     return (
-      `Pathfinder 2.0 is an AI placement readiness workbench built by Dileep with 6 focused slides, ${title}. Slide 01 Overview predicts your readiness using a hybrid Random Forest model (88% cross-validation accuracy on the 972-record synthetic dataset) and evidence rubric, Slide 02 tailors your resume to any JD, Slide 03 runs an 11-language Coding and Viva Arena, Slide 04 gives you What-If ML sliders and live GitHub Proof-of-Work verification, Slide 05 pairs 972-record analytics with a 6-week roadmap, and Slide 06 tracks My Progress — all controlled hands-free with me, DAS.` +
+      `Pathfinder 2.0 is an AI placement readiness workbench built by Dileep with 6 focused slides, ${title}. Slide 01 Overview predicts your readiness using a hybrid Random Forest model with measured cross-validation accuracy on the 972-record synthetic dataset and evidence rubric, Slide 02 tailors your resume to any JD, Slide 03 runs an 11-language Coding and Viva Arena, Slide 04 gives you What-If ML sliders and live GitHub Proof-of-Work verification, Slide 05 pairs 972-record analytics with a 6-week roadmap, and Slide 06 tracks My Progress — all controlled hands-free with me, DAS.` +
       `|||🎯 **What is Pathfinder 2.0 (6 Active Slides + Profile & Settings) (${title}):**\n` +
-      `1. **01 Overview:** Hybrid ML readiness score (Random Forest 88% CV accuracy on 972 synthetic records + evidence rubric) & Company Radar.\n` +
+      `1. **01 Overview:** Hybrid ML readiness score (Random Forest with measured cross-validation accuracy on 972 synthetic records + evidence rubric) & Company Radar.\n` +
       `2. **02 JD & Resume Lab:** JD keyword matcher, Google X-Y-Z ATS tailor & PDF scanner.\n` +
       `3. **03 Coding & Viva Arena:** 11-language live compiler, Complexity Viva & mock interviews.\n` +
       `4. **04 What-If & GitHub Proof:** Counterfactual ML sliders, Fastest Path to 75%+ ROI optimizer & live GitHub Proof-of-Work audit.\n` +
