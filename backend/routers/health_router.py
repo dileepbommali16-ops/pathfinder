@@ -19,7 +19,7 @@ from backend.supabase_store import is_cloud_db_configured
 from backend.data_service import get_placement_df
 from backend.config.key_resolver import get_gemini_key_candidates
 from backend.gemini_engine import get_last_gemini_diagnostic, get_gemini_models
-from backend.ml_engine import get_trained_model
+from backend.ml_engine import get_cross_validation_accuracy, get_trained_model
 
 health_router = APIRouter(tags=["Health & System Diagnostics"])
 
@@ -62,6 +62,7 @@ def full_health_check():
     except Exception:
         ml_status = "initializing"
 
+    accuracy = get_cross_validation_accuracy()
     return {
         "status": "online" if dataset_ok else "degraded",
         "agent": "DAS 3D Live Agent",
@@ -74,14 +75,6 @@ def full_health_check():
             "port": settings.port,
             "host": settings.host,
             "environment": settings.environment
-        },
-        "mysql": {
-            "status": "connected" if "mysql" in str(settings.database_url or "").lower() else "standalone_mode",
-            "configured": bool(settings.mysql_url) or ("mysql" in str(settings.database_url or "").lower())
-        },
-        "mongodb": {
-            "status": "connected" if settings.mongodb_uri else "standalone_mode",
-            "configured": bool(settings.mongodb_uri)
         },
         "database_sql": {
             "status": "ready" if sqlite_ok else "initializing",
@@ -111,7 +104,10 @@ def full_health_check():
         "ml_service": {
             "status": ml_status,
             "model": f"RandomForestClassifier(n_estimators={estimators_count})",
-            "accuracy": 0.88,
+            "accuracy": accuracy,
+            "accuracy_percent": round(accuracy * 100, 1) if accuracy is not None else None,
+            "validation_method": "5_fold_stratified_cross_validation",
+            "dataset_type": "972_record_synthetic_placement_dataset",
             "features_count": features_count,
             "scoring_mode": "hybrid_rf_and_evidence_rubric",
         },

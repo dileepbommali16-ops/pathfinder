@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from backend.api import app
+from backend.ml_engine import get_cross_validation_accuracy
 
 class TestAPIEndpoints(unittest.TestCase):
     def setUp(self):
@@ -12,6 +13,23 @@ class TestAPIEndpoints(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertIn(data.get("status"), ["healthy", "operational", "ok", "online"])
+        ml_service = data["ml_service"]
+        accuracy = get_cross_validation_accuracy()
+        self.assertEqual(ml_service["accuracy"], accuracy)
+        self.assertEqual(
+            ml_service["accuracy_percent"],
+            round(accuracy * 100, 1) if accuracy is not None else None,
+        )
+        self.assertEqual(
+            ml_service["validation_method"],
+            "5_fold_stratified_cross_validation",
+        )
+        self.assertEqual(
+            ml_service["dataset_type"],
+            "972_record_synthetic_placement_dataset",
+        )
+        self.assertNotIn("mysql", data)
+        self.assertNotIn("mongodb", data)
 
     def test_predict_endpoint(self):
         payload = {
