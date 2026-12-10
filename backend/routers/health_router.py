@@ -20,6 +20,7 @@ from backend.data_service import get_placement_df
 from backend.config.key_resolver import get_gemini_key_candidates
 from backend.gemini_engine import get_last_gemini_diagnostic, get_gemini_models
 from backend.ml_engine import get_trained_model
+from backend.ml_metrics import get_cv_metrics
 
 health_router = APIRouter(tags=["Health & System Diagnostics"])
 
@@ -62,6 +63,9 @@ def full_health_check():
     except Exception:
         ml_status = "initializing"
 
+    # Measured (not hardcoded) cross-validation accuracy; computed once in the background.
+    cv_metrics = get_cv_metrics(block=False)
+
     return {
         "status": "online" if dataset_ok else "degraded",
         "agent": "DAS 3D Live Agent",
@@ -74,14 +78,6 @@ def full_health_check():
             "port": settings.port,
             "host": settings.host,
             "environment": settings.environment
-        },
-        "mysql": {
-            "status": "connected" if "mysql" in str(settings.database_url or "").lower() else "standalone_mode",
-            "configured": bool(settings.mysql_url) or ("mysql" in str(settings.database_url or "").lower())
-        },
-        "mongodb": {
-            "status": "connected" if settings.mongodb_uri else "standalone_mode",
-            "configured": bool(settings.mongodb_uri)
         },
         "database_sql": {
             "status": "ready" if sqlite_ok else "initializing",
@@ -97,6 +93,7 @@ def full_health_check():
         "dataset": {
             "status": "ready" if dataset_ok else "missing",
             "total_records": dataset_records,
+            "synthetic": True,
             "branches_count": len(df["branch"].unique()) if dataset_ok else 0,
             "years_covered": sorted(df["year"].unique().tolist()) if dataset_ok else []
         },
@@ -111,7 +108,10 @@ def full_health_check():
         "ml_service": {
             "status": ml_status,
             "model": f"RandomForestClassifier(n_estimators={estimators_count})",
-            "accuracy": 0.88,
+            "accuracy": cv_metrics.get("cv_accuracy"),
+            "accuracy_status": cv_metrics.get("status"),
+            "accuracy_method": cv_metrics.get("method"),
+            "accuracy_std": cv_metrics.get("cv_std"),
             "features_count": features_count,
             "scoring_mode": "hybrid_rf_and_evidence_rubric",
         },
@@ -220,4 +220,3 @@ def gemini_ping(admin_user=Depends(require_admin)):
         "tested": results,
         "working_models": working_models
     }
-
