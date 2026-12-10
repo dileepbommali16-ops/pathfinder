@@ -54,7 +54,7 @@ rate_limiter = SlidingWindowRateLimiter()
 
 class AIUsageBudgetManager:
     """Thread-safe AI budget guard capping requests per session/client per day."""
-    def __init__(self, daily_limit: int = 60):
+    def __init__(self, daily_limit: int = 200):
         self.daily_limit = daily_limit
         self._lock = threading.Lock()
         # Key -> (day_bucket, count)
@@ -178,7 +178,7 @@ ZIP_MAGIC_BYTES = b"PK\x03\x04"
 def validate_resume_upload(filename: str, content: bytes):
     """
     Validates resume file uploads strictly:
-    1. Size limit <= 10MB
+    1. Size limit <= 50MB
     2. File extension must be .pdf, .docx, or .txt
     3. File must match authentic format magic bytes or encoding
     """
@@ -283,7 +283,6 @@ SECURITY_HEADERS = {
 # ==========================================
 
 import hmac
-import hashlib
 
 def verify_webhook_signature(
     payload_bytes: bytes,

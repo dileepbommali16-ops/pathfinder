@@ -1,15 +1,20 @@
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
+import math
 import pandas as pd
 
 from backend.models import StudentProfile, PredictionResult
 from backend.data_service import get_placement_df
 
 import pickle
+import threading
 
 MODEL_PKL_PATH = Path(__file__).resolve().parent / "model.pkl"
 _cached_model = None
 _cached_features = None
+_CV_NOT_COMPUTED = object()
+_cached_cv_accuracy = _CV_NOT_COMPUTED
+_cv_accuracy_lock = threading.Lock()
 
 
 def get_trained_model() -> Tuple[Any, List[str]]:
@@ -59,6 +64,51 @@ def get_trained_model() -> Tuple[Any, List[str]]:
         pass
 
     return _cached_model, _cached_features
+
+
+def get_cross_validation_accuracy() -> Optional[float]:
+    """Return cached 5-fold stratified accuracy for the placement Random Forest."""
+    global _cached_cv_accuracy
+    with _cv_accuracy_lock:
+        if _cached_cv_accuracy is not _CV_NOT_COMPUTED:
+            return _cached_cv_accuracy
+
+        accuracy = None
+        try:
+            from sklearn.ensemble import RandomForestClassifier
+            from sklearn.model_selection import StratifiedKFold, cross_val_score
+
+            features = ["cgpa", "backlogs", "internships", "communication_score", "coding_score"]
+            training = get_placement_df().copy().rename(
+                columns={
+                    "communicationScore": "communication_score",
+                    "codingScore": "coding_score",
+                }
+            )
+            if "backlogs" not in training.columns:
+                training["backlogs"] = 0
+
+            if (
+                not training.empty
+                and all(column in training.columns for column in features + ["placed"])
+                and training["placed"].value_counts().min() >= 5
+            ):
+                model = RandomForestClassifier(n_estimators=120, random_state=42)
+                scores = cross_val_score(
+                    model,
+                    training[features],
+                    training["placed"],
+                    cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),
+                    scoring="accuracy",
+                    error_score="raise",
+                )
+                if all(math.isfinite(float(score)) for score in scores):
+                    accuracy = float(scores.mean())
+        except Exception:
+            accuracy = None
+
+        _cached_cv_accuracy = accuracy
+        return accuracy
 
 
 def _evaluate_senior_hiring_calibration(
@@ -393,7 +443,7 @@ def predict_placement(
         priorities=priorities,
         breakdown=breakdown,
         is_estimated=is_estimated,
-        data_source="Hybrid Score: Random Forest (88% CV on 972 Synthetic Records) + Evidence Rubric"
+        data_source="Hybrid Score: cross-validated Random Forest on 972 synthetic records + Evidence Rubric"
         if not is_estimated
         else "Evidence Rubric Calibration (Estimated)",
     )

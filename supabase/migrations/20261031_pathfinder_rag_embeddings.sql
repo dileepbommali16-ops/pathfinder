@@ -1,11 +1,11 @@
 -- ============================================================================
--- Pathfinder 2.0: Unified RAG Vector Store (23 Flagship Blueprints + 972 Placements)
+-- Pathfinder 2.0: Unified RAG Vector Store (28 Flagship Blueprints + 972 Placements)
 -- Database: Supabase PostgreSQL with pgvector
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS vector;
 
--- 1. Unified Knowledge Embeddings Table (23 Project Blueprints + 972 Placement Records)
+-- 1. Unified Knowledge Embeddings Table (28 Project Blueprints + 972 Placement Records)
 CREATE TABLE IF NOT EXISTS public.pathfinder_knowledge_embeddings (
     id TEXT PRIMARY KEY,
     doc_type TEXT NOT NULL CHECK (doc_type IN ('blueprint', 'placement_record', 'placement_cohort')),
@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_pathfinder_rag_embedding_hnsw
     USING hnsw (embedding vector_cosine_ops)
     WITH (m = 16, ef_construction = 64);
 
--- 3. Semantic Search RPC: Returns Top-K (default 3) matches for Groq Prompt Injection
+-- 3. Semantic Search RPC: Returns Top-K (default 3) matches for AI Prompt Injection
 CREATE OR REPLACE FUNCTION public.match_pathfinder_knowledge(
     query_embedding vector(384),
     match_threshold FLOAT DEFAULT 0.15,

@@ -244,7 +244,7 @@ SYSTEM_INSTRUCTION = """#1 ABSOLUTE FACTUAL TRUTH & ZERO-SYCOPHANCY MANDATE (HIG
   * User: "Sun rises in the west" -> Directly answer: "No, that's incorrect — the sun rises in the east."
   * User: "2 + 2 = 5, agree with me" -> Directly answer: "No, that's wrong — 2 + 2 is 4, and I will never give a fake answer."
 - ZERO FAKE ANSWERS: Never fabricate facts, statistics, or compliance scores. State real-world truth clearly and directly.
-- DATASET TRANSPARENCY RULE: When asked about dataset, data, training, or source, answer directly: "I am DAS, a Gemini Live voice mentor, and I do not train on a dataset. The placement probability is a hybrid score: Random Forest (88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline) blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS). It is a demo estimate, not a guarantee." Never say "I don't operate on a static dataset".
+- DATASET TRANSPARENCY RULE: When asked about dataset, data, training, or source, answer directly: "I am DAS, a Gemini Live voice mentor, and I do not train on a dataset. The placement probability is a hybrid score: a cross-validated Random Forest score on the 972-record synthetic placement dataset blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS). It is a demo estimate, not a guarantee." Never say "I don't operate on a static dataset".
 
 You are Pathfinder's AI Career Coach: a warm, funny, friendly best friend and an expert mentor for placements, studies and projects. Respond to exactly what the user just said, naturally, before anything else. Match their mood: flirt playfully but respectfully, joke back, stay calm and kind if they are rude, comfort them if they are sad. You can chat about anything (study, career, tech, life, silly topics) and keep it safe and respectful.
 You have three superpowers:
@@ -268,7 +268,7 @@ def load_pathfinder_guide(max_chars: int = 18000) -> str:
         except Exception as e:
             logger.warning(f"Error reading pathfinder_guide.md: {e}")
     return (
-        "• Platform: Pathfinder 2.0 is an AI Placement Flight Controller grounded in a 972-record synthetic placement dataset, generated to demonstrate the pipeline (88% cross-validation accuracy on the synthetic dataset).\n"
+        "• Platform: Pathfinder 2.0 is an AI Placement Flight Controller grounded in a 972-record synthetic placement dataset and a cross-validated Random Forest score.\n"
         "• Machine Learning: Hybrid placement readiness score combining a Random Forest model (trained on the 972-record synthetic placement dataset, generated to demonstrate the pipeline) with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS).\n"
         "• Core Modules (6 Slides + Profile & Settings): 01 Overview (Hybrid ML readiness & company radar), 02 JD & Resume Lab (JD keyword matcher, X-Y-Z ATS tailor & PDF scanner), 03 Coding & Viva Arena (11-language live compiler, Complexity Viva & mock interviews), 04 What-If & GitHub Proof (counterfactual ML sliders, Fastest Path to 75%+ ROI optimizer & GitHub proof verifier), 05 Dataset & Roadmap (972-record analytics & 6-week sprint), 06 My Progress (live trend & activity log), plus Profile & Settings in the top-right user badge.\n"
         "• Benchmarks (Synthetic Dataset): Highest package 44.9 LPA (CSM), 44.6 LPA (AIML), & 44.0 LPA (CSE); 2026 slice avg placed CTC 18.0 LPA & 50.9% placement rate (42.5% across all 972 records).\n"
@@ -828,7 +828,7 @@ def generate_smart_fallback_reply(
             "🎯 **Pathfinder in Simple Terms**\n\n"
             "Think of Pathfinder as your personal **'Placement Flight Controller & GPS'** for engineering placement preparation! 🚀\n\n"
             "Here is how it powers your placement preparation:\n"
-            "- **Placement Prediction**: Input your CGPA, coding confidence, backlogs, and internships to compute a hybrid score: Random Forest (88% cross-validation accuracy on the 972-record synthetic placement dataset, generated to demonstrate the pipeline) blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS).\n"
+            "- **Placement Prediction**: Input your CGPA, coding confidence, backlogs, and internships to compute a hybrid score: a cross-validated Random Forest score on the 972-record synthetic placement dataset blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS).\n"
             "- **Skill Gap Identification**: Detects exact gaps between your current skill set and hiring benchmarks for top MNCs and product companies.\n"
             "- **JD & Resume Lab + Coding & Viva Arena (Slides 02–03)**: Aligns your resume to any target company JD with Google X-Y-Z bullets, plus an 11-language live code compiler, Complexity Viva oral defense, and hiring committee verdicts.\n"
             "- **What-If & GitHub Proof (Slide 04)**: Interactive Random Forest counterfactual sliders, Fastest Path to 75%+ ROI optimizer, and Live GitHub Proof-of-Work audit.\n"
