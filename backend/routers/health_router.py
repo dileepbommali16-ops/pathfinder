@@ -20,6 +20,7 @@ from backend.data_service import get_placement_df
 from backend.config.key_resolver import get_gemini_key_candidates
 from backend.gemini_engine import get_last_gemini_diagnostic, get_gemini_models
 from backend.ml_engine import get_trained_model
+from backend.ml_metrics import get_random_forest_validation_metrics
 
 health_router = APIRouter(tags=["Health & System Diagnostics"])
 
@@ -62,6 +63,8 @@ def full_health_check():
     except Exception:
         ml_status = "initializing"
 
+    validation_metrics = get_random_forest_validation_metrics()
+
     return {
         "status": "online" if dataset_ok else "degraded",
         "agent": "DAS 3D Live Agent",
@@ -74,14 +77,6 @@ def full_health_check():
             "port": settings.port,
             "host": settings.host,
             "environment": settings.environment
-        },
-        "mysql": {
-            "status": "connected" if "mysql" in str(settings.database_url or "").lower() else "standalone_mode",
-            "configured": bool(settings.mysql_url) or ("mysql" in str(settings.database_url or "").lower())
-        },
-        "mongodb": {
-            "status": "connected" if settings.mongodb_uri else "standalone_mode",
-            "configured": bool(settings.mongodb_uri)
         },
         "database_sql": {
             "status": "ready" if sqlite_ok else "initializing",
@@ -111,9 +106,9 @@ def full_health_check():
         "ml_service": {
             "status": ml_status,
             "model": f"RandomForestClassifier(n_estimators={estimators_count})",
-            "accuracy": 0.88,
             "features_count": features_count,
             "scoring_mode": "hybrid_rf_and_evidence_rubric",
+            **validation_metrics,
         },
         "cache": cache.stats(),
         "security": "Enforced: TLS/CORS, Rate-Limiting, Per-User Isolation, Input Sanitization"
@@ -220,4 +215,3 @@ def gemini_ping(admin_user=Depends(require_admin)):
         "tested": results,
         "working_models": working_models
     }
-
