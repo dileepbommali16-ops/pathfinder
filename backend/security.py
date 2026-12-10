@@ -2,6 +2,7 @@ import time
 import re
 import html
 import hashlib
+import hmac
 import threading
 from typing import Dict, Optional, Tuple, Any
 from collections import defaultdict
@@ -54,7 +55,7 @@ rate_limiter = SlidingWindowRateLimiter()
 
 class AIUsageBudgetManager:
     """Thread-safe AI budget guard capping requests per session/client per day."""
-    def __init__(self, daily_limit: int = 60):
+    def __init__(self, daily_limit: int = 200):
         self.daily_limit = daily_limit
         self._lock = threading.Lock()
         # Key -> (day_bucket, count)
@@ -82,7 +83,7 @@ class AIUsageBudgetManager:
             return True, entry["count"], self.daily_limit
 
 
-ai_budget_manager = AIUsageBudgetManager(daily_limit=200)
+ai_budget_manager = AIUsageBudgetManager()
 
 # ==========================================
 # 3. CLIENT IDENTIFICATION HELPER
@@ -178,7 +179,7 @@ ZIP_MAGIC_BYTES = b"PK\x03\x04"
 def validate_resume_upload(filename: str, content: bytes):
     """
     Validates resume file uploads strictly:
-    1. Size limit <= 10MB
+    1. Size limit <= 50MB
     2. File extension must be .pdf, .docx, or .txt
     3. File must match authentic format magic bytes or encoding
     """
@@ -282,9 +283,6 @@ SECURITY_HEADERS = {
 # 8. WEBHOOK SIGNATURE VERIFICATION (Point 19)
 # ==========================================
 
-import hmac
-import hashlib
-
 def verify_webhook_signature(
     payload_bytes: bytes,
     signature_header: Optional[str],
@@ -355,5 +353,3 @@ def validate_private_storage_access(user_id: str, resource_owner_id: str, is_adm
     if is_admin:
         return True
     return user_id == resource_owner_id
-
-
