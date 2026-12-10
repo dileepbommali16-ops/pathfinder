@@ -7,7 +7,7 @@ cache metrics, and external AI service diagnostics.
 import os
 import time
 import subprocess
-from fastapi import APIRouter, Response, status, Depends
+from fastapi import APIRouter, status, Depends
 from fastapi.responses import JSONResponse
 
 from backend.config import get_settings
@@ -18,8 +18,9 @@ from backend.database import DB_PATH, get_db_connection
 from backend.supabase_store import is_cloud_db_configured
 from backend.data_service import get_placement_df
 from backend.config.key_resolver import get_gemini_key_candidates
-from backend.gemini_engine import get_last_gemini_diagnostic, get_gemini_models
+from backend.gemini_engine import get_last_gemini_diagnostic
 from backend.ml_engine import get_trained_model
+from backend.ml_metrics import get_ml_validation_metrics
 
 health_router = APIRouter(tags=["Health & System Diagnostics"])
 
@@ -55,12 +56,24 @@ def full_health_check():
     ml_status = "ready"
     estimators_count = 120
     features_count = 0
+    ml_validation = {
+        "status": "unavailable",
+        "method": "5_fold_stratified_cross_validation",
+        "accuracy": None,
+    }
     try:
         rf_model, rf_features = get_trained_model()
         estimators_count = int(getattr(rf_model, "n_estimators", 120))
         features_count = int(getattr(rf_model, "n_features_in_", len(rf_features or [])))
-    except Exception:
+        ml_validation = get_ml_validation_metrics(rf_model, tuple(rf_features or []))
+    except Exception as exc:
         ml_status = "initializing"
+        ml_validation = {
+            "status": "unavailable",
+            "method": "5_fold_stratified_cross_validation",
+            "accuracy": None,
+            "error": str(exc),
+        }
 
     return {
         "status": "online" if dataset_ok else "degraded",
@@ -74,14 +87,6 @@ def full_health_check():
             "port": settings.port,
             "host": settings.host,
             "environment": settings.environment
-        },
-        "mysql": {
-            "status": "connected" if "mysql" in str(settings.database_url or "").lower() else "standalone_mode",
-            "configured": bool(settings.mysql_url) or ("mysql" in str(settings.database_url or "").lower())
-        },
-        "mongodb": {
-            "status": "connected" if settings.mongodb_uri else "standalone_mode",
-            "configured": bool(settings.mongodb_uri)
         },
         "database_sql": {
             "status": "ready" if sqlite_ok else "initializing",
@@ -111,7 +116,8 @@ def full_health_check():
         "ml_service": {
             "status": ml_status,
             "model": f"RandomForestClassifier(n_estimators={estimators_count})",
-            "accuracy": 0.88,
+            "accuracy": ml_validation.get("accuracy"),
+            "validation": ml_validation,
             "features_count": features_count,
             "scoring_mode": "hybrid_rf_and_evidence_rubric",
         },
@@ -133,8 +139,8 @@ def readiness_probe():
     try:
         with get_db_connection() as conn:
             conn.execute("SELECT 1;").fetchone()
-    except Exception as e:
-        errors.append(f"Database error: {str(e)}")
+    except Exception as exc:
+        errors.append(f"Database error: {str(exc)}")
 
     df = get_placement_df()
     if len(df) == 0:
@@ -167,7 +173,6 @@ def gemini_ping(admin_user=Depends(require_admin)):
     if not api_key:
         return {"status": "no_key", "message": "GEMINI_API_KEY is not set"}
 
-    # 1. Fetch available models from API
     available_models = []
     try:
         req = urllib.request.Request(
@@ -176,21 +181,23 @@ def gemini_ping(admin_user=Depends(require_admin)):
         )
         with urllib.request.urlopen(req, timeout=8) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            for m in data.get("models", []):
-                name = m.get("name", "").replace("models/", "")
-                methods = m.get("supportedGenerationMethods", [])
+            for model in data.get("models", []):
+                name = model.get("name", "").replace("models/", "")
+                methods = model.get("supportedGenerationMethods", [])
                 if "generateContent" in methods:
                     available_models.append(name)
-    except Exception as e:
-        return {"status": "list_models_failed", "error": str(e)}
+    except Exception as exc:
+        return {"status": "list_models_failed", "error": str(exc)}
 
-    # 2. Test candidate models
     results = {}
     working_models = []
-    candidates_to_test = [m for m in available_models if "flash" in m.lower() or "gemini" in m.lower()][:10]
+    candidates_to_test = [
+        model for model in available_models
+        if "flash" in model.lower() or "gemini" in model.lower()
+    ][:10]
 
-    for m in candidates_to_test:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent"
+    for model in candidates_to_test:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         payload = json.dumps({"contents": [{"parts": [{"text": "Hi"}]}]}).encode("utf-8")
         req = urllib.request.Request(
             url,
@@ -200,18 +207,23 @@ def gemini_ping(admin_user=Depends(require_admin)):
         )
         try:
             with urllib.request.urlopen(req, timeout=6) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                results[m] = {"status": "ok", "code": resp.status}
-                working_models.append(m)
-        except urllib.error.HTTPError as he:
-            b = ""
+                json.loads(resp.read().decode("utf-8"))
+                results[model] = {"status": "ok", "code": resp.status}
+                working_models.append(model)
+        except urllib.error.HTTPError as http_error:
+            body = ""
             try:
-                b = he.read().decode("utf-8", errors="replace")
+                body = http_error.read().decode("utf-8", errors="replace")
             except Exception:
                 pass
-            results[m] = {"status": "http_error", "code": he.code, "reason": he.reason, "body": b[:300]}
-        except Exception as e:
-            results[m] = {"status": "error", "message": str(e)}
+            results[model] = {
+                "status": "http_error",
+                "code": http_error.code,
+                "reason": http_error.reason,
+                "body": body[:300],
+            }
+        except Exception as exc:
+            results[model] = {"status": "error", "message": str(exc)}
 
     return {
         "configured": True,
@@ -220,4 +232,3 @@ def gemini_ping(admin_user=Depends(require_admin)):
         "tested": results,
         "working_models": working_models
     }
-

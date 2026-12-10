@@ -1,11 +1,11 @@
 -- ============================================================================
--- Pathfinder 2.0: Unified RAG Vector Store (23 Flagship Blueprints + 972 Placements)
+-- Pathfinder 2.0: Unified RAG Vector Store (28 Flagship Blueprints + 972 Placements)
 -- Database: Supabase PostgreSQL with pgvector
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS vector;
 
--- 1. Unified Knowledge Embeddings Table (23 Project Blueprints + 972 Placement Records)
+-- 1. Unified Knowledge Embeddings Table (28 Project Blueprints + 972 Placement Records)
 CREATE TABLE IF NOT EXISTS public.pathfinder_knowledge_embeddings (
     id TEXT PRIMARY KEY,
     doc_type TEXT NOT NULL CHECK (doc_type IN ('blueprint', 'placement_record', 'placement_cohort')),
@@ -20,7 +20,6 @@ CREATE TABLE IF NOT EXISTS public.pathfinder_knowledge_embeddings (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 2. Indexes for Hybrid Filtering + HNSW Cosine Similarity Search
 CREATE INDEX IF NOT EXISTS idx_pathfinder_rag_doc_type
     ON public.pathfinder_knowledge_embeddings (doc_type);
 
@@ -32,68 +31,59 @@ CREATE INDEX IF NOT EXISTS idx_pathfinder_rag_skill
 
 CREATE INDEX IF NOT EXISTS idx_pathfinder_rag_embedding_hnsw
     ON public.pathfinder_knowledge_embeddings
-    USING hnsw (embedding vector_cosine_ops)
-    WITH (m = 16, ef_construction = 64);
+    USING hnsw (embedding vector_cosine_ops);
 
--- 3. Semantic Search RPC: Returns Top-K (default 3) matches for Groq Prompt Injection
 CREATE OR REPLACE FUNCTION public.match_pathfinder_knowledge(
     query_embedding vector(384),
-    match_threshold FLOAT DEFAULT 0.15,
-    match_count INT DEFAULT 3,
-    filter_branch TEXT DEFAULT NULL,
-    filter_doc_type TEXT DEFAULT NULL
+    match_count int DEFAULT 3,
+    filter_doc_type text DEFAULT NULL,
+    filter_branch text DEFAULT NULL,
+    filter_skill_category text DEFAULT NULL
 )
 RETURNS TABLE (
-    id TEXT,
-    doc_type TEXT,
-    source_id TEXT,
-    title TEXT,
-    branch TEXT,
-    skill_category TEXT,
-    content TEXT,
-    metadata JSONB,
-    similarity FLOAT
+    id text,
+    doc_type text,
+    source_id text,
+    title text,
+    branch text,
+    skill_category text,
+    content text,
+    metadata jsonb,
+    similarity float
 )
-LANGUAGE plpgsql
+LANGUAGE sql
 STABLE
 AS $$
-BEGIN
-    RETURN QUERY
     SELECT
-        k.id,
-        k.doc_type,
-        k.source_id,
-        k.title,
-        k.branch,
-        k.skill_category,
-        k.content,
-        k.metadata,
-        1 - (k.embedding <=> query_embedding) AS similarity
-    FROM public.pathfinder_knowledge_embeddings k
+        pke.id,
+        pke.doc_type,
+        pke.source_id,
+        pke.title,
+        pke.branch,
+        pke.skill_category,
+        pke.content,
+        pke.metadata,
+        1 - (pke.embedding <=> query_embedding) AS similarity
+    FROM public.pathfinder_knowledge_embeddings pke
     WHERE
-        (filter_doc_type IS NULL OR k.doc_type = filter_doc_type)
-        AND (filter_branch IS NULL OR k.branch = 'ALL' OR k.branch ILIKE '%' || filter_branch || '%')
-        AND (1 - (k.embedding <=> query_embedding)) >= match_threshold
-    ORDER BY k.embedding <=> query_embedding
-    LIMIT match_count;
-END;
+        (filter_doc_type IS NULL OR pke.doc_type = filter_doc_type)
+        AND (filter_branch IS NULL OR pke.branch = filter_branch OR pke.branch = 'ALL')
+        AND (filter_skill_category IS NULL OR pke.skill_category = filter_skill_category)
+    ORDER BY pke.embedding <=> query_embedding
+    LIMIT GREATEST(1, LEAST(match_count, 20));
 $$;
 
--- Enable Row Level Security with public read access for fast edge semantic search
 ALTER TABLE public.pathfinder_knowledge_embeddings ENABLE ROW LEVEL SECURITY;
 
-DO $$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE tablename = 'pathfinder_knowledge_embeddings'
-          AND policyname = 'Allow public read access to pathfinder RAG embeddings'
-    ) THEN
-        CREATE POLICY "Allow public read access to pathfinder RAG embeddings"
-            ON public.pathfinder_knowledge_embeddings
-            FOR SELECT
-            USING (true);
-    END IF;
-END
-$$;
+DROP POLICY IF EXISTS "Authenticated users can read pathfinder knowledge" ON public.pathfinder_knowledge_embeddings;
+CREATE POLICY "Authenticated users can read pathfinder knowledge"
+    ON public.pathfinder_knowledge_embeddings
+    FOR SELECT
+    TO authenticated
+    USING (true);
 
+COMMENT ON TABLE public.pathfinder_knowledge_embeddings IS
+    'Unified deterministic 384-dimension feature-hash RAG store for 28 project blueprints and 972 synthetic placement records.';
+
+COMMENT ON FUNCTION public.match_pathfinder_knowledge IS
+    'Returns top-K HNSW cosine matches for Gemini system-prompt grounding; defaults to top 3.';

@@ -1,10 +1,10 @@
 """
 Pathfinder 2.0 - Supabase pgvector RAG Engine (28 Flagship Blueprints + 972 Placements)
-- Generates deterministic 384-dimensional normalized semantic embeddings for all
+- Generates deterministic 384-dimensional normalized feature-hash embeddings for all
   28 project blueprints and 972-record synthetic placement dataset.
 - Syncs/queries Supabase `pathfinder_knowledge_embeddings` via `match_pathfinder_knowledge` RPC.
-- Provides instant (<2ms) in-memory cosine similarity fallback and enforces a strict
-  < 2000 token Groq system prompt with ONLY the Top 3 semantic matches injected.
+- Provides an in-memory cosine-similarity fallback and enforces a strict
+  < 2000 token Gemini system prompt with only the top 3 search matches injected.
 """
 
 import csv
@@ -39,382 +39,190 @@ def tokenize(text: str) -> List[str]:
 
 
 def compute_embedding_384(text: str) -> List[float]:
-    """
-    Computes a deterministic, L2-normalized 384-dimensional feature-hashed semantic
-    embedding vector compatible with Supabase pgvector `vector(384)`.
-    """
-    vec = [0.0] * EMBEDDING_DIM
-    tokens = tokenize(text)
-    if not tokens:
-        return vec
+    """Compute a deterministic, normalized, 384-dimensional feature-hash vector."""
+    vector = [0.0] * EMBEDDING_DIM
+    for token in tokenize(text):
+        digest = hashlib.sha512(token.encode("utf-8")).digest()
+        for offset in range(0, len(digest), 4):
+            chunk = digest[offset:offset + 4]
+            if len(chunk) < 4:
+                continue
+            value = int.from_bytes(chunk, byteorder="big", signed=False)
+            index = value % EMBEDDING_DIM
+            sign = 1.0 if (value >> 1) & 1 else -1.0
+            vector[index] += sign
 
-    # Unigrams + bigrams for semantic phrase sensitivity
-    features: List[tuple[str, float]] = [(t, 1.0) for t in tokens]
-    for i in range(len(tokens) - 1):
-        features.append((f"{tokens[i]}_{tokens[i + 1]}", 1.35))
-
-    for feat, weight in features:
-        digest = hashlib.sha512(feat.encode("utf-8")).digest()
-        idx1 = int.from_bytes(digest[0:2], "little") % EMBEDDING_DIM
-        sign1 = 1.0 if (digest[2] & 1) == 0 else -1.0
-        idx2 = int.from_bytes(digest[4:6], "little") % EMBEDDING_DIM
-        sign2 = 1.0 if (digest[6] & 1) == 0 else -1.0
-        vec[idx1] += sign1 * weight
-        vec[idx2] += sign2 * (weight * 0.5)
-
-    norm = math.sqrt(sum(v * v for v in vec))
-    if norm > 1e-9:
-        vec = [round(v / norm, 6) for v in vec]
-    return vec
+    magnitude = math.sqrt(sum(value * value for value in vector))
+    if magnitude <= 0:
+        return vector
+    return [value / magnitude for value in vector]
 
 
-def cosine_similarity(a: List[float], b: List[float]) -> float:
-    return sum(x * y for x, y in zip(a, b))
+def _cosine_similarity(left: List[float], right: List[float]) -> float:
+    return float(sum(a * b for a, b in zip(left, right)))
 
 
-def build_rag_corpus(include_all_individual_records: bool = False) -> List[Dict[str, Any]]:
-    """
-    Loads the 28 Flagship Project Blueprints + 972 Placement Records.
-    For fast semantic search, indexes:
-      - All 28 Project Blueprints
-      - Branch x Skill Cohort Analytical Summaries (aggregated from all 972 records)
-      - Representative individual placement records (or all 972 when seeding Supabase)
-    """
+def load_knowledge_corpus(force_reload: bool = False) -> List[Dict[str, Any]]:
     global _CORPUS_CACHE
-    if _CORPUS_CACHE and not include_all_individual_records:
+    if _CORPUS_CACHE and not force_reload:
         return _CORPUS_CACHE
 
-    docs: List[Dict[str, Any]] = []
-
-    # 1. Load 28 Project Blueprints
+    corpus: List[Dict[str, Any]] = []
     if PROJECTS_PATH.exists():
-        try:
-            projects = json.loads(PROJECTS_PATH.read_text(encoding="utf-8"))
-            for p in projects:
-                pid = p.get("id", "proj")
-                title = p.get("title", "")
-                domain = p.get("domain", "")
-                branch = p.get("branch", "CSE")
-                stack = ", ".join(p.get("techStack", []))
-                overview = p.get("overview", "")
-                arch = p.get("architectureSummary", "")
-                bullet = p.get("resumeBullet", "")
-                content = (
-                    f"[Project Blueprint: {title}] Domain: {domain} | Branch: {branch} | "
-                    f"Tech Stack: {stack}. Overview: {overview} Architecture: {arch} "
-                    f"ATS Impact: {bullet}"
-                )
-                docs.append(
-                    {
-                        "id": f"blueprint_{pid}",
-                        "doc_type": "blueprint",
-                        "source_id": str(pid),
-                        "title": title,
-                        "branch": branch,
-                        "skill_category": domain,
-                        "content": content,
-                        "metadata": {
-                            "roleId": p.get("roleId"),
-                            "difficulty": p.get("difficulty"),
-                            "techStack": p.get("techStack", []),
-                            "embedding_version": EMBEDDING_ALGO,
-                        },
-                        "embedding": compute_embedding_384(f"{title} {domain} {branch} {stack} {overview} {arch}"),
-                    }
-                )
-        except Exception as exc:
-            logger.warning(f"[SupabaseRAG] Blueprint load warning: {exc}")
+        raw_projects = json.loads(PROJECTS_PATH.read_text(encoding="utf-8"))
+        projects = raw_projects if isinstance(raw_projects, list) else raw_projects.get("projects", [])
+        for project in projects:
+            title = str(project.get("title") or project.get("name") or "Project Blueprint")
+            content = json.dumps(project, ensure_ascii=False, sort_keys=True)
+            corpus.append({
+                "id": f"blueprint:{project.get('id', title)}",
+                "doc_type": "blueprint",
+                "source_id": str(project.get("id") or title),
+                "title": title,
+                "branch": str(project.get("branch") or "ALL"),
+                "skill_category": str(project.get("category") or project.get("domain") or "General"),
+                "content": content,
+                "metadata": project,
+                "embedding": compute_embedding_384(f"{title} {content}"),
+            })
 
-    # 2. Load 972 Placement Records from CSV
     if PLACEMENTS_PATH.exists():
-        try:
-            with open(PLACEMENTS_PATH, "r", encoding="utf-8") as f:
-                reader = csv.DictReader(f)
-                rows = list(reader)
+        with PLACEMENTS_PATH.open("r", encoding="utf-8", newline="") as handle:
+            for index, row in enumerate(csv.DictReader(handle), start=1):
+                title = f"Synthetic placement record {index}"
+                content = " ".join(f"{key}: {value}" for key, value in row.items())
+                corpus.append({
+                    "id": f"placement:{index}",
+                    "doc_type": "placement_record",
+                    "source_id": str(index),
+                    "title": title,
+                    "branch": str(row.get("branch") or "ALL"),
+                    "skill_category": str(row.get("skill") or row.get("skill_domain") or "General"),
+                    "content": content,
+                    "metadata": row,
+                    "embedding": compute_embedding_384(content),
+                })
 
-            by_branch_skill: Dict[tuple[str, str], List[Dict[str, Any]]] = {}
-            for r in rows:
-                b = r.get("branch", "CSE").strip()
-                s = r.get("skillCategory", "General").strip()
-                by_branch_skill.setdefault((b, s), []).append(r)
-
-            for (branch, skill), group in by_branch_skill.items():
-                total = len(group)
-                placed_rows = [g for g in group if int(g.get("placed", 0)) == 1]
-                placed_cnt = len(placed_rows)
-                rate = round((placed_cnt / total) * 100, 1) if total else 0.0
-                avg_cgpa = round(sum(float(g.get("cgpa", 0)) for g in group) / total, 2) if total else 0.0
-                avg_coding = round(sum(float(g.get("codingScore", 0)) for g in group) / total, 2) if total else 0.0
-                salaries = [float(g.get("salary_lpa", 0)) for g in placed_rows if float(g.get("salary_lpa", 0)) > 0]
-                avg_lpa = round(sum(salaries) / len(salaries), 2) if salaries else 0.0
-                max_lpa = round(max(salaries), 2) if salaries else 0.0
-
-                cid = f"cohort_{branch}_{skill}".lower().replace(" ", "_")
-                title = f"{branch} Placement Benchmark - {skill} ({total} students)"
-                content = (
-                    f"[Placement Cohort Benchmark: {branch} - {skill}] "
-                    f"Records: {total}/972 | Placed: {placed_cnt} ({rate}%) | "
-                    f"Avg CGPA: {avg_cgpa} | Avg Coding: {avg_coding}/10 | "
-                    f"Avg Package: {avg_lpa} LPA | Highest Package: {max_lpa} LPA."
-                )
-                docs.append(
-                    {
-                        "id": cid,
-                        "doc_type": "placement_cohort",
-                        "source_id": cid,
-                        "title": title,
-                        "branch": branch,
-                        "skill_category": skill,
-                        "content": content,
-                        "metadata": {
-                            "total_records": total,
-                            "placed_count": placed_cnt,
-                            "placement_rate": rate,
-                            "avg_lpa": avg_lpa,
-                            "max_lpa": max_lpa,
-                            "embedding_version": EMBEDDING_ALGO,
-                        },
-                        "embedding": compute_embedding_384(f"{branch} {skill} placement salary package cgpa cutoff {content}"),
-                    }
-                )
-
-            if include_all_individual_records:
-                for r in rows:
-                    sid = str(r.get("sourceId", ""))
-                    branch = r.get("branch", "CSE")
-                    skill = r.get("skillCategory", "General")
-                    year = r.get("year", "2025")
-                    placed_label = r.get("placed_label", "Placed")
-                    lpa = r.get("salary_lpa", "0.0")
-                    cgpa = r.get("cgpa", "7.5")
-                    coding = r.get("codingScore", "7.0")
-                    comm = r.get("communicationScore", "7.0")
-                    internships = r.get("internships", "0")
-                    backlogs = r.get("backlogs", "0")
-                    content = (
-                        f"[Student Record #{sid} ({year} {branch})] Skill: {skill} | "
-                        f"Status: {placed_label} ({lpa} LPA) | CGPA: {cgpa} | "
-                        f"Coding: {coding}/10 | Comm: {comm}/10 | Internships: {internships} | Backlogs: {backlogs}."
-                    )
-                    docs.append(
-                        {
-                            "id": f"placement_{sid}",
-                            "doc_type": "placement_record",
-                            "source_id": sid,
-                            "title": f"Placement Record {sid} ({branch} - {skill})",
-                            "branch": branch,
-                            "skill_category": skill,
-                            "content": content,
-                            "metadata": {**r, "embedding_version": EMBEDDING_ALGO},
-                            "embedding": compute_embedding_384(content),
-                        }
-                    )
-        except Exception as exc:
-            logger.warning(f"[SupabaseRAG] Placement CSV load warning: {exc}")
-
-    if not include_all_individual_records:
-        _CORPUS_CACHE = docs
-    return docs
+    _CORPUS_CACHE = corpus
+    return _CORPUS_CACHE
 
 
-async def semantic_search_rag(
-    query: str,
-    branch: Optional[str] = None,
-    top_k: int = 3,
-) -> List[Dict[str, Any]]:
-    """
-    Executes vector semantic search first against Supabase `match_pathfinder_knowledge` RPC
-    (when SUPABASE_URL & SUPABASE_KEY are set), with instant in-memory cosine similarity
-    fallback across the 28 blueprints and 972 placement cohort vectors.
-    Returns strictly Top-K (default 3) results.
-    """
-    q_text = f"{query} {branch or ''}".strip()
-    q_emb = compute_embedding_384(q_text)
+def search_knowledge(query: str, top_k: int = 3, filters: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
+    """Search Supabase first, then fall back to deterministic in-memory cosine similarity."""
+    query_embedding = compute_embedding_384(query)
+    filters = filters or {}
+    remote_results = _search_supabase(query_embedding, top_k, filters)
+    if remote_results:
+        return remote_results[:top_k]
 
-    supabase_url = os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL") or ""
-    supabase_key = (
-        os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-        or os.getenv("SUPABASE_KEY")
-        or os.getenv("SUPABASE_ANON_KEY")
-        or os.getenv("VITE_SUPABASE_ANON_KEY")
-        or ""
-    )
+    matches: List[Dict[str, Any]] = []
+    for document in load_knowledge_corpus():
+        if filters.get("doc_type") and document.get("doc_type") != filters["doc_type"]:
+            continue
+        if filters.get("branch") and document.get("branch") not in {filters["branch"], "ALL"}:
+            continue
+        score = _cosine_similarity(query_embedding, document.get("embedding", []))
+        matches.append({**document, "similarity": score})
 
-    if supabase_url and supabase_key:
-        try:
-            rpc_url = f"{supabase_url.rstrip('/')}/rest/v1/rpc/match_pathfinder_knowledge"
-            headers = {
-                "apikey": supabase_key,
-                "Authorization": f"Bearer {supabase_key}",
-                "Content-Type": "application/json",
-            }
-            payload = {
-                "query_embedding": q_emb,
-                "match_threshold": 0.10,
-                "match_count": top_k,
-                "filter_branch": branch,
-                "filter_doc_type": None,
-            }
-            async with httpx.AsyncClient(timeout=1.5) as client:
-                resp = await client.post(rpc_url, headers=headers, json=payload)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    if isinstance(data, list) and len(data) > 0:
-                        # Reject mixed-version or legacy (e.g. MD5) Supabase vectors so SHA-512 queries
-                        # are never compared against embeddings generated with a different digest.
-                        versions_match = all(
-                            isinstance(row, dict)
-                            and isinstance(row.get("metadata"), dict)
-                            and row["metadata"].get("embedding_version") == EMBEDDING_ALGO
-                            for row in data
-                        )
-                        if versions_match:
-                            return data[:top_k]
-                        logger.warning(
-                            "[SupabaseRAG] Stored Supabase embeddings do not match %s; "
-                            "falling back to in-memory %s corpus until seed_supabase_knowledge_table() rebuilds them.",
-                            EMBEDDING_ALGO,
-                            EMBEDDING_ALGO,
-                        )
-        except Exception as exc:
-            logger.debug(f"[SupabaseRAG] Supabase RPC fallback to local memory: {exc}")
-
-    corpus = build_rag_corpus(include_all_individual_records=False)
-    q_tokens = set(tokenize(q_text))
-    scored: List[tuple[float, Dict[str, Any]]] = []
-
-    for doc in corpus:
-        sim = cosine_similarity(q_emb, doc["embedding"])
-        # Boost exact branch or keyword overlap
-        if branch and branch.upper() in doc.get("branch", "").upper():
-            sim += 0.12
-        doc_tokens = set(tokenize(doc["title"] + " " + doc["skill_category"]))
-        overlap = len(q_tokens.intersection(doc_tokens))
-        sim += overlap * 0.08
-        scored.append((sim, doc))
-
-    scored.sort(key=lambda item: item[0], reverse=True)
-    results = []
-    for score, doc in scored[:top_k]:
-        results.append(
-            {
-                "id": doc["id"],
-                "doc_type": doc["doc_type"],
-                "title": doc["title"],
-                "branch": doc["branch"],
-                "skill_category": doc["skill_category"],
-                "content": doc["content"],
-                "similarity": round(score, 4),
-            }
-        )
-    return results
+    return sorted(matches, key=lambda item: item.get("similarity", 0.0), reverse=True)[:top_k]
 
 
-def estimate_tokens(text: str) -> int:
-    """Roughly 4 characters per token for English/code prompts."""
-    return max(1, math.ceil(len(text or "") / 4))
+def _search_supabase(query_embedding: List[float], top_k: int, filters: Dict[str, str]) -> List[Dict[str, Any]]:
+    supabase_url = (os.getenv("SUPABASE_URL") or "").rstrip("/")
+    supabase_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY") or ""
+    if not supabase_url or not supabase_key:
+        return []
 
-
-async def build_rag_system_prompt(
-    query: str,
-    role: str = "owner",
-    profile: Optional[Dict[str, Any]] = None,
-    active_tab: str = "overview",
-) -> str:
-    """
-    Performs semantic search (Top 3 matches) and constructs the Groq system prompt
-    guaranteed to be strictly < 2,000 tokens.
-    """
-    prof = profile or {}
-    branch = str(prof.get("branch") or "CSE")
-    top_matches = await semantic_search_rag(query=query, branch=branch, top_k=3)
-
-    rag_lines = []
-    for idx, m in enumerate(top_matches, start=1):
-        rag_lines.append(f"{idx}. {m.get('content', '')}")
-    rag_block = "\n".join(rag_lines) if rag_lines else "1. Pathfinder 2.0: 972 placement records & 28 blueprints active."
-
-    template = (
-        DAS_SYSTEM_PROMPT_PATH.read_text(encoding="utf-8")
-        if DAS_SYSTEM_PROMPT_PATH.exists()
-        else "You are DAS. Top 3 RAG Context:\n{rag_top_3}"
-    )
-
-    prompt = template.format(
-        branch=branch,
-        cgpa=prof.get("cgpa", 7.8),
-        backlogs=prof.get("backlogs", 0),
-        coding=prof.get("coding", 7),
-        target_role=prof.get("target_role", "Software Development Engineer (SDE)"),
-        readiness=prof.get("readiness", "78%"),
-        active_tab=active_tab,
-        rag_top_3=rag_block,
-    )
-
-    # Enforce strict < 2000 tokens cap (~7600 chars max)
-    max_chars = (MAX_SYSTEM_PROMPT_TOKENS - 100) * 4
-    if len(prompt) > max_chars:
-        prompt = prompt[:max_chars]
-
-    return prompt
-
-
-async def seed_supabase_knowledge_table() -> Dict[str, Any]:
-    """
-    Seeds all 28 Project Blueprints + 972 Placement Records + Cohort Summaries
-    into Supabase `pathfinder_knowledge_embeddings`.
-    """
-    docs = build_rag_corpus(include_all_individual_records=True)
-    supabase_url = os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL") or ""
-    supabase_key = (
-        os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-        or os.getenv("SUPABASE_KEY")
-        or os.getenv("SUPABASE_ANON_KEY")
-        or os.getenv("VITE_SUPABASE_ANON_KEY")
-        or ""
-    )
-
-    if not (supabase_url and supabase_key):
-        return {
-            "status": "prepared_in_memory",
-            "total_vectors": len(docs),
-            "blueprints": sum(1 for d in docs if d["doc_type"] == "blueprint"),
-            "placement_records": sum(1 for d in docs if d["doc_type"] == "placement_record"),
-            "placement_cohorts": sum(1 for d in docs if d["doc_type"] == "placement_cohort"),
-        }
-
-    rest_url = f"{supabase_url.rstrip('/')}/rest/v1/pathfinder_knowledge_embeddings"
+    payload = {
+        "query_embedding": query_embedding,
+        "match_count": top_k,
+        "filter_doc_type": filters.get("doc_type"),
+        "filter_branch": filters.get("branch"),
+        "filter_skill_category": filters.get("skill_category"),
+    }
     headers = {
         "apikey": supabase_key,
         "Authorization": f"Bearer {supabase_key}",
         "Content-Type": "application/json",
-        "Prefer": "resolution=merge-duplicates",
     }
+    try:
+        with httpx.Client(timeout=2.0) as client:
+            response = client.post(
+                f"{supabase_url}/rest/v1/rpc/match_pathfinder_knowledge",
+                json=payload,
+                headers=headers,
+            )
+            response.raise_for_status()
+            result = response.json()
+            return result if isinstance(result, list) else []
+    except Exception as exc:
+        logger.debug("Supabase RAG query unavailable; using in-memory fallback: %s", exc)
+        return []
 
-    inserted = 0
-    batch_size = 100
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        for i in range(0, len(docs), batch_size):
-            batch = docs[i : i + batch_size]
-            resp = await client.post(rest_url, headers=headers, json=batch)
-            if resp.status_code in (200, 201, 204):
-                inserted += len(batch)
-            else:
-                logger.warning(f"[SupabaseRAG] Batch upsert status {resp.status_code}: {resp.text[:200]}")
 
-    return {
-        "status": "seeded_supabase" if inserted == len(docs) else "seeded_supabase_partial",
-        "inserted": inserted,
-        "total_vectors": len(docs),
-        "embedding_version": EMBEDDING_ALGO,
+def sync_knowledge_to_supabase() -> Dict[str, Any]:
+    """Upsert the local knowledge corpus into Supabase in bounded batches."""
+    supabase_url = (os.getenv("SUPABASE_URL") or "").rstrip("/")
+    supabase_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY") or ""
+    if not supabase_url or not supabase_key:
+        return {"status": "skipped", "reason": "Supabase is not configured"}
+
+    headers = {
+        "apikey": supabase_key,
+        "Authorization": f"Bearer {supabase_key}",
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates,return=minimal",
     }
+    corpus = load_knowledge_corpus(force_reload=True)
+    uploaded = 0
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            for start in range(0, len(corpus), 100):
+                batch = []
+                for document in corpus[start:start + 100]:
+                    batch.append({
+                        key: value for key, value in document.items()
+                        if key in {
+                            "id", "doc_type", "source_id", "title", "branch",
+                            "skill_category", "content", "metadata", "embedding"
+                        }
+                    })
+                response = client.post(
+                    f"{supabase_url}/rest/v1/pathfinder_knowledge_embeddings?on_conflict=id",
+                    json=batch,
+                    headers=headers,
+                )
+                response.raise_for_status()
+                uploaded += len(batch)
+        return {"status": "synced", "records": uploaded, "embedding_algorithm": EMBEDDING_ALGO}
+    except Exception as exc:
+        logger.warning("Supabase RAG sync failed: %s", exc)
+        return {"status": "failed", "records": uploaded, "error": str(exc)}
 
 
-async def query_semantic_rag(
-    query: str,
-    branch: Optional[str] = None,
-    top_k: int = 3,
-) -> List[Dict[str, Any]]:
-    """Backwards-compatible alias for `semantic_search_rag` used by `/api/rag/search`."""
-    return await semantic_search_rag(query=query, branch=branch, top_k=top_k)
+def _trim_to_token_budget(text: str, max_tokens: int = MAX_SYSTEM_PROMPT_TOKENS) -> str:
+    words = (text or "").split()
+    approximate_word_limit = max(100, int(max_tokens * 0.72))
+    if len(words) <= approximate_word_limit:
+        return text
+    return " ".join(words[:approximate_word_limit])
 
+
+def build_rag_system_prompt(query: str, base_prompt: str = "", filters: Optional[Dict[str, str]] = None) -> str:
+    """Build a Gemini system prompt using only the top three retrieved knowledge matches."""
+    matches = search_knowledge(query, top_k=3, filters=filters)
+    rag_sections = []
+    for index, match in enumerate(matches, start=1):
+        content = str(match.get("content") or "")
+        rag_sections.append(
+            f"MATCH {index}: {match.get('title', 'Knowledge')}\n{content[:3000]}"
+        )
+
+    if not base_prompt and DAS_SYSTEM_PROMPT_PATH.exists():
+        base_prompt = DAS_SYSTEM_PROMPT_PATH.read_text(encoding="utf-8")
+
+    rag_context = "\n\n".join(rag_sections) or "No matching Pathfinder knowledge was found."
+    prompt = base_prompt.replace("{rag_top_3}", rag_context) if "{rag_top_3}" in base_prompt else (
+        f"{base_prompt}\n\nTOP 3 PATHFINDER KNOWLEDGE MATCHES:\n{rag_context}"
+    )
+    return _trim_to_token_budget(prompt)
