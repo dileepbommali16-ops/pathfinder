@@ -32,7 +32,9 @@ jobs:
         env:
           PYTHONPATH: "."
         run: |
-          .venv/bin/python -m unittest discover backend/tests
+          .venv/bin/pip install coverage
+          .venv/bin/coverage run --source=backend -m unittest discover backend/tests
+          .venv/bin/coverage xml -o coverage.xml
 
   client-verify:
     name: Client TypeScript & Build Verification

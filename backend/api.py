@@ -79,7 +79,7 @@ from backend.data_service import (
     compute_cohort_benchmark,
     warm_up_data_caches
 )
-from backend.ml_engine import predict_placement
+from backend.ml_engine import predict_placement, get_cross_validation_accuracy
 from backend.gemini_engine import chat_with_mentor, generate_structured_ai
 from backend.pdf_engine import extract_text_from_pdf, generate_analytics_pdf, generate_resume_pdf
 
@@ -157,6 +157,18 @@ async def lifespan(app: FastAPI):
             logger.warning(f"Background warm-up warning: {exc}")
 
     warmup_task = asyncio.create_task(asyncio.to_thread(_warm_caches_sync))
+
+    async def _warm_ml_benchmark():
+        # Keep the expensive 5-fold benchmark off health-request paths.
+        # Failed attempts remain retryable and are retried in the background.
+        while True:
+            accuracy = await asyncio.to_thread(get_cross_validation_accuracy)
+            if accuracy is not None:
+                logger.info("Dataset-level Random Forest baseline benchmark ready: %.4f", accuracy)
+                return
+            await asyncio.sleep(60)
+
+    ml_benchmark_task = asyncio.create_task(_warm_ml_benchmark())
     puck_warmup_task = None
     if "PYTEST_CURRENT_TEST" not in os.environ:
         puck_warmup_task = asyncio.create_task(prewarm_puck_greetings())
@@ -164,6 +176,13 @@ async def lifespan(app: FastAPI):
     try:
         yield  # Application serves requests immediately without blocking cold start
     finally:
+        if not ml_benchmark_task.done():
+            ml_benchmark_task.cancel()
+            try:
+                await ml_benchmark_task
+            except (asyncio.CancelledError, Exception):
+                pass
+
         if puck_warmup_task and not puck_warmup_task.done():
             puck_warmup_task.cancel()
             try:

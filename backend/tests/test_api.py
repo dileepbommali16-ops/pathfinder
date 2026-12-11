@@ -12,6 +12,24 @@ class TestAPIEndpoints(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertIn(data.get("status"), ["healthy", "operational", "ok", "online"])
+        ml_service = data["ml_service"]
+        self.assertIn(ml_service["benchmark_status"], ["pending", "computing", "ready", "unavailable"])
+        self.assertEqual(ml_service["accuracy"], ml_service["baseline_accuracy"])
+        self.assertEqual(ml_service["accuracy_percent"], ml_service["baseline_accuracy_percent"])
+        self.assertEqual(
+            ml_service["accuracy_scope"],
+            "dataset_level_random_forest_baseline_only_not_individual_readiness_or_hybrid_pipeline",
+        )
+        self.assertEqual(
+            ml_service["validation_method"],
+            "5_fold_stratified_cross_validation",
+        )
+        self.assertEqual(
+            ml_service["dataset_type"],
+            "972_record_synthetic_placement_dataset",
+        )
+        self.assertNotIn("mysql", data)
+        self.assertNotIn("mongodb", data)
 
     def test_predict_endpoint(self):
         payload = {
