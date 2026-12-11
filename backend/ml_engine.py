@@ -17,6 +17,7 @@ _cached_features = None
 _CV_NOT_COMPUTED = object()
 _cached_cv_accuracy = _CV_NOT_COMPUTED
 _cv_accuracy_lock = threading.Lock()
+_cv_status_lock = threading.Lock()
 _cv_last_attempt_at = 0.0
 _CV_RETRY_SECONDS = 60.0
 _cv_status = {"status": "pending", "accuracy": None, "error": None}
@@ -72,9 +73,14 @@ def get_trained_model() -> Tuple[Any, List[str]]:
     return _cached_model, _cached_features
 
 
+def _set_cross_validation_status(status: Dict[str, Any]) -> None:
+    with _cv_status_lock:
+        _cv_status.update(status)
+
+
 def get_cross_validation_status() -> Dict[str, Any]:
-    """Return the latest dataset-level benchmark state without running model training."""
-    with _cv_accuracy_lock:
+    """Return the latest dataset-level benchmark state without waiting for model training."""
+    with _cv_status_lock:
         return dict(_cv_status)
 
 
@@ -90,7 +96,7 @@ def get_cross_validation_accuracy(force_refresh: bool = False) -> Optional[float
             return None
 
         _cv_last_attempt_at = now
-        _cv_status = {"status": "computing", "accuracy": None, "error": None}
+        _set_cross_validation_status({"status": "computing", "accuracy": None, "error": None})
         try:
             from sklearn.ensemble import RandomForestClassifier
             from sklearn.model_selection import StratifiedKFold, cross_val_score
@@ -125,11 +131,11 @@ def get_cross_validation_accuracy(force_refresh: bool = False) -> Optional[float
 
             accuracy = float(scores.mean())
             _cached_cv_accuracy = accuracy
-            _cv_status = {"status": "ready", "accuracy": accuracy, "error": None}
+            _set_cross_validation_status({"status": "ready", "accuracy": accuracy, "error": None})
             return accuracy
         except Exception as exc:
             # Do not cache None: a transient data/model failure can be retried after the backoff.
-            _cv_status = {"status": "unavailable", "accuracy": None, "error": str(exc)[:240]}
+            _set_cross_validation_status({"status": "unavailable", "accuracy": None, "error": str(exc)[:240]})
             _ml_logger.warning("Placement RF baseline benchmark unavailable; retry allowed after %.0fs: %s", _CV_RETRY_SECONDS, exc)
             return None
 
