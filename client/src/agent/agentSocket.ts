@@ -16,6 +16,7 @@ import {
   CodeTaskPayload,
 } from "./toolRunner";
 import { dedupeLiveTranscript } from "./transcriptUtils";
+import { buildDirectScreenContextParts } from "./screenContext";
 
 export type UserHonorificRole = "boss" | "sir" | "madam" | "guest";
 
@@ -68,6 +69,7 @@ function resolveValidatedDirectWsBase(rawUrl: unknown): string {
   }
   return DEFAULT_DIRECT_LIVE_WS_URL;
 }
+
 
 class DasAgentSocket {
   private ws: WebSocket | null = null;
@@ -2022,10 +2024,7 @@ CORE AUTONOMOUS CAPABILITIES:
         const ctx =
           this.latestPageContext ||
           (typeof window !== "undefined" ? (window as any).__DAS_PAGE_CONTEXT__ : null);
-        const ctxParts: string[] = [];
-        if (ctx?.activeTab) ctxParts.push(`slide=${ctx.activeTab}`);
-        if (ctx?.placementProbability !== undefined) ctxParts.push(`readiness=${ctx.placementProbability}%`);
-        if (ctx?.userName) ctxParts.push(`user=${ctx.userName}`);
+        const ctxParts = buildDirectScreenContextParts(ctx);
         const enrichedText =
           ctxParts.length > 0 ? `[Active Screen: ${ctxParts.join(", ")}]\n${text}` : text;
         this.ws.send(
