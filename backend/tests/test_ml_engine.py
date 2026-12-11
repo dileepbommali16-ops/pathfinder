@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from backend.models import StudentProfile
 from backend.ml_engine import predict_placement, get_trained_model
 
