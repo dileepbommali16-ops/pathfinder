@@ -8,6 +8,8 @@ from backend.data_service import get_placement_df
 
 import pickle
 import threading
+import time
+import logging
 
 MODEL_PKL_PATH = Path(__file__).resolve().parent / "model.pkl"
 _cached_model = None
@@ -15,6 +17,11 @@ _cached_features = None
 _CV_NOT_COMPUTED = object()
 _cached_cv_accuracy = _CV_NOT_COMPUTED
 _cv_accuracy_lock = threading.Lock()
+_cv_status_lock = threading.Lock()
+_cv_last_attempt_at = 0.0
+_CV_RETRY_SECONDS = 60.0
+_cv_status = {"status": "pending", "accuracy": None, "error": None}
+_ml_logger = logging.getLogger(__name__)
 
 
 def get_trained_model() -> Tuple[Any, List[str]]:
@@ -66,14 +73,30 @@ def get_trained_model() -> Tuple[Any, List[str]]:
     return _cached_model, _cached_features
 
 
-def get_cross_validation_accuracy() -> Optional[float]:
-    """Return cached 5-fold stratified accuracy for the placement Random Forest."""
-    global _cached_cv_accuracy
+def _set_cross_validation_status(status: Dict[str, Any]) -> None:
+    with _cv_status_lock:
+        _cv_status.update(status)
+
+
+def get_cross_validation_status() -> Dict[str, Any]:
+    """Return the latest dataset-level benchmark state without waiting for model training."""
+    with _cv_status_lock:
+        return dict(_cv_status)
+
+
+def get_cross_validation_accuracy(force_refresh: bool = False) -> Optional[float]:
+    """Compute/cache the dataset-level 5-fold RF baseline; failures remain retryable."""
+    global _cached_cv_accuracy, _cv_last_attempt_at, _cv_status
     with _cv_accuracy_lock:
         if _cached_cv_accuracy is not _CV_NOT_COMPUTED:
-            return _cached_cv_accuracy
+            return float(_cached_cv_accuracy)
 
-        accuracy = None
+        now = time.monotonic()
+        if not force_refresh and now - _cv_last_attempt_at < _CV_RETRY_SECONDS:
+            return None
+
+        _cv_last_attempt_at = now
+        _set_cross_validation_status({"status": "computing", "accuracy": None, "error": None})
         try:
             from sklearn.ensemble import RandomForestClassifier
             from sklearn.model_selection import StratifiedKFold, cross_val_score
@@ -88,27 +111,33 @@ def get_cross_validation_accuracy() -> Optional[float]:
             if "backlogs" not in training.columns:
                 training["backlogs"] = 0
 
-            if (
-                not training.empty
-                and all(column in training.columns for column in features + ["placed"])
-                and training["placed"].value_counts().min() >= 5
-            ):
-                model = RandomForestClassifier(n_estimators=120, random_state=42)
-                scores = cross_val_score(
-                    model,
-                    training[features],
-                    training["placed"],
-                    cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),
-                    scoring="accuracy",
-                    error_score="raise",
-                )
-                if all(math.isfinite(float(score)) for score in scores):
-                    accuracy = float(scores.mean())
-        except Exception:
-            accuracy = None
+            if training.empty or not all(column in training.columns for column in features + ["placed"]):
+                raise ValueError("Placement dataset is empty or missing required benchmark columns.")
+            class_counts = training["placed"].value_counts()
+            if len(class_counts) < 2 or int(class_counts.min()) < 5:
+                raise ValueError("At least five records per placement class are required for 5-fold stratified CV.")
 
-        _cached_cv_accuracy = accuracy
-        return accuracy
+            model = RandomForestClassifier(n_estimators=120, random_state=42)
+            scores = cross_val_score(
+                model,
+                training[features],
+                training["placed"],
+                cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),
+                scoring="accuracy",
+                error_score="raise",
+            )
+            if len(scores) != 5 or not all(math.isfinite(float(score)) for score in scores):
+                raise ValueError("Cross-validation returned incomplete or non-finite scores.")
+
+            accuracy = float(scores.mean())
+            _cached_cv_accuracy = accuracy
+            _set_cross_validation_status({"status": "ready", "accuracy": accuracy, "error": None})
+            return accuracy
+        except Exception as exc:
+            # Do not cache None: a transient data/model failure can be retried after the backoff.
+            _set_cross_validation_status({"status": "unavailable", "accuracy": None, "error": str(exc)[:240]})
+            _ml_logger.warning("Placement RF baseline benchmark unavailable; retry allowed after %.0fs: %s", _CV_RETRY_SECONDS, exc)
+            return None
 
 
 def _evaluate_senior_hiring_calibration(
@@ -443,7 +472,7 @@ def predict_placement(
         priorities=priorities,
         breakdown=breakdown,
         is_estimated=is_estimated,
-        data_source="Hybrid Score: cross-validated Random Forest on 972 synthetic records + Evidence Rubric"
+        data_source="Hybrid readiness estimate: serving Random Forest probability (35%) blended with evidence rubric (65%); subject to eligibility caps"
         if not is_estimated
         else "Evidence Rubric Calibration (Estimated)",
     )

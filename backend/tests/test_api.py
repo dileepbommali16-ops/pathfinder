@@ -2,7 +2,6 @@ import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from backend.api import app
-from backend.ml_engine import get_cross_validation_accuracy
 
 class TestAPIEndpoints(unittest.TestCase):
     def setUp(self):
@@ -14,11 +13,12 @@ class TestAPIEndpoints(unittest.TestCase):
         data = response.json()
         self.assertIn(data.get("status"), ["healthy", "operational", "ok", "online"])
         ml_service = data["ml_service"]
-        accuracy = get_cross_validation_accuracy()
-        self.assertEqual(ml_service["accuracy"], accuracy)
+        self.assertIn(ml_service["benchmark_status"], ["pending", "computing", "ready", "unavailable"])
+        self.assertEqual(ml_service["accuracy"], ml_service["baseline_accuracy"])
+        self.assertEqual(ml_service["accuracy_percent"], ml_service["baseline_accuracy_percent"])
         self.assertEqual(
-            ml_service["accuracy_percent"],
-            round(accuracy * 100, 1) if accuracy is not None else None,
+            ml_service["accuracy_scope"],
+            "dataset_level_random_forest_baseline_only_not_individual_readiness_or_hybrid_pipeline",
         )
         self.assertEqual(
             ml_service["validation_method"],
