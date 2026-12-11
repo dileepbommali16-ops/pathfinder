@@ -388,6 +388,44 @@ def get_user_profile_by_email_or_username(
     return None
 
 
+CREDENTIALS_USER_PREFIX = "usr_c_"
+
+
+def get_user_profile_by_email(email: str, include_cloud: bool = True) -> Optional[Dict[str, Any]]:
+    """
+    Look up a profile by exact email only. Used for verified (OAuth) identities.
+    Never matches username/full_name, and skips device-bound password-less ids
+    so a guest login can't plant a profile that a verified user later inherits.
+    """
+    low = (email or "").strip().lower()
+    if not low or "@" not in low:
+        return None
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT profile_data FROM user_profiles
+            WHERE LOWER(email) = ? AND user_id NOT LIKE ?
+            ORDER BY updated_at DESC LIMIT 1;
+        """, (low, CREDENTIALS_USER_PREFIX + "%"))
+        row = cursor.fetchone()
+        if row and row[0]:
+            try:
+                return json.loads(row[0])
+            except Exception:
+                return None
+
+    if include_cloud:
+        try:
+            from backend.supabase_store import cloud_get_profile_by_email
+            cloud_prof = cloud_get_profile_by_email(low)
+        except Exception:
+            cloud_prof = None
+        if cloud_prof and cloud_prof.get("user_id") and not str(cloud_prof["user_id"]).startswith(CREDENTIALS_USER_PREFIX):
+            save_user_profile(str(cloud_prof["user_id"]), cloud_prof, sync_cloud=False)
+            return cloud_prof
+    return None
+
+
 def _execute_serialized_write(write_fn):
     """Run a SQLite write callable under _db_write_lock with busy/locked backoff."""
     last_err: Optional[Exception] = None

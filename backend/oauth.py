@@ -15,7 +15,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, JSONResponse
 
 from backend.models import UserSession, OAuthUrlsResponse
-from backend.database import get_user_profile_by_email_or_username
+from backend.database import get_user_profile_by_email
 
 logger = logging.getLogger("pathfinder.oauth")
 
@@ -411,7 +411,21 @@ def _provider_error_summary(resp: httpx.Response) -> str:
 
 async def _complete_login(provider: str, username: str, email: str, frontend_base: str, timer: _StepTimer) -> RedirectResponse:
     """Creates a signed student session and a one-time code, then redirects to the frontend."""
-    user_id = f"usr_{secrets.token_hex(6)}"
+    # Stable id for a verified email: reuse the profile this email already owns, else a hash of it.
+    # (Previously a fresh random id each login, which split one student across many rows.)
+    email_norm = (email or "").strip().lower()
+    existing_profile = None
+    try:
+        # Sync SQLite lookup: run in a worker thread so the event loop is never blocked
+        existing_profile = await asyncio.to_thread(get_user_profile_by_email, email_norm)
+    except Exception as exc:
+        logger.warning(f"[oauth:{provider}] profile lookup failed: {type(exc).__name__}")
+    if existing_profile and existing_profile.get("user_id"):
+        user_id = str(existing_profile["user_id"])
+    elif email_norm and "@" in email_norm:
+        user_id = f"usr_{hashlib.sha256(email_norm.encode('utf-8')).hexdigest()[:12]}"
+    else:
+        user_id = f"usr_{secrets.token_hex(6)}"
     token = create_signed_session_token(user_id, username, email, provider)
     session = UserSession(
         user_id=user_id,
@@ -425,13 +439,7 @@ async def _complete_login(provider: str, username: str, email: str, frontend_bas
     _active_sessions[token] = session
     timer.step("session_created")
 
-    is_new_user = False
-    try:
-        # Sync SQLite lookup: run in a worker thread so the event loop is never blocked
-        existing_profile = await asyncio.to_thread(get_user_profile_by_email_or_username, email)
-        is_new_user = existing_profile is None
-    except Exception as exc:
-        logger.warning(f"[oauth:{provider}] profile lookup failed: {type(exc).__name__}")
+    is_new_user = existing_profile is None
     oauth_code = create_one_time_oauth_code(token, is_new_user=is_new_user)
     redirect_url = build_oauth_frontend_redirect(frontend_base, oauth_code=oauth_code)
     timer.step("redirect_built", frontend_base=frontend_base, new_user=is_new_user)

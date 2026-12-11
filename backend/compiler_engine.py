@@ -14,7 +14,7 @@ import asyncio
 import logging
 import re
 import sqlite3
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from weakref import WeakKeyDictionary
 
 import httpx
@@ -122,6 +122,23 @@ def _sqlite_authorizer(action: int, arg1: Optional[str], arg2: Optional[str], db
     return sqlite3.SQLITE_OK
 
 
+def _split_sql_statements(source: str) -> List[str]:
+    """Splits SQL on statement-ending semicolons only (a ';' inside a quoted string stays put)."""
+    statements: List[str] = []
+    buf = ""
+    for ch in source:
+        buf += ch
+        if ch == ";" and sqlite3.complete_statement(buf):
+            stmt = buf.strip().rstrip(";").strip()
+            if stmt:
+                statements.append(stmt)
+            buf = ""
+    tail = buf.strip()
+    if tail:
+        statements.append(tail)
+    return statements
+
+
 async def execute_code_live(
     language: str,
     code: str,
@@ -150,6 +167,13 @@ async def execute_code_live(
         conn: Optional[sqlite3.Connection] = None
         try:
             conn = sqlite3.connect(":memory:")
+            # Memory caps (set before the authorizer, which blocks PRAGMA for user code):
+            # one value/row at most 1 MB, and the whole database at most ~16 MB.
+            conn.execute("PRAGMA max_page_count = 4096")
+            conn.execute("PRAGMA temp_store = MEMORY")
+            if hasattr(conn, "setlimit"):
+                conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 1_000_000)
+                conn.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, MAX_CODE_CHARS + 1024)
             conn.set_authorizer(_sqlite_authorizer)
             steps = 0
 
@@ -162,7 +186,7 @@ async def execute_code_live(
             conn.set_progress_handler(_progress_guard, 1000)
 
             cursor = conn.cursor()
-            statements = [s.strip() for s in source_code.split(";") if s.strip()]
+            statements = _split_sql_statements(source_code)
             output_parts = []
 
             for stmt in statements:

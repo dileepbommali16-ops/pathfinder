@@ -25,13 +25,25 @@ def extract_text_from_pdf(pdf_bytes: bytes) -> str:
         return ""
 
 
+MAX_DOCX_XML_BYTES = 20 * 1024 * 1024
+
+
 def extract_text_from_docx(docx_bytes: bytes) -> str:
     """Extracts all text content from a DOCX zip container without third-party dependencies."""
     try:
         with zipfile.ZipFile(BytesIO(docx_bytes)) as docx_zip:
-            xml_content = docx_zip.read("word/document.xml")
+            # Zip-bomb guard: a few KB of compressed data can expand to gigabytes
+            info = docx_zip.getinfo("word/document.xml")
+            if info.file_size > MAX_DOCX_XML_BYTES:
+                print(f"[DOCX Engine] document.xml too large ({info.file_size} bytes), skipped")
+                return ""
+            with docx_zip.open(info) as fh:
+                xml_content = fh.read(MAX_DOCX_XML_BYTES + 1)
+            if len(xml_content) > MAX_DOCX_XML_BYTES:
+                return ""
             tree = ET.fromstring(xml_content)
-            texts = [node.text for node in tree.iter() if node.tag.endswith("t") and node.text]
+            # Only <w:t> text runs (tag "{namespace}t"), not every tag that happens to end in "t"
+            texts = [node.text for node in tree.iter() if (node.tag == "t" or node.tag.endswith("}t")) and node.text]
             return " ".join(texts).strip()
     except Exception as exc:
         print(f"[DOCX Engine] Text extraction error: {exc}")

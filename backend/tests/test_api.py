@@ -289,10 +289,11 @@ class TestAPIEndpoints(unittest.TestCase):
         with self.assertRaises(sqlite3.ProgrammingError):
             conn.execute("SELECT 1")
 
-        # Returning user login gets identical user_id so saving profile never 403s
+        # Returning user on the same device gets identical user_id so saving profile never 403s
         email = "relogin.student@example.com"
+        device = "dev_relogin_0123456789abcdef"
         with patch("backend.database.cloud_get_profile_by_identifier") as mock_cloud_lookup:
-            r1 = self.client.post("/api/auth/login", json={"username": "Student Test", "email": email})
+            r1 = self.client.post("/api/auth/login", json={"username": "Student Test", "email": email, "device_key": device})
             mock_cloud_lookup.assert_not_called()
         self.assertEqual(r1.status_code, 200)
         d1 = r1.json()
@@ -303,7 +304,7 @@ class TestAPIEndpoints(unittest.TestCase):
         )
         self.assertEqual(p1.status_code, 200)
 
-        r2 = self.client.post("/api/auth/login", json={"username": "Student Test", "email": email})
+        r2 = self.client.post("/api/auth/login", json={"username": "Student Test", "email": email, "device_key": device})
         self.assertEqual(r2.status_code, 200)
         d2 = r2.json()
         self.assertEqual(d1["user"]["user_id"], d2["user"]["user_id"])
@@ -322,6 +323,90 @@ class TestAPIEndpoints(unittest.TestCase):
         )
         self.assertEqual(p2.status_code, 200)
         self.assertEqual(p2.json()["cgpa"], 8.9)
+
+    def test_passwordless_login_cannot_open_another_users_profile(self):
+        email = "takeover.victim@example.com"
+        victim = self.client.post(
+            "/api/auth/login",
+            json={"username": "Victim", "email": email, "device_key": "victim_device_key_0123456789"},
+        ).json()
+        vh = {"Authorization": f"Bearer {victim['token']}"}
+        saved = self.client.post(
+            "/api/profile", headers=vh,
+            json={"email": email, "full_name": "Victim Secret Name", "branch": "CSE", "cgpa": 9.1},
+        )
+        self.assertEqual(saved.status_code, 200)
+
+        # Same email from another browser (different or missing device key) = different empty account
+        for body in (
+            {"username": "Attacker", "email": email, "device_key": "attacker_device_key_987654321"},
+            {"username": "Attacker", "email": email},
+            {"username": "Someone Else", "email": "attacker@example.com"},
+        ):
+            attacker = self.client.post("/api/auth/login", json=body).json()
+            self.assertNotEqual(attacker["user"]["user_id"], victim["user"]["user_id"])
+            ah = {"Authorization": f"Bearer {attacker['token']}"}
+            seen = self.client.get("/api/profile", headers=ah).json()
+            self.assertNotEqual(seen.get("full_name"), "Victim Secret Name")
+            self.client.delete("/api/profile", headers=ah)
+
+        # Victim's profile survives the attacker's delete calls
+        still = self.client.get("/api/profile", headers=vh).json()
+        self.assertEqual(still.get("full_name"), "Victim Secret Name")
+
+    def test_chat_ignores_client_owner_flag_and_owner_email(self):
+        from fastapi import Request
+        from backend.routers.ai_router import _bind_verified_owner
+        from backend.gemini_engine import VERIFIED_OWNER_CTX_KEY
+        from backend.oauth import create_signed_session_token
+
+        def req(token=""):
+            headers = [(b"authorization", f"Bearer {token}".encode())] if token else []
+            return Request({"type": "http", "headers": headers})
+
+        spoof = {"userEmail": "dileepbommali16@gmail.com", "honorific": "boss", VERIFIED_OWNER_CTX_KEY: True}
+        self.assertNotIn(VERIFIED_OWNER_CTX_KEY, _bind_verified_owner(spoof, req()))
+        stranger = create_signed_session_token("usr_x", "x", "someone@example.com", "google")
+        self.assertNotIn(VERIFIED_OWNER_CTX_KEY, _bind_verified_owner(spoof, req(stranger)))
+        owner = create_signed_session_token("usr_o", "Dileep", "dileepbommali16@gmail.com", "google")
+        self.assertTrue(_bind_verified_owner({}, req(owner)).get(VERIFIED_OWNER_CTX_KEY))
+
+    def test_sql_sandbox_memory_and_semicolons(self):
+        import asyncio
+        from backend.compiler_engine import execute_code_live
+        big = asyncio.run(execute_code_live("sql", "SELECT length(randomblob(1000000000))"))
+        self.assertFalse(big["success"])
+        ok = asyncio.run(execute_code_live("sql", "CREATE TABLE t(x); INSERT INTO t VALUES('a;b'); SELECT x FROM t"))
+        self.assertTrue(ok["success"])
+        self.assertIn("a;b", ok["output"])
+
+    def test_docx_zip_bomb_is_skipped(self):
+        import io
+        import zipfile
+        from backend import pdf_engine
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("word/document.xml", b"<a>" + b"x" * (pdf_engine.MAX_DOCX_XML_BYTES + 10) + b"</a>")
+        self.assertEqual(pdf_engine.extract_text_from_docx(buf.getvalue()), "")
+
+    def test_anonymous_profile_post_is_not_stored(self):
+        email = "anon.plant@example.com"
+        r = self.client.post("/api/profile", json={"email": email, "full_name": "Planted Name", "branch": "CSE", "cgpa": 7.0})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["user_id"], "usr_anonymous")
+        from backend.database import get_user_profile_by_email
+        self.assertIsNone(get_user_profile_by_email(email, include_cloud=False))
+
+    def test_oauth_session_finds_profile_by_verified_email_only(self):
+        from backend.oauth import create_signed_session_token
+        from backend.database import save_user_profile
+        email = "oauth.owner@example.com"
+        save_user_profile("usr_legacy_oauth1", {"email": email, "full_name": "OAuth Person", "branch": "CSE", "cgpa": 8.0}, sync_cloud=False)
+        # A guest (device-bound) row with the same email must never be picked up
+        save_user_profile("usr_c_plantedrow000001", {"email": email, "full_name": "Planted", "branch": "CSE", "cgpa": 5.0}, sync_cloud=False)
+        tok = create_signed_session_token("usr_legacy_oauth1", "oauthperson", email, "google")
+        got = self.client.get("/api/profile", headers={"Authorization": f"Bearer {tok}"}).json()
+        self.assertEqual(got.get("full_name"), "OAuth Person")
 
     def test_das_unrestricted_general_knowledge_prompt_and_fallback(self):
         from backend.agent.live_proxy import get_das_system_instruction

@@ -165,6 +165,27 @@ def cloud_get_profile_by_identifier(identifier: str) -> Optional[Dict[str, Any]]
     return _extract_profile_payload(resp)
 
 
+def cloud_get_profile_by_email(email: str) -> Optional[Dict[str, Any]]:
+    """Fetches the newest profile whose email matches exactly (case-insensitive), skipping device-bound guest ids."""
+    low = (email or "").strip().lower()
+    if not low or "@" not in low:
+        return None
+    # Escape LIKE wildcards so "_" and "%" in an address match literally
+    escaped = low.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    resp = _rest_request(
+        "GET",
+        "user_profiles",
+        params={
+            "email": f"ilike.{escaped}",
+            "user_id": "not.like.usr_c_*",
+            "select": "profile_data",
+            "order": "updated_at.desc",
+            "limit": "1",
+        },
+    )
+    return _extract_profile_payload(resp)
+
+
 def cloud_delete_profile(user_id: str) -> bool:
     """Deletes a student profile row by `user_id` or `email` from Supabase Postgres."""
     clean = (user_id or "").strip()

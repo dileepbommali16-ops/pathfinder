@@ -36,6 +36,7 @@ from backend.security import (
     get_session_or_client_key,
     sanitize_user_input,
     validate_pdf_upload,
+    MAX_RESUME_FILE_SIZE,
 )
 from backend.reliability import gemini_circuit_breaker
 from backend.gemini_engine import (
@@ -43,7 +44,8 @@ from backend.gemini_engine import (
     stream_chat_with_mentor,
     generate_structured_ai,
     generate_strict_json_evaluation,
-    generate_smart_fallback_reply
+    generate_smart_fallback_reply,
+    VERIFIED_OWNER_CTX_KEY,
 )
 from backend.data_service import get_cohort_analytics_data
 from backend.pdf_engine import extract_resume_text
@@ -55,6 +57,27 @@ from backend.resume_auditor import (
 ai_router = APIRouter(tags=["AI Mentor & Coaching"])
 
 
+def _bind_verified_owner(user_context: Any, request: Request) -> Dict[str, Any]:
+    """
+    Copies the client's page context and marks it as the owner only when the request carries a
+    valid signed (OAuth) session for the owner's email. A flag sent by the client is dropped.
+    """
+    ctx: Dict[str, Any] = dict(user_context) if isinstance(user_context, dict) else {}
+    ctx.pop(VERIFIED_OWNER_CTX_KEY, None)
+    auth = request.headers.get("authorization") or ""
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if token:
+        try:
+            from backend.oauth import verify_signed_session_token
+            from backend.owner_profile import is_owner_user
+            sess = verify_signed_session_token(token)
+            if sess and sess.email and is_owner_user(email=sess.email.strip().lower()):
+                ctx[VERIFIED_OWNER_CTX_KEY] = True
+        except Exception:
+            pass
+    return ctx
+
+
 @ai_router.post("/api/chat")
 @ai_router.post("/api/ai/chat")
 async def chat_endpoint(request_body: ChatRequest, request: Request):
@@ -62,7 +85,10 @@ async def chat_endpoint(request_body: ChatRequest, request: Request):
     AI Career Coach conversation endpoint with session-isolated rate-limiting,
     campus NAT burst headroom, circuit breaker protection, and grounded fallbacks.
     """
-    user_context = getattr(request_body, "user_context", None) or getattr(request_body, "page_context", None) or {}
+    user_context = _bind_verified_owner(
+        getattr(request_body, "user_context", None) or getattr(request_body, "page_context", None) or {},
+        request,
+    )
     raw_history = getattr(request_body, "chat_history", None) or getattr(request_body, "history", None) or []
     active_tab = getattr(request_body, "active_tab", None) or (user_context.get("active_tab") if isinstance(user_context, dict) else None)
     profile = getattr(request_body, "profile", None)
@@ -159,7 +185,10 @@ async def chat_stream_endpoint(request_body: ChatRequest, request: Request):
         raise HTTPException(status_code=429, detail="Too many streaming requests.")
 
     sanitized_message = sanitize_user_input(request_body.message, max_length=2000)
-    user_context = getattr(request_body, "user_context", None) or getattr(request_body, "page_context", None) or {}
+    user_context = _bind_verified_owner(
+        getattr(request_body, "user_context", None) or getattr(request_body, "page_context", None) or {},
+        request,
+    )
     raw_history = getattr(request_body, "chat_history", None) or getattr(request_body, "history", None) or []
     active_tab = getattr(request_body, "active_tab", None) or (user_context.get("active_tab") if isinstance(user_context, dict) else None)
     profile = getattr(request_body, "profile", None)
@@ -332,7 +361,8 @@ async def resume_endpoint(
         pdf_bytes = None
         extracted_text = ""
         if file is not None:
-            pdf_bytes = await file.read()
+            # Read at most limit+1 bytes so an oversized upload is refused without loading it whole
+            pdf_bytes = await file.read(MAX_RESUME_FILE_SIZE + 1)
             validate_pdf_upload(file.filename or "resume.pdf", pdf_bytes)
             extracted_text = await asyncio.to_thread(
                 extract_resume_text,

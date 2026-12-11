@@ -14,7 +14,7 @@ from backend.data_service import compute_cohort_benchmark
 from backend.ml_engine import predict_placement
 from backend.database import (
     get_user_profile_by_id,
-    get_user_profile_by_email_or_username,
+    get_user_profile_by_email,
     save_user_profile,
 )
 from backend.logging_config import logger
@@ -75,12 +75,14 @@ def get_profile(
         if db_profile:
             return StudentProfile(**db_profile)
 
-    # Fallback lookup by authenticated user's own email or username in SQL database
-    lookup_id = (user.email if user.email and user.email != "candidate@pathfinder.ai" else None) or user.username
-    if lookup_id and lookup_id != "candidate@pathfinder.ai":
-        db_profile = get_user_profile_by_email_or_username(lookup_id)
-        if db_profile:
-            return StudentProfile(**db_profile)
+    # Email fallback only for verified identities (Google/GitHub). Password-less logins can't
+    # prove they own an email, so they only ever see the profile stored under their own id.
+    if user.auth_provider in ("google", "github"):
+        verified_email = (user.email or "").strip().lower()
+        if verified_email and verified_email != "candidate@pathfinder.ai":
+            db_profile = get_user_profile_by_email(verified_email)
+            if db_profile:
+                return StudentProfile(**db_profile)
 
     # In-memory session fallback
     if target_key and target_key in _user_profiles:
@@ -146,19 +148,24 @@ def update_profile(profile: StudentProfile, user: UserSession = Depends(get_curr
         )
 
     # 2. Server-side calculations & normalization
-    target_key = user.user_id if user.is_authenticated else (profile.user_id or profile.email or "usr_anonymous")
-    profile.user_id = target_key
-    profile.backlogs = profile.active_backlogs
     multiplier = profile.cgpa_formula_multiplier or 9.5
+    profile.backlogs = profile.active_backlogs
     profile.percentage = round(profile.cgpa * multiplier, 1)
+
+    # Logged-out visitors get the computed profile back but nothing is stored: otherwise anyone
+    # could write a profile under someone else's email, and all guests would share one row.
+    if not user.is_authenticated:
+        profile.user_id = "usr_anonymous"
+        return profile
+
+    target_key = user.user_id
+    profile.user_id = target_key
 
     # 3. Persist to SQL Database
     save_user_profile(target_key, profile.model_dump())
 
-    # Keep memory caches synced strictly by unique user_id / normalized email (never display name!)
+    # Keep memory cache keyed strictly by the session's own user_id
     _user_profiles[target_key] = profile
-    if profile.email:
-        _user_profiles[profile.email.strip().lower()] = profile
 
     return profile
 
@@ -183,8 +190,6 @@ def delete_profile(
     deleted = UserRepository.delete(target)
     if target in _user_profiles:
         del _user_profiles[target]
-    if user.email in _user_profiles:
-        del _user_profiles[user.email]
     return {"status": "deleted" if deleted else "not_found", "target": target}
 
 

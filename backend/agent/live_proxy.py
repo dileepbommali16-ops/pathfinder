@@ -1675,11 +1675,15 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             if client_turn_id > 0 and active_client_turn_id > client_turn_id:
                 return
             try:
-                from backend.gemini_engine import chat_with_mentor, generate_smart_fallback_reply
+                from backend.gemini_engine import chat_with_mentor, generate_smart_fallback_reply, VERIFIED_OWNER_CTX_KEY
                 from backend.routers.voice_routes import synthesize_puck_pcm
 
                 ctx_for_chat = dict(latest_page_context or {})
                 ctx_for_chat["honorific"] = _honorific_label(user_role)
+                # user_role is resolved server-side from a verified token; never trust a client flag
+                ctx_for_chat.pop(VERIFIED_OWNER_CTX_KEY, None)
+                if user_role == "boss":
+                    ctx_for_chat[VERIFIED_OWNER_CTX_KEY] = True
                 if user_email:
                     ctx_for_chat.setdefault("userEmail", user_email)
 
@@ -3078,7 +3082,16 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 if post_tool_watchdog_task and not post_tool_watchdog_task.done():
                                     post_tool_watchdog_task.cancel()
 
-                                async def _post_tool_watchdog():
+                                # Bind this tool call's values now: the loop reassigns these names on the next
+                                # tool call, and a late-binding closure would read the newer call's values.
+                                async def _post_tool_watchdog(
+                                    tool_turn_before=tool_turn_before,
+                                    tool_dispatch_seq=tool_dispatch_seq,
+                                    tool_client_id=tool_client_id,
+                                    tool_user_query=tool_user_query,
+                                    summary_text=summary_text,
+                                    watched_sess=active_sess,
+                                ):
                                     await asyncio.sleep(3.2)
                                     if (
                                         websocket.client_state == WebSocketState.DISCONNECTED
@@ -3092,7 +3105,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                     live_logger.warning(
                                         f"[DAS Live Proxy] Post-tool silent 3.2s (seq={tool_dispatch_seq}); delivering spoken summary via REST + Puck."
                                     )
-                                    await close_live_session(active_sess)
+                                    await close_live_session(watched_sess)
                                     rescue_query = tool_user_query or "Explain clearly what just opened or executed on screen."
                                     await _deliver_fallback_turn(
                                         rescue_query,

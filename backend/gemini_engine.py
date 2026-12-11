@@ -29,7 +29,6 @@ from backend.site_knowledge import (
     get_builder_ecosystem_guide,
     answer_builder_or_monitor_question,
 )
-from backend.owner_profile import is_owner_user
 from backend.data_service import (
     execute_data_tool,
     get_projects
@@ -366,6 +365,9 @@ def _extract_remembered_guest_name(
     return ""
 
 
+VERIFIED_OWNER_CTX_KEY = "__server_verified_owner"
+
+
 def _resolve_verified_honorific(
     profile: Optional[Any] = None,
     page_context: Optional[Dict[str, Any]] = None,
@@ -384,7 +386,9 @@ def _resolve_verified_honorific(
 
     user_email = str(ctx.get("userEmail") or p_dict.get("email") or "").strip().lower()
     user_name = str(ctx.get("userName") or p_dict.get("full_name") or p_dict.get("username") or "").strip()
-    if is_owner_user(email=user_email, username=user_name):
+    # Boss only when the server itself verified the owner (signed session). The email/name in the
+    # request body and profile are typed by the client, so they alone never unlock Boss.
+    if ctx.get(VERIFIED_OWNER_CTX_KEY) is True:
         return "Boss"
 
     raw_hon = str(ctx.get("honorific") or "").strip().lower()

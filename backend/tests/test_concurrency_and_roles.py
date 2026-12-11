@@ -11,7 +11,7 @@ if str(ROOT_DIR) not in sys.path:
 from fastapi.testclient import TestClient  # noqa: E402
 from backend.api import app  # noqa: E402
 from backend.owner_profile import is_owner_user  # noqa: E402
-from backend.gemini_engine import generate_smart_fallback_reply, _resolve_verified_honorific  # noqa: E402
+from backend.gemini_engine import generate_smart_fallback_reply, _resolve_verified_honorific, VERIFIED_OWNER_CTX_KEY  # noqa: E402
 
 
 class TestConcurrencyAndRoleSecurity(unittest.TestCase):
@@ -44,15 +44,17 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
             ),
             "Madam",
         )
+        # Owner email typed by the client is NOT enough for Boss (anyone can type it)
         self.assertEqual(
             _resolve_verified_honorific(
-                page_context={"honorific": "sir", "userEmail": "dileepbommali16@gmail.com"}
+                page_context={"honorific": "boss", "userEmail": "dileepbommali16@gmail.com", "userName": "Dileep Bommali"}
             ),
-            "Boss",
+            "Sir",
         )
+        # Boss only when the server marked the context as a verified owner session
         self.assertEqual(
             _resolve_verified_honorific(
-                page_context={"honorific": "sir", "userEmail": "dileepbommali16-ops@users.noreply.github.com", "userName": "dileepbommali16-ops"}
+                page_context={"honorific": "sir", "userEmail": "dileepbommali16@gmail.com", VERIFIED_OWNER_CTX_KEY: True}
             ),
             "Boss",
         )
@@ -238,7 +240,7 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
         self.assertEqual(PREFERRED_MODELS_ORDER[0], "gemini-3.1-flash-lite")
         self.assertIn("gemini-3-flash-preview", PREFERRED_MODELS_ORDER[:3])
 
-        boss_ctx = {"userEmail": "dileepbommali16@gmail.com", "honorific": "Boss"}
+        boss_ctx = {"userEmail": "dileepbommali16@gmail.com", "honorific": "Boss", VERIFIED_OWNER_CTX_KEY: True}
         first_hi = generate_smart_fallback_reply("hello das", history=[], page_context=boss_ctx)
         self.assertEqual(first_hi, "Hi Boss! What can I do for you?")
 

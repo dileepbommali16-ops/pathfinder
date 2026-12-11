@@ -6,6 +6,8 @@
  * - 401 interception: clean logout and redirect event
  */
 
+import { getDeviceKey } from "./auth";
+
 export const PROD_BACKEND_URL = "https://pathfinder-backend-sg.onrender.com";
 
 export const getApiBase = () => {
@@ -241,7 +243,7 @@ export const api = {
     fetchWithTimeout(url, { ...options, method: "DELETE" }, timeoutMs),
 
   login: async (username, email) => {
-    const resp = await api.post("/api/auth/login", { username, email });
+    const resp = await api.post("/api/auth/login", { username, email, device_key: getDeviceKey() });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({ detail: "Login failed" }));
       throw new Error(err.detail || "Authentication error");

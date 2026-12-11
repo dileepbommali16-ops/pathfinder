@@ -65,6 +65,7 @@ import { Footer } from "@/components/dashboard/Footer";
 import { DAS_LAYOUT, DasLayoutMode } from "@/agent/AgentLayout";
 import { SlideTransitionBar, WORKSPACE_SLIDES } from "@/components/ui/TitaniumPrimitives";
 import { toast } from "sonner";
+import { getDeviceKey } from "@/lib/auth";
 
 export interface HomeProps {
   initialTab?: TabId;
@@ -1337,7 +1338,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ username: user.username, email: user.email }),
+              body: JSON.stringify({ username: user.username, email: user.email, device_key: getDeviceKey() }),
             },
             4500
           );

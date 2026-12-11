@@ -5,7 +5,10 @@ and protected administrative telemetry.
 """
 
 import os
+import re
+import hmac
 import time
+import hashlib
 import secrets
 from typing import Optional
 from fastapi import APIRouter, Request, HTTPException, Header, Depends
@@ -21,6 +24,7 @@ from backend.security import (
 )
 from backend.oauth import _active_sessions, verify_signed_session_token, revoke_signed_session_token
 from backend.data_service import get_placement_df
+from backend.database import CREDENTIALS_USER_PREFIX
 from backend.logging_config import logger
 
 auth_router = APIRouter(tags=["Authentication & Sessions"])
@@ -86,6 +90,20 @@ def require_admin(user: UserSession = Depends(require_authenticated)) -> UserSes
     return user
 
 
+_DEVICE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
+
+
+def _credentials_user_id(email_norm: str, device_key: Optional[str]) -> str:
+    """Device-bound id for password-less logins; random (one-off) when no valid device key is sent."""
+    key = (device_key or "").strip()
+    if not email_norm or email_norm == "candidate@pathfinder.ai" or not _DEVICE_KEY_RE.match(key):
+        return f"{CREDENTIALS_USER_PREFIX}{secrets.token_hex(8)}"
+    from backend.config.settings import get_settings
+    secret = (get_settings().jwt_secret or "").encode("utf-8")
+    digest = hmac.new(secret, f"{email_norm}|{key}".encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{CREDENTIALS_USER_PREFIX}{digest[:20]}"
+
+
 @auth_router.post("/api/auth/login", response_model=LoginResponse)
 def login_endpoint(payload: LoginRequest, request: Request):
     """Enforces login rate limiting, bot protection, and creates authenticated user session."""
@@ -117,7 +135,6 @@ def login_endpoint(payload: LoginRequest, request: Request):
     configured_key = os.getenv("ADMIN_KEY", "").strip()
     is_admin = False
     if configured_key and admin_header:
-        import hmac
         if hmac.compare_digest(admin_header, configured_key):
             is_admin = True
     elif not configured_key and os.getenv("ENVIRONMENT", "development") in ("development", "test") and not os.getenv("RENDER") and not os.getenv("VERCEL"):
@@ -127,20 +144,12 @@ def login_endpoint(payload: LoginRequest, request: Request):
         )
     role = "admin" if is_admin else "student"
     email_norm = (email or "").strip().lower()
-    stable_user_id = None
-    if email_norm and email_norm != "candidate@pathfinder.ai":
-        try:
-            from backend.database import get_user_profile_by_email_or_username
-            existing_db_profile = get_user_profile_by_email_or_username(email_norm, include_cloud=False)
-            if existing_db_profile and existing_db_profile.get("user_id") and str(existing_db_profile.get("user_id")) != "usr_anonymous":
-                stable_user_id = str(existing_db_profile["user_id"])
-        except Exception:
-            stable_user_id = None
-        if not stable_user_id:
-            import hashlib
-            stable_user_id = f"usr_{hashlib.sha256(email_norm.encode('utf-8')).hexdigest()[:12]}"
-    else:
-        stable_user_id = f"usr_{secrets.token_hex(6)}"
+    # This login has no password, so an email alone must never unlock an existing account.
+    # A returning student keeps their profile only from the same browser: the client sends a
+    # random device_key it stores locally, and the id is an HMAC of email + that key.
+    # Anyone typing the same email elsewhere gets a different, empty profile.
+    # Verified identities (Google/GitHub OAuth) use a separate id space (see oauth._complete_login).
+    stable_user_id = _credentials_user_id(email_norm, payload.device_key)
 
     session = UserSession(
         user_id=stable_user_id,

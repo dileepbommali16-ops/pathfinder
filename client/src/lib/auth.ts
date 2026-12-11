@@ -618,3 +618,24 @@ export function initAuthMode(): HonorificTitle {
   localStorage.setItem("das_honorific_override", "Guest");
   return "Guest";
 }
+
+const DEVICE_KEY_STORAGE = "pathfinder_device_key";
+
+/**
+ * Random secret kept only in this browser. Email login has no password, so the backend ties a
+ * returning student's saved profile to email + this key: the same email typed on another device
+ * starts a fresh, empty profile instead of opening someone else's. Never cleared on logout.
+ */
+export function getDeviceKey(): string {
+  try {
+    const existing = localStorage.getItem(DEVICE_KEY_STORAGE);
+    if (existing && /^[A-Za-z0-9_-]{16,128}$/.test(existing)) return existing;
+    const bytes = new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    const key = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem(DEVICE_KEY_STORAGE, key);
+    return key;
+  } catch {
+    return "";
+  }
+}

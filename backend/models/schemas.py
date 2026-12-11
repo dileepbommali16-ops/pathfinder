@@ -265,6 +265,11 @@ class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=64)
     email: Optional[str] = Field(None, max_length=128)
     honeypot: Optional[str] = Field(None, description="Honeypot anti-bot trap")
+    device_key: Optional[str] = Field(
+        None,
+        max_length=128,
+        description="Random secret kept in this browser; ties a password-less login to this device only",
+    )
 
 
 class WebhookPayload(BaseModel):
