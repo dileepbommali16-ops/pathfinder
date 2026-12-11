@@ -92,7 +92,9 @@ def get_cross_validation_accuracy(force_refresh: bool = False) -> Optional[float
             return float(_cached_cv_accuracy)
 
         now = time.monotonic()
-        if not force_refresh and now - _cv_last_attempt_at < _CV_RETRY_SECONDS:
+        # 0.0 means "never attempted". time.monotonic() can be under 60s right after a
+        # container/CI runner boots, so don't treat the sentinel as a recent attempt.
+        if not force_refresh and _cv_last_attempt_at > 0.0 and now - _cv_last_attempt_at < _CV_RETRY_SECONDS:
             return None
 
         _cv_last_attempt_at = now
