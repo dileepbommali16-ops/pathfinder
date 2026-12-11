@@ -472,7 +472,7 @@ def predict_placement(
         priorities=priorities,
         breakdown=breakdown,
         is_estimated=is_estimated,
-        data_source="Hybrid readiness estimate: serving Random Forest probability (35%) blended with evidence rubric (65%); subject to eligibility caps"
+        data_source="Hybrid Score readiness estimate: serving Random Forest probability (35%) blended with evidence rubric (65%); subject to eligibility caps"
         if not is_estimated
         else "Evidence Rubric Calibration (Estimated)",
     )
