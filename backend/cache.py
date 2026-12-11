@@ -9,7 +9,6 @@ import threading
 from typing import Any, Dict, Optional, Callable
 from functools import wraps
 import hashlib
-import json
 
 from backend.logging_config import logger
 

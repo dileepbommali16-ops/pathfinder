@@ -3,7 +3,6 @@ APIs & Communication: Export & Report Generation Router
 Handles PDF analytics generation, CSV cohort data streaming, and ATS resume PDF export.
 """
 
-import io
 import re
 import logging
 from typing import Optional, Dict, Any

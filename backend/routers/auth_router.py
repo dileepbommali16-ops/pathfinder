@@ -7,7 +7,7 @@ and protected administrative telemetry.
 import os
 import time
 import secrets
-from typing import Optional, Dict, Any
+from typing import Optional
 from fastapi import APIRouter, Request, HTTPException, Header, Depends
 
 from backend.models import UserSession, LoginRequest, LoginResponse
@@ -16,7 +16,6 @@ from backend.security import (
     get_client_ip,
     get_session_or_client_key,
     sanitize_user_input,
-    require_role,
     log_admin_action,
     check_bot_protection
 )

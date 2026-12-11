@@ -9,7 +9,7 @@ import json
 import asyncio
 import logging
 from typing import Optional, Dict, Any, List, Tuple
-from fastapi import APIRouter, Request, HTTPException, Depends, UploadFile, File, Form
+from fastapi import APIRouter, Request, HTTPException, UploadFile, File, Form
 from fastapi.responses import StreamingResponse
 
 logger = logging.getLogger("pathfinder.ai")
@@ -19,7 +19,6 @@ from backend.models import (
     Roadmap,
     CohortInsight,
     ResumeFeedback,
-    UserSession,
     StudentProfile,
     DefenseEvaluationRequest,
     DefenseEvaluationResult,
@@ -47,7 +46,7 @@ from backend.gemini_engine import (
     generate_smart_fallback_reply
 )
 from backend.data_service import get_cohort_analytics_data
-from backend.pdf_engine import extract_text_from_pdf, extract_resume_text
+from backend.pdf_engine import extract_resume_text
 from backend.resume_auditor import (
     analyze_resume_deterministically,
     merge_with_deterministic_audit,

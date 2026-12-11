@@ -6,7 +6,7 @@ Powers Dashboard, Branch views, Skills views, and AI Agent tools.
 
 import json
 from pathlib import Path
-from typing import Dict, List, Any, Optional, Union
+from typing import Dict, List, Any, Optional
 import pandas as pd
 from pydantic import BaseModel, Field
 
@@ -540,7 +540,6 @@ def get_skills_deep_analytics(year: Optional[int] = 2026, branch: Optional[str] 
 
     df = filter_records(year=year, branch=branch, gender="All", skill="All")
     baseline_placement_rate = round((df["placed"].sum() / len(df)) * 100.0, 1) if not df.empty else 75.0
-    skills_config = {s["name"]: s for s in get_skills()}
 
     skill_rows = []
     if not df.empty:

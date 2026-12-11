@@ -1,7 +1,6 @@
 import os
 import re
 import time
-import base64
 import threading
 from typing import Dict, List
 

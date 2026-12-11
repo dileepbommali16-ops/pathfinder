@@ -7,7 +7,6 @@ Never fabricates fake green scores when a repository is small or GitHub is unrea
 
 import os
 import re
-import math
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
 from urllib.parse import urlparse

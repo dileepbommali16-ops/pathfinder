@@ -10,7 +10,7 @@ For any other user, only OWNER_PUBLIC_BIO below may be shared.
 """
 
 import os
-from typing import Optional, Dict, Any
+from typing import Optional, Any
 
 OWNER_PROFILE = {
     "full_name": "Dileep Bommali",

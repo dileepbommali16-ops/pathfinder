@@ -58,7 +58,7 @@ function verifySignedSessionEmail(authHeader = "") {
     const provided = Buffer.from(sig, "base64url");
     if (expected.length !== provided.length || !crypto.timingSafeEqual(expected, provided)) return "";
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf-8"));
-    if (!payload || typeof payload !== "object" || (payload.exp && Number(payload.exp) < Date.now() / 1000)) {
+    if (!payload || typeof payload !== "object" || !payload.exp || Number(payload.exp) < Date.now() / 1000) {
       return "";
     }
     return String(payload.eml || "").trim().toLowerCase();
@@ -163,14 +163,11 @@ function resolveHonorific(pageContext = {}, verifiedEmail = "") {
   const isOwnerName = (n) =>
     ["dileepbommali16-ops", "dileepbommali16", "dileep bommali", "bommali dileep", "dileep das"].includes(n) ||
     (n === "dileep" && (!email || email.includes("dileep") || email.endsWith("@github.local") || email.endsWith("@users.noreply.github.com")));
-  if (OWNER_EMAIL) {
-    if (JWT_SECRET) {
-      if (isOwnerEmail(verifiedEmail)) return "Boss";
-    } else if (isOwnerEmail(email) || isOwnerName(userName)) {
-      return "Boss";
-    }
-  }
-  if (isOwnerEmail(email) || (!email.startsWith("guest@") && email !== "guest@pathfinder.ai" && isOwnerName(userName))) {
+  // Owner ("Boss") status must come from a server-verified session when signing is configured;
+  // client-supplied pageContext email/name can be forged by anyone.
+  if (JWT_SECRET) {
+    if (isOwnerEmail(verifiedEmail)) return "Boss";
+  } else if (isOwnerEmail(email) || (!email.startsWith("guest@") && email !== "guest@pathfinder.ai" && isOwnerName(userName))) {
     return "Boss";
   }
   if (
@@ -248,12 +245,64 @@ function buildSystemPrompt(honorific, activeTab, profile = {}, pageContext = {},
     .join("\n");
 }
 
+
+// --- Request guard: same-origin browser calls only + best-effort per-IP rate limit ---
+const RATE_WINDOW_MS = 60000;
+const rateBuckets = new Map();
+
+function isSameOriginRequest(request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    const originUrl = new URL(origin);
+    const requestUrl = new URL(request.url);
+    return originUrl.protocol === "https:" && originUrl.host.toLowerCase() === requestUrl.host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function isRateLimited(request, maxPerWindow) {
+  const ip = (request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for") || "unknown")
+    .split(",")[0]
+    .trim();
+  const now = Date.now();
+  if (rateBuckets.size > 5000) {
+    for (const [k, v] of rateBuckets) if (v.reset <= now) rateBuckets.delete(k);
+  }
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || bucket.reset <= now) {
+    rateBuckets.set(ip, { count: 1, reset: now + RATE_WINDOW_MS });
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > maxPerWindow;
+}
+
+function guardRequest(request, maxPerWindow) {
+  if (!isSameOriginRequest(request)) {
+    return Response.json(
+      { status: "forbidden", detail: "Same-origin request required." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  if (isRateLimited(request, maxPerWindow)) {
+    return Response.json(
+      { status: "rate_limited", detail: "Too many requests. Please slow down." },
+      { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } }
+    );
+  }
+  return null;
+}
+
 export async function OPTIONS() {
   return new Response(null, { status: 204 });
 }
 
 export async function POST(request) {
   try {
+    const blocked = guardRequest(request, 30);
+    if (blocked) return blocked;
     const body = await request.json().catch(() => ({}));
     const message = String(body?.message || "").trim().slice(0, 2000);
     if (!message) {

@@ -12,13 +12,11 @@ Implements modern enterprise FastAPI architecture across all 7 engineering pilla
 
 import asyncio
 import os
-import sys
 import time
 from contextlib import asynccontextmanager
-from pathlib import Path
-from typing import Optional, Dict, Any, List
+from typing import Dict, Any
 
-from fastapi import FastAPI, Request, Response, HTTPException, status, Body, Depends
+from fastapi import FastAPI, Request, HTTPException, Body, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
@@ -38,32 +36,17 @@ from backend.exceptions import (
 
 # 2. Performance & Caching
 from backend.cache import cache
-from backend.reliability import (
-    gemini_circuit_breaker,
-    oauth_circuit_breaker
-)
 
 # 3. Security
 from backend.security import (
     SECURITY_HEADERS,
     get_client_ip,
-    rate_limiter,
-    ai_budget_manager,
-    sanitize_user_input,
-    validate_pdf_upload,
-    require_role
+    rate_limiter
 )
 
 # 4. Database & Repositories
 from backend.database import (
-    init_database,
-    get_db_connection,
-    DB_PATH,
-    get_user_profile_by_id,
-    get_user_profile_by_email_or_username,
-    save_user_profile,
-    delete_user_profile,
-    query_cohort_paginated
+    init_database
 )
 
 # 5. Core Services
@@ -73,47 +56,24 @@ from backend.data_service import (
     get_skills,
     get_projects,
     get_branches,
-    get_cohort_analytics_data,
-    get_branch_deep_analytics,
-    get_skills_deep_analytics,
-    compute_cohort_benchmark,
     warm_up_data_caches
 )
-from backend.ml_engine import predict_placement, get_cross_validation_accuracy
-from backend.gemini_engine import chat_with_mentor, generate_structured_ai
-from backend.pdf_engine import extract_text_from_pdf, generate_analytics_pdf, generate_resume_pdf
+from backend.ml_engine import get_cross_validation_accuracy
 
 # 6. Models
 from backend.models import (
-    StudentProfile,
-    PredictionResult,
-    ReadinessAuditResult,
-    Roadmap,
-    CohortInsight,
-    ResumeFeedback,
-    ChatRequest,
-    UserSession,
-    LoginRequest,
-    LoginResponse,
-    OAuthUrlsResponse,
-    SkillGapAnalysis,
-    SkillGapItem
+    UserSession
 )
 
 # 7. OAuth Store
 from backend.oauth import (
-    _active_sessions,
-    oauth_router,
-    verify_signed_session_token,
-    revoke_signed_session_token
+    oauth_router
 )
 
 # 8. Modular Routers
 from backend.routers.health_router import health_router
 from backend.routers.auth_router import (
     auth_router,
-    get_current_user,
-    require_authenticated,
     require_admin
 )
 from backend.routers.profile_router import profile_router

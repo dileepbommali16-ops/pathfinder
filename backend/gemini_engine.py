@@ -10,7 +10,6 @@ import asyncio
 import logging
 import urllib.request
 import urllib.error
-import httpx
 import difflib
 from pathlib import Path
 from typing import Optional, Dict, Any, Type, List
@@ -21,8 +20,7 @@ from backend.models import (
     StudentProfile,
     Roadmap,
     CohortInsight,
-    ResumeFeedback,
-    ChatMessage
+    ResumeFeedback
 )
 from backend.site_knowledge import (
     get_site_knowledge_context,
@@ -127,7 +125,6 @@ def promote_gemini_model(model: str):
 
 def deprioritize_gemini_model(model: str):
     """Moves a temporarily overloaded model (503/429) to the back of the queue."""
-    global _validated_gemini_models
     if _validated_gemini_models and model in _validated_gemini_models and len(_validated_gemini_models) > 1:
         _validated_gemini_models.remove(model)
         _validated_gemini_models.append(model)

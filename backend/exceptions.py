@@ -5,7 +5,7 @@ consistent API envelope wrappers for resilient communication.
 """
 
 from datetime import datetime, timezone
-from typing import Any, Dict, Generic, Optional, TypeVar
+from typing import Any, Generic, Optional, TypeVar
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field

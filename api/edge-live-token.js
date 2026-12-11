@@ -72,6 +72,29 @@ function isSameOriginRequest(request) {
   }
 }
 
+
+// --- Request guard: same-origin browser calls only + best-effort per-IP rate limit ---
+const RATE_WINDOW_MS = 60000;
+const rateBuckets = new Map();
+
+function isRateLimited(request, maxPerWindow) {
+  const ip = (request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for") || "unknown")
+    .split(",")[0]
+    .trim();
+  const now = Date.now();
+  if (rateBuckets.size > 5000) {
+    for (const [k, v] of rateBuckets) if (v.reset <= now) rateBuckets.delete(k);
+  }
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || bucket.reset <= now) {
+    rateBuckets.set(ip, { count: 1, reset: now + RATE_WINDOW_MS });
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > maxPerWindow;
+}
+
+
 export async function OPTIONS() {
   return new Response(null, { status: 204 });
 }
@@ -87,6 +110,12 @@ export async function POST(request) {
       return Response.json(
         { status: "forbidden", detail: "Same-origin request required." },
         { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    if (isRateLimited(request, 10)) {
+      return Response.json(
+        { status: "rate_limited", detail: "Too many token requests. Please slow down." },
+        { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } }
       );
     }
 

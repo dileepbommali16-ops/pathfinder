@@ -163,12 +163,64 @@ function dedupeRepeatedSentences(text) {
   return deduplicated.join("");
 }
 
+
+// --- Request guard: same-origin browser calls only + best-effort per-IP rate limit ---
+const RATE_WINDOW_MS = 60000;
+const rateBuckets = new Map();
+
+function isSameOriginRequest(request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    const originUrl = new URL(origin);
+    const requestUrl = new URL(request.url);
+    return originUrl.protocol === "https:" && originUrl.host.toLowerCase() === requestUrl.host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function isRateLimited(request, maxPerWindow) {
+  const ip = (request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for") || "unknown")
+    .split(",")[0]
+    .trim();
+  const now = Date.now();
+  if (rateBuckets.size > 5000) {
+    for (const [k, v] of rateBuckets) if (v.reset <= now) rateBuckets.delete(k);
+  }
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || bucket.reset <= now) {
+    rateBuckets.set(ip, { count: 1, reset: now + RATE_WINDOW_MS });
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > maxPerWindow;
+}
+
+function guardRequest(request, maxPerWindow) {
+  if (!isSameOriginRequest(request)) {
+    return Response.json(
+      { status: "forbidden", detail: "Same-origin request required." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  if (isRateLimited(request, maxPerWindow)) {
+    return Response.json(
+      { status: "rate_limited", detail: "Too many requests. Please slow down." },
+      { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } }
+    );
+  }
+  return null;
+}
+
 export async function OPTIONS() {
   return new Response(null, { status: 204 });
 }
 
 export async function POST(request) {
   try {
+    const blocked = guardRequest(request, 40);
+    if (blocked) return blocked;
     const body = await request.json().catch(() => ({}));
     const rawText = String(body?.text || "").trim().slice(0, 1500);
     const normalizedText = rawText

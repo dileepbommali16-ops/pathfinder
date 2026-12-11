@@ -7,7 +7,7 @@ cache metrics, and external AI service diagnostics.
 import os
 import time
 import subprocess
-from fastapi import APIRouter, Response, status, Depends
+from fastapi import APIRouter, status, Depends
 from fastapi.responses import JSONResponse
 
 from backend.config import get_settings
@@ -18,7 +18,7 @@ from backend.database import DB_PATH, get_db_connection
 from backend.supabase_store import is_cloud_db_configured
 from backend.data_service import get_placement_df
 from backend.config.key_resolver import get_gemini_key_candidates
-from backend.gemini_engine import get_last_gemini_diagnostic, get_gemini_models
+from backend.gemini_engine import get_last_gemini_diagnostic
 from backend.ml_engine import get_cross_validation_status, get_trained_model
 
 health_router = APIRouter(tags=["Health & System Diagnostics"])

@@ -4,9 +4,9 @@ Exposes machine learning placement probability calculations and skill gap evalua
 """
 
 from typing import Dict, Any, List
-from fastapi import APIRouter, HTTPException, Query, Body
+from fastapi import APIRouter, HTTPException, Body
 
-from backend.models import PredictionResult, SkillGapAnalysis, SkillGapItem
+from backend.models import PredictionResult
 from backend.ml_engine import predict_placement
 from backend.data_service import get_skills
 

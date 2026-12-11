@@ -86,7 +86,7 @@ def get_cross_validation_status() -> Dict[str, Any]:
 
 def get_cross_validation_accuracy(force_refresh: bool = False) -> Optional[float]:
     """Compute/cache the dataset-level 5-fold RF baseline; failures remain retryable."""
-    global _cached_cv_accuracy, _cv_last_attempt_at, _cv_status
+    global _cached_cv_accuracy, _cv_last_attempt_at
     with _cv_accuracy_lock:
         if _cached_cv_accuracy is not _CV_NOT_COMPUTED:
             return float(_cached_cv_accuracy)

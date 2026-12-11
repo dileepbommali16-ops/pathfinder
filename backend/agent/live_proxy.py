@@ -1,4 +1,3 @@
-import os
 import re
 import time
 import json
@@ -848,11 +847,11 @@ def _resolve_ws_identity(
         if clean_name.lower() in ("", "guest", "guest student", "sample student", "student", "visitor", "candidate")
         else clean_name
     )
+    # Owner ("boss") status is granted only from a server-verified session token.
+    # Client-supplied email/name query params or session_auth fields can be forged.
     is_owner = bool(
-        is_owner_user(
-            email=verified_email or clean_email,
-            username=verified_name or clean_name,
-        )
+        (verified_email or verified_name)
+        and is_owner_user(email=verified_email or None, username=verified_name or None)
     )
     is_guest = (
         not clean_email
@@ -1668,7 +1667,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             client_turn_id: int = 0,
             pre_executed_summary: str = "",
         ):
-            nonlocal pending_user_text, turn_id, completed_turn_id, gemini_turn_active, pending_response_until_mono, output_tx_in_turn, last_activity_mono
+            nonlocal pending_user_text, turn_id, completed_turn_id, gemini_turn_active, pending_response_until_mono, output_tx_in_turn
             clean_u = (user_text or "").strip()
             pending_user_text = None
             if not clean_u or websocket.client_state == WebSocketState.DISCONNECTED:
@@ -1871,7 +1870,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             return pcm_bytes
 
         async def _deliver_fallback_audio_turn(pcm_bytes: bytes, req_voice_seq: int = 0):
-            nonlocal turn_id, completed_turn_id, gemini_turn_active, pending_response_until_mono, output_tx_in_turn, last_activity_mono
+            nonlocal turn_id, completed_turn_id, gemini_turn_active, pending_response_until_mono, output_tx_in_turn
             if len(pcm_bytes) < 4800 or websocket.client_state == WebSocketState.DISCONNECTED:
                 return
             if req_voice_seq > 0 and voice_turn_seq > req_voice_seq:
@@ -2016,7 +2015,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
         async def ensure_live_session():
             global _GLOBAL_LIVE_GEO_BLOCKED_UNTIL
-            nonlocal session_cm, session, connected_model, gemini_reader_task, live_quota_cooldown_until, last_activity_mono
+            nonlocal session_cm, session, connected_model, gemini_reader_task, live_quota_cooldown_until
             if session is not None and not is_gemini_ws_closed(session):
                 return session
             if time.monotonic() < max(live_quota_cooldown_until, _GLOBAL_LIVE_GEO_BLOCKED_UNTIL):
@@ -2103,7 +2102,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             allow_fallback: bool = True,
             req_client_turn_id: int = 0,
         ):
-            nonlocal audio_turn_open, pending_response_until_mono, pending_user_text, last_activity_mono, turn_dispatch_seq, last_live_user_text, active_watchdog_task
+            nonlocal audio_turn_open, pending_response_until_mono, pending_user_text, turn_dispatch_seq, last_live_user_text, active_watchdog_task
             _mark_activity()
             user_visible_text = pending_user_text if (is_user_text and pending_user_text) else prompt_text
             if is_user_text:
@@ -2231,7 +2230,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 w_task.add_done_callback(fallback_tasks.discard)
 
         async def _send_instant_spoken_reply(reply_text: str, req_client_turn_id: int):
-            nonlocal pending_user_text, last_activity_mono, turn_id, completed_turn_id
+            nonlocal pending_user_text, turn_id, completed_turn_id
             pending_user_text = None
             _mark_activity()
 
@@ -2305,7 +2304,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             await _send_instant_spoken_reply(get_self_identity_reply(user_role), req_client_turn_id)
 
         async def _handle_speak_verbatim(v_text: str):
-            nonlocal audio_turn_open, pending_response_until_mono, last_activity_mono, turn_id, completed_turn_id
+            nonlocal audio_turn_open, pending_response_until_mono, turn_id, completed_turn_id
             _mark_activity()
             active_sess = await ensure_live_session()
             if active_sess is None:
@@ -2347,7 +2346,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 await close_live_session(active_sess)
 
         async def receive_from_browser():
-            nonlocal audio_turn_open, latest_page_context, pending_response_until_mono, pending_user_text, user_role, is_owner, is_guest, guest_name, config, last_activity_mono, fallback_audio_active, hi_greeting_count, turn_id, completed_turn_id, active_client_turn_id, active_turn_task, voice_turn_seq, active_voice_watchdog_task, warmup_task, gemini_turn_active, audio_end_mono, output_tx_in_turn, part_text_in_turn
+            nonlocal audio_turn_open, pending_response_until_mono, pending_user_text, user_role, is_owner, is_guest, guest_name, config, fallback_audio_active, active_client_turn_id, active_turn_task, voice_turn_seq, active_voice_watchdog_task, warmup_task, gemini_turn_active, audio_end_mono, output_tx_in_turn, part_text_in_turn
             try:
                 while True:
                     raw = await websocket.receive_text()
@@ -2725,7 +2724,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 activity_event.set()
 
         async def receive_from_gemini(active_sess):
-            nonlocal audio_turn_open, turn_id, completed_turn_id, gemini_turn_active, audio_end_mono, pending_response_until_mono, output_tx_in_turn, part_text_in_turn, pending_user_text, last_activity_mono, live_quota_cooldown_until, last_live_user_text
+            nonlocal audio_turn_open, turn_id, completed_turn_id, gemini_turn_active, audio_end_mono, pending_response_until_mono, output_tx_in_turn, part_text_in_turn, pending_user_text, live_quota_cooldown_until, last_live_user_text
             pcm_coalesce_buf = bytearray()
             pcm_coalesce_turn_id = 0
             pcm_coalesce_client_turn_id = 0

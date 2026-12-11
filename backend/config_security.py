@@ -5,9 +5,7 @@ and constant-time token comparisons to protect production keys and candidate dat
 """
 
 import os
-import re
 import hmac
-import hashlib
 import secrets
 import logging
 from typing import Dict, Any, Optional, Tuple

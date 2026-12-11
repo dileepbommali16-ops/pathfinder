@@ -1,11 +1,10 @@
 import time
 import re
-import html
 import hashlib
 import threading
 from typing import Dict, Optional, Tuple, Any
 from collections import defaultdict
-from fastapi import Request, HTTPException, status, Header
+from fastapi import Request, HTTPException, status
 
 # ==========================================
 # 1. RATE LIMITING & ABUSE PREVENTION

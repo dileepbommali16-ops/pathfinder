@@ -4,7 +4,7 @@ Handles candidate profile CRUD, strict 403 ownership checks, readiness audits,
 and historical snapshots using the database repository layer with async background recording.
 """
 
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict
 from fastapi import APIRouter, HTTPException, Query, Depends
 
 from backend.models import StudentProfile, ReadinessAuditResult, UserSession
@@ -16,7 +16,6 @@ from backend.database import (
     get_user_profile_by_id,
     get_user_profile_by_email_or_username,
     save_user_profile,
-    delete_user_profile,
 )
 from backend.logging_config import logger
 

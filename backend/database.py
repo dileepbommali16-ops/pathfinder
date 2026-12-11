@@ -6,14 +6,13 @@ Supports SQLite (local / Render persistent disk) and PostgreSQL (via DATABASE_UR
 """
 
 import os
-import sys
 import json
 import time
 import sqlite3
 import logging
 import threading
 from pathlib import Path
-from typing import Optional, Dict, Any, List, Tuple
+from typing import Optional, Dict, Any, List
 from datetime import datetime, timezone
 
 from backend.supabase_store import (
