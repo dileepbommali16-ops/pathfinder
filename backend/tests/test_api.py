@@ -1058,6 +1058,8 @@ class TestAPIEndpoints(unittest.TestCase):
                         if m.get("type") == "turn_complete":
                             break
                     self.assertTrue(any(m.get("type") == "transcript" for m in t_msgs))
+                    tc_text = [m for m in t_msgs if m.get("type") == "turn_complete"][0]
+                    self.assertEqual(tc_text.get("client_turn_id"), 1)
 
                     # Send audio turn that falls back via transient error, closing upstream and buffering fallback_audio_buf
                     ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
@@ -1068,6 +1070,8 @@ class TestAPIEndpoints(unittest.TestCase):
                         a_msgs.append(m)
                         if m.get("type") == "turn_complete":
                             break
+                    tc_voice = [m for m in a_msgs if m.get("type") == "turn_complete"][0]
+                    self.assertIsNone(tc_voice.get("client_turn_id"))
                     self.assertGreaterEqual(len(audio_fallback_calls), 1)
                     self.assertTrue(
                         any(m.get("type") == "transcript" and "Captured audio processed" in m.get("text", "") for m in a_msgs),
@@ -1189,6 +1193,187 @@ class TestAPIEndpoints(unittest.TestCase):
             self.assertGreaterEqual(len(rest_b), 1)
             self.assertGreaterEqual(exits_b, 2)
             self.assertTrue(any("REST fallback won cleanly" in m.get("text", "") for m in msgs_b if m.get("type") == "transcript"))
+        finally:
+            lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL = orig_live_geo
+            lp._GLOBAL_REST_GEO_BLOCKED_UNTIL = orig_rest_geo
+
+    def test_interrupted_abandoned_text_and_tool_round_live_classification(self):
+        import asyncio
+        import base64
+        import os
+        import struct
+        from types import SimpleNamespace
+        from google import genai
+        import backend.agent.live_proxy as lp
+        import backend.routers.voice_routes as vr
+
+        ut_pcm = struct.pack("<" + "h" * 4000, *([7400] * 4000))
+        reply_pcm = base64.b64encode(struct.pack("<" + "h" * 2400, *([1000, -1000] * 1200))).decode("utf-8")
+        rest_calls = []
+
+        class _ProtocolOrderSession:
+            def __init__(self):
+                self._queue = asyncio.Queue()
+                self._audio_seen = False
+
+            async def send_client_content(self, **kwargs):
+                # Emit upstream interrupted before any model output -> abandons pending text turn
+                await self._queue.put(
+                    SimpleNamespace(
+                        server_content=SimpleNamespace(
+                            interrupted=True,
+                            output_transcription=None,
+                            input_transcription=None,
+                            model_turn=None,
+                            turn_complete=False,
+                        ),
+                        tool_call=None,
+                        go_away=None,
+                    )
+                )
+
+            async def send_realtime_input(self, **kwargs):
+                if kwargs.get("audio") is not None:
+                    self._audio_seen = True
+                elif kwargs.get("audio_stream_end") is True and self._audio_seen:
+                    part = SimpleNamespace(inline_data=SimpleNamespace(data=base64.b64decode(reply_pcm)), text=None)
+                    sc = SimpleNamespace(
+                        output_transcription=SimpleNamespace(text="Voice turn responded cleanly."),
+                        model_turn=SimpleNamespace(parts=[part]),
+                        turn_complete=True,
+                    )
+                    await self._queue.put(SimpleNamespace(server_content=sc, tool_call=None, go_away=None))
+
+            async def send_tool_response(self, **kwargs):
+                return None
+
+            async def receive(self):
+                while True:
+                    yield await self._queue.get()
+
+        class _ToolFollowupSession:
+            def __init__(self):
+                self._queue = asyncio.Queue()
+                self._tool_round = 0
+
+            async def send_client_content(self, **kwargs):
+                fc = SimpleNamespace(name="lookup_factual_info", id="tc_1", args={"query": "React"})
+                await self._queue.put(
+                    SimpleNamespace(
+                        server_content=None,
+                        tool_call=SimpleNamespace(function_calls=[fc]),
+                        go_away=None,
+                    )
+                )
+
+            async def send_tool_response(self, **kwargs):
+                self._tool_round += 1
+                if self._tool_round == 1:
+                    fc2 = SimpleNamespace(name="lookup_factual_info", id="tc_2", args={"query": "TypeScript"})
+                    await self._queue.put(
+                        SimpleNamespace(
+                            server_content=None,
+                            tool_call=SimpleNamespace(function_calls=[fc2]),
+                            go_away=None,
+                        )
+                    )
+                else:
+                    part = SimpleNamespace(inline_data=SimpleNamespace(data=base64.b64decode(reply_pcm)), text=None)
+                    await self._queue.put(
+                        SimpleNamespace(
+                            server_content=SimpleNamespace(
+                                output_transcription=SimpleNamespace(text="Tool answer finished."),
+                                model_turn=SimpleNamespace(parts=[part]),
+                                turn_complete=True,
+                            ),
+                            tool_call=None,
+                            go_away=None,
+                        )
+                    )
+
+            async def send_realtime_input(self, **kwargs):
+                return None
+
+            async def receive(self):
+                while True:
+                    yield await self._queue.get()
+
+        def _fake_generate_content(*, model=None, contents=None, config=None):
+            rest_calls.append(model)
+            return SimpleNamespace(text="Unexpected REST fallback.")
+
+        async def _fake_tts(text: str):
+            return {"pcm_base64": reply_pcm, "sample_rate": 24000, "voice": "Puck"}
+
+        orig_live_geo = lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL
+        orig_rest_geo = lp._GLOBAL_REST_GEO_BLOCKED_UNTIL
+        try:
+            lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL = 0.0
+            lp._GLOBAL_REST_GEO_BLOCKED_UNTIL = 0.0
+
+            # 1) Abandoned/interrupted text followed by voice turn -> voice turn recorded cleanly, zero REST resubmit
+            class _CM1:
+                async def __aenter__(self):
+                    return _ProtocolOrderSession()
+
+                async def __aexit__(self, exc_type, exc, tb):
+                    return False
+
+            def _fake_client_1(*, http_options=None, api_key=""):
+                return SimpleNamespace(
+                    aio=SimpleNamespace(live=SimpleNamespace(connect=lambda **kw: _CM1())),
+                    models=SimpleNamespace(generate_content=_fake_generate_content),
+                )
+
+            with patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaProtoKey"}, clear=False), patch.object(
+                genai, "Client", side_effect=_fake_client_1
+            ), patch.object(vr, "synthesize_puck_pcm", side_effect=_fake_tts):
+                with self.client.websocket_connect("/agent/ws?role=sir") as ws:
+                    ws.receive_json()  # connected
+                    ws.send_json({"type": "text", "text": "abandoned question", "client_turn_id": 1})
+                    import time as _t
+                    _t.sleep(0.05)
+                    ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
+                    ws.send_json({"type": "audio_stream_end"})
+                    v_msgs = []
+                    for _ in range(10):
+                        m = ws.receive_json()
+                        v_msgs.append(m)
+                        if m.get("type") == "turn_complete":
+                            break
+                    self.assertTrue(any("Voice turn responded cleanly." in m.get("text", "") for m in v_msgs if m.get("type") == "transcript"))
+                    v_tc = [m for m in v_msgs if m.get("type") == "turn_complete"][0]
+                    self.assertIsNone(v_tc.get("client_turn_id"))
+                    self.assertEqual(rest_calls, [])
+
+            # 2) Multi-tool text turn -> current_turn_is_text honored even when gemini_turn_active is False, client_turn_id preserved on turn_complete
+            class _CM2:
+                async def __aenter__(self):
+                    return _ToolFollowupSession()
+
+                async def __aexit__(self, exc_type, exc, tb):
+                    return False
+
+            def _fake_client_2(*, http_options=None, api_key=""):
+                return SimpleNamespace(
+                    aio=SimpleNamespace(live=SimpleNamespace(connect=lambda **kw: _CM2())),
+                    models=SimpleNamespace(generate_content=_fake_generate_content),
+                )
+
+            with patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaToolTextKey"}, clear=False), patch.object(
+                genai, "Client", side_effect=_fake_client_2
+            ), patch.object(vr, "synthesize_puck_pcm", side_effect=_fake_tts):
+                with self.client.websocket_connect("/agent/ws?role=sir") as ws:
+                    ws.receive_json()  # connected
+                    ws.send_json({"type": "text", "text": "look up React and TypeScript", "client_turn_id": 7})
+                    tool_msgs = []
+                    for _ in range(12):
+                        m = ws.receive_json()
+                        tool_msgs.append(m)
+                        if m.get("type") == "turn_complete":
+                            break
+                    t_tc = [m for m in tool_msgs if m.get("type") == "turn_complete"][0]
+                    self.assertEqual(t_tc.get("client_turn_id"), 7)
         finally:
             lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL = orig_live_geo
             lp._GLOBAL_REST_GEO_BLOCKED_UNTIL = orig_rest_geo
