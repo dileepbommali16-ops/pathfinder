@@ -13,6 +13,7 @@ from google.genai import types
 
 from backend.agent.puck_voice import (
     LIVE_MODEL,
+    LIVE_MODEL_CANDIDATES,
     SEND_SAMPLE_RATE,
     create_gemini_live_config,
     format_audio_packet,
@@ -906,10 +907,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
         tools_list=DAS_TOOLS,
     )
 
-    candidate_models = [
-        LIVE_MODEL,
-        "gemini-3.8-live",
-    ]
+    candidate_models = list(LIVE_MODEL_CANDIDATES)
     seen = set()
     models_to_try = [m for m in candidate_models if m and not (m in seen or seen.add(m))]
 
@@ -2158,7 +2156,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 async def _turn_response_watchdog():
                     nonlocal pending_user_text, turn_id, completed_turn_id, gemini_turn_active, pending_response_until_mono, output_tx_in_turn, part_text_in_turn
                     try:
-                        # Stage A: 3.4s first-token guard (gives gemini-3.8-live clean room for Turn 1 + tools)
+                        # Stage A: 3.4s first-token guard (gives gemini-4-live / 3.8-live clean room for Turn 1 + tools)
                         await asyncio.sleep(3.4)
                         if (
                             websocket.client_state == WebSocketState.DISCONNECTED

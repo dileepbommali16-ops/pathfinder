@@ -11,8 +11,8 @@ export { OPTIONS };
 
 /**
  * Mints a single-use, short-lived Gemini Live API Ephemeral Token (v1beta/auth_tokens)
- * so browsers connect directly to models/gemini-3.8-live with zero API key exposure
- * and zero Render-Singapore geo-blocking.
+ * so browsers connect directly to models/gemini-4-live (with models/gemini-3.8-live fallback)
+ * with zero API key exposure and zero Render-Singapore geo-blocking.
  */
 export async function POST(request) {
   try {
@@ -102,7 +102,8 @@ export async function POST(request) {
             {
               status: "ok",
               token: tokenName,
-              model: "models/gemini-3.8-live",
+              model: "models/gemini-4-live",
+              fallback_models: ["models/gemini-4-live", "models/gemini-3.8-live"],
               ws_url:
                 "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained",
               expire_time: expireTime,

@@ -27,6 +27,7 @@ const RENDER_WS_URL =
   import.meta.env.VITE_WS_URL ||
   "wss://pathfinder-backend-sg.onrender.com/agent/ws";
 
+const DEFAULT_DIRECT_LIVE_MODELS = ["models/gemini-4-live", "models/gemini-3.8-live"];
 const DEFAULT_RENDER_WS_URL = "wss://pathfinder-backend-sg.onrender.com/agent/ws";
 const DEFAULT_DIRECT_LIVE_WS_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
@@ -84,6 +85,7 @@ class DasAgentSocket {
   private upstreamGeoBlockedUntil = 0;
   private directLiveFailedUntil = 0;
   private directLiveRetryCount = 0;
+  private directLiveModelIndex = 0;
   private directLiveNextKeyIndex = 0;
   private isFetchingLiveToken = false;
   private liveTokenAbort: AbortController | null = null;
@@ -120,14 +122,37 @@ class DasAgentSocket {
     );
   }
 
+  private getDirectLiveModelCandidates(): string[] {
+    const rawConfigured = (import.meta.env.VITE_GEMINI_LIVE_MODEL || "").trim();
+    const validConfigured =
+      rawConfigured && !rawConfigured.includes("2.0-flash-exp")
+        ? rawConfigured.startsWith("models/")
+          ? rawConfigured
+          : `models/${rawConfigured}`
+        : "";
+    const list = validConfigured
+      ? [validConfigured, ...DEFAULT_DIRECT_LIVE_MODELS]
+      : DEFAULT_DIRECT_LIVE_MODELS;
+    return Array.from(new Set(list));
+  }
+
   private retryDirectLiveAfterHandshakeFailure(mySeq: number) {
     if (mySeq !== this.connSeq || this.manualClose) return;
 
     this.directLiveRetryCount += 1;
     this.isDirectGoogle = false;
 
-    if (this.directLiveRetryCount > 3) {
+    const modelList = this.getDirectLiveModelCandidates();
+    if (this.directLiveModelIndex + 1 < modelList.length) {
+      // Advance immediately to fallback Live model (e.g. models/gemini-3.8-live) on handshake failure
+      this.directLiveModelIndex += 1;
+    } else {
+      this.directLiveModelIndex = 0;
+    }
+
+    if (this.directLiveRetryCount > 4) {
       this.directLiveRetryCount = 0;
+      this.directLiveModelIndex = 0;
       this.directLiveFailedUntil = Date.now() + 60_000;
       this.savedOnTranscript?.(
         "Gemini Live could not connect after trying the configured keys. Continuing with the existing Gemini Puck fallback."
@@ -135,7 +160,7 @@ class DasAgentSocket {
     } else {
       this.directLiveFailedUntil = 0;
       this.savedOnTranscript?.(
-        `Gemini Live connection failed. Retrying with another configured key (${this.directLiveRetryCount}/3)...`
+        `Gemini Live connection failed. Retrying with another configured key (${this.directLiveRetryCount}/4)...`
       );
     }
 
@@ -479,8 +504,8 @@ class DasAgentSocket {
     const mySeq = ++this.connSeq;
 
     // On Vercel production, mint a short-lived Ephemeral Token (/api/edge-live-token) so the browser
-    // connects DIRECTLY to models/gemini-3.8-live (streaming real-time 24kHz Puck voice + text together,
-    // zero API key exposure, zero Render Singapore geo-blocking). Falls back seamlessly to Render WS if unavailable.
+    // connects DIRECTLY to models/gemini-4-live (with models/gemini-3.8-live fallback), streaming real-time
+    // 24kHz Puck voice + text together with zero API key exposure and zero Render geo-blocking.
     if (this.canUseSameOriginEdge() && Date.now() >= this.directLiveFailedUntil) {
       this.isFetchingLiveToken = true;
       void (async () => {
@@ -710,14 +735,9 @@ CORE AUTONOMOUS CAPABILITIES:
     - Pay strict attention to exact person/entity names: NEVER swap or confuse distinct names (for example, do NOT substitute Devineni Nehru when asked about Vangaveeti Mohana Ranga). Answer accurately or ask politely if audio was unclear.
 8. STRICT PUCK VOICE LOCK (ALL ACCOUNTS): Always speak strictly in your locked, deep, warm male 'Puck' voice at a calm, natural speaking speed whether speaking to Boss, Sir, or Madam — never imitate a female voice, never speed up, and never switch voice personas.`;
 
-      const configuredModel =
-        import.meta.env.VITE_GEMINI_LIVE_MODEL?.trim() || "";
+      const modelList = this.getDirectLiveModelCandidates();
       const validModel =
-        configuredModel && !configuredModel.includes("2.0-flash-exp")
-          ? configuredModel.startsWith("models/")
-            ? configuredModel
-            : `models/${configuredModel}`
-          : "models/gemini-3.8-live";
+        modelList[this.directLiveModelIndex % modelList.length] || "models/gemini-4-live";
 
       const setupPayload = {
         setup: {
@@ -1848,6 +1868,12 @@ CORE AUTONOMOUS CAPABILITIES:
     }
   }
 
+  public sendFallbackAudioEndIfNeeded() {
+    if (!this.isDirectGoogle && this.isSocketConnected && this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: "audio_stream_end" }));
+    }
+  }
+
   public sendAudioStreamEnd() {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.isConnected) return;
     if (this.isDirectGoogle) {
@@ -2100,6 +2126,7 @@ CORE AUTONOMOUS CAPABILITIES:
   public disconnect() {
     this.manualClose = true;
     this.directLiveRetryCount = 0;
+    this.directLiveModelIndex = 0;
     this.directLiveNextKeyIndex = 0;
     this.connSeq++;
     this.activeAudioTurnId = null;

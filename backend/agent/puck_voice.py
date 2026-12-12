@@ -7,12 +7,16 @@ RECEIVE_SAMPLE_RATE = 24000
 PUCK_SAMPLE_RATE = RECEIVE_SAMPLE_RATE
 CHUNK_SIZE = 1024
 
-# Production-grade Gemini Multimodal Live model locked to gemini-3.8-live with 'Puck' voice
-DEFAULT_LIVE_MODEL = "gemini-3.8-live"
+# Production-grade Gemini Multimodal Live model defaulting to gemini-4-live
+# (with automatic fallback to gemini-3.8-live) locked strictly to 'Puck' voice
+DEFAULT_LIVE_MODEL = "gemini-4-live"
+FALLBACK_LIVE_MODEL = "gemini-3.8-live"
 RAW_MODEL = os.getenv("GEMINI_LIVE_MODEL", DEFAULT_LIVE_MODEL).strip()
 if not RAW_MODEL or "2.0-flash-exp" in RAW_MODEL:
     RAW_MODEL = DEFAULT_LIVE_MODEL
 LIVE_MODEL = RAW_MODEL.replace("models/", "")
+_CANDIDATE_MODELS_RAW = (LIVE_MODEL, DEFAULT_LIVE_MODEL, FALLBACK_LIVE_MODEL)
+LIVE_MODEL_CANDIDATES = tuple(dict.fromkeys(m for m in _CANDIDATE_MODELS_RAW if m))
 
 # Ensure google-genai WebSocket setup payload always serializes speechConfig in canonical camelCase
 try:

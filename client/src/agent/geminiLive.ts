@@ -41,12 +41,12 @@ export interface GeminiLiveCallbacks {
 }
 
 const ENV = import.meta.env as Record<string, string | undefined>;
-// Strictly locked to gemini-3.8-live with the Puck voice
+// Primary Gemini 4 Live with Gemini 3.8 Live fallback, locked strictly to Puck voice
 const rawLive = ENV.VITE_GEMINI_LIVE_MODEL?.trim() || "";
 const LIVE_MODEL =
   rawLive && !rawLive.includes("2.0-flash-exp")
     ? rawLive
-    : "gemini-3.8-live";
+    : "gemini-4-live";
 const VOICE_NAME = "Puck";
 const TEXT_MODEL = ENV.VITE_GEMINI_TEXT_MODEL || ENV.VITE_GEMINI_MODEL || "gemini-3.1-flash-lite";
 
@@ -242,7 +242,7 @@ export class PathfinderGeminiLive {
       for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
       try {
         this.session.sendRealtimeInput({
-          media: { data: btoa(s), mimeType: "audio/pcm;rate=16000" }
+          audio: { data: btoa(s), mimeType: "audio/pcm;rate=16000" }
         });
       } catch { }
     };
@@ -325,12 +325,13 @@ export class PathfinderGeminiLive {
       if (!key) throw new Error("VITE_GEMINI_API_KEY missing");
       this.resolvedKey = key;
 
-      const liveAi = new GoogleGenAI({ apiKey: key });
+      const liveAi = new GoogleGenAI({ apiKey: key, httpOptions: { apiVersion: "v1beta" } });
 
       const candidateModels = Array.from(
         new Set(
           [
             LIVE_MODEL,
+            "gemini-4-live",
             "gemini-3.8-live",
           ].filter(Boolean) as string[]
         )
@@ -471,7 +472,7 @@ export class PathfinderGeminiLive {
     const key = ENV.VITE_GEMINI_API_KEY;
     if (!key) return null;
     try {
-      return new GoogleGenAI({ apiKey: key });
+      return new GoogleGenAI({ apiKey: key, httpOptions: { apiVersion: "v1beta" } });
     } catch {
       return null;
     }
@@ -665,7 +666,7 @@ export class PathfinderGeminiLive {
     if (!this.session) return;
     this.lastExternalMic = Date.now();
     this.session.sendRealtimeInput({
-      media: { data: base64Pcm16k, mimeType: "audio/pcm;rate=16000" }
+      audio: { data: base64Pcm16k, mimeType: "audio/pcm;rate=16000" }
     });
   }
 

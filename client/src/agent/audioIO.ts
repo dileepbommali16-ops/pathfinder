@@ -14,6 +14,40 @@ import {
   type VisemeWeights,
 } from "./viseme";
 
+function clampInt16Sample(value: number): number {
+  const scaled = Math.round(Math.max(-1, Math.min(1, value)) * 32767);
+  return Math.max(-32768, Math.min(32767, scaled));
+}
+
+function encodeFloatPcm16ToWavBlob(float32Data: Float32Array, sampleRate = 24000): Blob {
+  const rate = Math.max(8000, Math.round(sampleRate || 24000));
+  const dataBytes = float32Data.length * 2;
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buf);
+  const writeAscii = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i++) {
+      view.setUint8(offset + i, text.charCodeAt(i));
+    }
+  };
+  writeAscii(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, "data");
+  view.setUint32(40, dataBytes, true);
+  for (let i = 0; i < float32Data.length; i++) {
+    view.setInt16(44 + i * 2, clampInt16Sample(float32Data[i]), true);
+  }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
 let clearAudioEngineHook: (() => void) | null = null;
 let audioEngineSpeakingHook: (() => boolean) | null = null;
 
@@ -50,7 +84,7 @@ export class Speaker {
   }
 
   private installAutoplayUnlock() {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
     const unlock = () => {
       if (this.ctxRef && this.ctxRef.state === "suspended") {
         this.ctxRef.resume().catch(() => {});
@@ -64,7 +98,11 @@ export class Speaker {
   private ensureContext(): AudioContext | null {
     if (this.initialized && this.ctxRef) return this.ctxRef;
     if (typeof window === "undefined") return null;
-    const AC = window.AudioContext || (window as any).webkitAudioContext;
+    const AC =
+      window.AudioContext ||
+      (window as any).webkitAudioContext ||
+      (globalThis as any).AudioContext ||
+      (globalThis as any).webkitAudioContext;
     if (!AC) return null;
     try {
       this.ctxRef = new AC({ sampleRate: 24000 });
@@ -783,13 +821,166 @@ class AudioEngine {
   private speechFramesInUtterance: number = 0;
   private postSpeechSilenceMs: number = 0;
   private pendingResumeChunks: Array<{ pcm: Float32Array; rate: number }> = [];
+  private htmlAudioEl: HTMLAudioElement | null = null;
+  private htmlAudioUrl: string | null = null;
+  private htmlAudioPlaying: boolean = false;
+  private htmlAudioUnlockPrimed: boolean = false;
+  private ctxStalledDetected: boolean = false;
+  private ctxStallProbeTimer: number | null = null;
+  private liveStreamTurnBackup: Array<{ pcm: Float32Array; rate: number }> = [];
+  private liveTurnFlushed: boolean = false;
 
   constructor() {
     this.bindGlobalUnlock();
   }
 
+  private isMobileAudioDevice(): boolean {
+    if (typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent || "")) {
+      return true;
+    }
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      try {
+        return window.matchMedia("(pointer: coarse)").matches;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  private isAudioCtxSleeping(): boolean {
+    if (!this.audioCtx) return true;
+    const st = this.audioCtx.state as string;
+    return st === "suspended" || st === "interrupted" || st === "closed";
+  }
+
+  private ensureHtmlAudioElement(): HTMLAudioElement | null {
+    if (typeof Audio === "undefined") return null;
+    if (!this.htmlAudioEl) {
+      const el = new Audio();
+      el.preload = "auto";
+      (el as any).playsInline = true;
+      (el as any).webkitPlaysInline = true;
+      el.volume = 1.0;
+      this.htmlAudioEl = el;
+    }
+    return this.htmlAudioEl;
+  }
+
+  private stopHtmlAudioPlayback(notify = true) {
+    this.htmlAudioPlaying = false;
+    if (this.htmlAudioEl) {
+      this.htmlAudioEl.onended = null;
+      this.htmlAudioEl.onerror = null;
+      try {
+        this.htmlAudioEl.pause();
+        this.htmlAudioEl.removeAttribute("src");
+        this.htmlAudioEl.load();
+      } catch {}
+    }
+    if (this.htmlAudioUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+      try {
+        URL.revokeObjectURL(this.htmlAudioUrl);
+      } catch {}
+      this.htmlAudioUrl = null;
+    }
+    if (notify) {
+      this.notifySpeakingListeners();
+    }
+  }
+
+  private applyEdgeRamps(float32Data: Float32Array, sampleRate = 24000) {
+    const rate = Math.max(8000, sampleRate);
+    const fadeInSamples = Math.min(Math.floor(float32Data.length / 4), Math.round(rate * 0.005));
+    const fadeOutSamples = Math.min(Math.floor(float32Data.length / 4), Math.round(rate * 0.015));
+    for (let i = 0; i < fadeInSamples; i++) {
+      float32Data[i] *= i / Math.max(1, fadeInSamples);
+    }
+    for (let i = 0; i < fadeOutSamples; i++) {
+      float32Data[float32Data.length - 1 - i] *= i / Math.max(1, fadeOutSamples);
+    }
+  }
+
+  private async playFloatPcmViaHtmlAudio(
+    float32Data: Float32Array,
+    sampleRate = 24000,
+    onEnded?: () => void,
+    spokenText?: string,
+    onPlaybackStart?: () => void
+  ): Promise<boolean> {
+    const el = this.ensureHtmlAudioElement();
+    if (!el || float32Data.length === 0 || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+      return false;
+    }
+
+    this.clearAudioQueue(false);
+    try {
+      speaker?.stop?.(false);
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {}
+
+    const rate = Math.max(8000, sampleRate);
+    const ramped = new Float32Array(float32Data);
+    this.applyEdgeRamps(ramped, rate);
+    const wavBlob = encodeFloatPcm16ToWavBlob(ramped, rate);
+    const wavUrl = URL.createObjectURL(wavBlob);
+
+    this.htmlAudioUrl = wavUrl;
+    el.src = wavUrl;
+    el.volume = 1.0;
+
+    const nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const durationMs = Math.max(120, (ramped.length / rate) * 1000);
+    const speechSpan = this.detectSpeechSpanMs(ramped, rate);
+    this.ttsTimeline = spokenText ? buildVisemeTimeline(spokenText) : null;
+    this.ttsStartPerfMs = nowPerf + speechSpan.startMs;
+    this.ttsDurationMs = Math.max(120, speechSpan.durationMs || durationMs);
+    this.playingUntilPerfMs = nowPerf + durationMs;
+    this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 260);
+    this.htmlAudioPlaying = true;
+    this.htmlAudioUnlockPrimed = true;
+
+    const finishHtmlPlayback = () => {
+      if (this.htmlAudioUrl === wavUrl) {
+        const endNow = typeof performance !== "undefined" ? performance.now() : Date.now();
+        this.ttsTimeline = null;
+        this.ttsDurationMs = 0;
+        this.playingUntilPerfMs = 0;
+        this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, endNow + 260);
+        this.stopHtmlAudioPlayback(true);
+        onEnded?.();
+      }
+    };
+    el.onended = finishHtmlPlayback;
+    el.onerror = finishHtmlPlayback;
+
+    try {
+      await el.play();
+      this.notifySpeakingListeners();
+      onPlaybackStart?.();
+      return true;
+    } catch {
+      this.ttsTimeline = null;
+      this.ttsDurationMs = 0;
+      this.playingUntilPerfMs = 0;
+      this.stopHtmlAudioPlayback(true);
+      if (spokenText) {
+        this.pendingUnlockSpeech = { text: spokenText };
+      }
+      return false;
+    }
+  }
+
   private bindGlobalUnlock() {
-    if (this.globalUnlockBound || typeof window === "undefined") return;
+    if (
+      this.globalUnlockBound ||
+      typeof window === "undefined" ||
+      typeof window.addEventListener !== "function"
+    ) {
+      return;
+    }
     this.globalUnlockBound = true;
     const resumeExisting = () => {
       if (!this.audioCtx || this.audioCtx.state !== "running") {
@@ -807,6 +998,7 @@ class AudioEngine {
       }
     };
     window.addEventListener("pointerdown", resumeExisting, { passive: true });
+    window.addEventListener("touchstart", resumeExisting, { passive: true });
     window.addEventListener("keydown", resumeExisting, { passive: true });
   }
 
@@ -826,14 +1018,14 @@ class AudioEngine {
       const nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
       const waitMs = Math.max(80, Math.min(16000, this.playingUntilPerfMs + 110 - nowPerf));
       if (this.speakingEndTimer !== null) {
-        window.clearTimeout(this.speakingEndTimer);
+        globalThis.clearTimeout(this.speakingEndTimer);
       }
-      this.speakingEndTimer = window.setTimeout(() => {
+      this.speakingEndTimer = globalThis.setTimeout(() => {
         this.speakingEndTimer = null;
         this.notifySpeakingListeners();
-      }, waitMs);
+      }, waitMs) as unknown as number;
     } else if (this.speakingEndTimer !== null) {
-      window.clearTimeout(this.speakingEndTimer);
+      globalThis.clearTimeout(this.speakingEndTimer);
       this.speakingEndTimer = null;
     }
     if (speaking === this.lastNotifiedSpeaking) return;
@@ -938,11 +1130,19 @@ class AudioEngine {
     }
     if (!this.audioCtx) {
       const AudioContextClass =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        (typeof window !== "undefined"
+          ? window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+          : undefined) ||
+        (globalThis as unknown as { AudioContext?: typeof AudioContext }).AudioContext ||
+        (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextClass) return;
       try {
-        // Match Gemini Live & Puck TTS native 24kHz PCM sample rate first so Web Audio never resets a resampler across chunks
-        this.audioCtx = new AudioContextClass({ sampleRate: 24000, latencyHint: "playback" });
+        // Mobile/tablet hardware fights fixed 24kHz WebAudio clocks once duplex mic capture starts;
+        // let mobile use native OS playback rate (AudioBuffer resamples 24kHz cleanly).
+        this.audioCtx = this.isMobileAudioDevice()
+          ? new AudioContextClass({ latencyHint: "playback" })
+          : new AudioContextClass({ sampleRate: 24000, latencyHint: "playback" });
       } catch {
         try {
           this.audioCtx = new AudioContextClass({ latencyHint: "playback" });
@@ -1013,6 +1213,32 @@ class AudioEngine {
 
   public unlockAudio() {
     try {
+      if (
+        !this.htmlAudioPlaying &&
+        !this.htmlAudioUnlockPrimed &&
+        typeof URL !== "undefined" &&
+        typeof URL.createObjectURL === "function"
+      ) {
+        const el = this.ensureHtmlAudioElement();
+        if (el) {
+          this.htmlAudioUnlockPrimed = true;
+          const silentUrl = URL.createObjectURL(encodeFloatPcm16ToWavBlob(new Float32Array(16), 8000));
+          el.src = silentUrl;
+          void el.play().then(() => {
+            if (!this.htmlAudioPlaying) {
+              el.pause();
+              try {
+                URL.revokeObjectURL(silentUrl);
+              } catch {}
+            }
+          }).catch(() => {
+            this.htmlAudioUnlockPrimed = false;
+            try {
+              URL.revokeObjectURL(silentUrl);
+            } catch {}
+          });
+        }
+      }
       this.initContext();
       if (!this.audioCtx || !this.masterGain) return;
       if (this.audioCtx.state === "running") {
@@ -1201,6 +1427,28 @@ class AudioEngine {
     };
 
     const activePlayback = this.isSpeaking();
+    if (this.htmlAudioPlaying) {
+      const nowPerfHtml = typeof performance !== "undefined" ? performance.now() : Date.now();
+      let visemeHtml: VisemeWeights | null = null;
+      if (this.ttsTimeline && this.ttsDurationMs > 0 && nowPerfHtml >= this.ttsStartPerfMs) {
+        const frac = Math.max(0, Math.min(1, (nowPerfHtml - this.ttsStartPerfMs) / this.ttsDurationMs));
+        visemeHtml = this.ttsTimeline.sampleAtFraction(frac);
+      }
+      const openVol = visemeHtml
+        ? Math.min(1, Math.max(0.18, visemeHtml.jawOpen * 1.4 + visemeHtml.upperUp * 0.6))
+        : 0.42;
+      return {
+        volume: openVol,
+        low: openVol * 0.75,
+        mid: openVol * 0.6,
+        high: openVol * 0.3,
+        zcr: 0.08,
+        f2Low: openVol * 0.5,
+        f2High: openVol * 0.5,
+        isSpeaking: true,
+        viseme: visemeHtml,
+      };
+    }
     if (!this.analyser || !this.audioCtx || !activePlayback) {
       this.liveLastFramePerfMs = 0;
       return speakerFallback();
@@ -1279,7 +1527,11 @@ class AudioEngine {
   private decodeBase64Pcm16(base64Pcm: string): Float32Array | null {
     let binaryStr: string;
     try {
-      binaryStr = window.atob(base64Pcm);
+      const atobFn =
+        typeof window !== "undefined" && typeof window.atob === "function"
+          ? window.atob.bind(window)
+          : globalThis.atob;
+      binaryStr = atobFn(base64Pcm);
     } catch {
       return null;
     }
@@ -1419,8 +1671,8 @@ class AudioEngine {
     }
   }
 
-  // Speak text aloud strictly via genuine Gemini 3.8 Live Puck voice:
-  // 1) cached Live Puck PCM -> 2) backend /api/voice/tts (gemini-3.8-live Puck) -> 3) Live WS speakVerbatim -> 4) emergency /api/edge-tts fallback
+  // Speak text aloud strictly via genuine Gemini 4 / 3.8 Live Puck voice:
+  // 1) cached Live Puck PCM -> 2) backend /api/voice/tts (gemini-4-live / 3.8-live Puck) -> 3) Live WS speakVerbatim -> 4) emergency /api/edge-tts fallback
   public async speakTextPuckOrLocal(
     rawText: string,
     apiBase?: string,
@@ -1459,16 +1711,6 @@ class AudioEngine {
 
     const cachedAudio = this.prefetchedTtsCache.get(cleaned);
     if (cachedAudio) {
-      if (this.audioCtx && this.audioCtx.state === "suspended") {
-        await Promise.race([
-          this.audioCtx.resume().catch(() => {}),
-          new Promise<void>((r) => setTimeout(r, 300)),
-        ]);
-      }
-      if (this.audioCtx && this.audioCtx.state !== "running") {
-        this.pendingUnlockSpeech = { text: cleaned, apiBase: effectiveApiBase };
-        return false;
-      }
       const playedCached = await this.playWholePcmBase64(
         cachedAudio.pcm_base64,
         cachedAudio.sample_rate,
@@ -1535,16 +1777,6 @@ class AudioEngine {
               const oldest = this.prefetchedTtsCache.keys().next().value;
               if (oldest !== undefined) this.prefetchedTtsCache.delete(oldest);
             }
-            if (this.audioCtx && this.audioCtx.state === "suspended") {
-              await Promise.race([
-                this.audioCtx.resume().catch(() => {}),
-                new Promise<void>((r) => setTimeout(r, 300)),
-              ]);
-            }
-            if (this.audioCtx && this.audioCtx.state !== "running") {
-              this.pendingUnlockSpeech = { text: cleaned, apiBase: effectiveApiBase };
-              return false;
-            }
             const played = await this.playWholePcmBase64(
               data.pcm_base64,
               sr,
@@ -1583,23 +1815,19 @@ class AudioEngine {
       return false;
     };
 
-    // Tier 0: Direct Ephemeral-Token models/gemini-3.8-live WebSocket (100% EXACT native 24kHz calm Puck voice,
-    // ~0.5s latency, zero unary voice timbre drift, zero 10/day unary TTS quota burn)
+    // Tier 0: Direct Ephemeral-Token gemini-4-live / 3.8-live WebSocket (100% EXACT native 24kHz calm Puck voice,
+    // ~0.4s latency, zero unary voice timbre drift, zero 10/day unary TTS quota burn)
     const directLiveSock = typeof window !== "undefined" ? (window as any).dasSocket : null;
     if (
       !options?.forcePuckTts &&
       directLiveSock?.isDirectLiveConnected &&
       typeof directLiveSock.speakVerbatim === "function"
     ) {
-      if (this.audioCtx && this.audioCtx.state === "suspended") {
+      if (this.audioCtx && (this.audioCtx.state === "suspended" || (this.audioCtx.state as string) === "interrupted")) {
         await Promise.race([
           this.audioCtx.resume().catch(() => {}),
           new Promise<void>((r) => setTimeout(r, 300)),
         ]);
-      }
-      if (this.audioCtx && this.audioCtx.state !== "running") {
-        this.pendingUnlockSpeech = { text: cleaned, apiBase: effectiveApiBase };
-        return false;
       }
       const liveStarted = await new Promise<boolean>((resolve) => {
         let done = false;
@@ -1662,9 +1890,9 @@ class AudioEngine {
       return false;
     }
 
-    // Tier 2: Vercel same-origin /api/edge-tts fallback (genuine Gemini 3.8 calm Puck PCM, zero Render geo-block)
+    // Tier 2: Vercel same-origin /api/edge-tts fallback (genuine Gemini Puck PCM, zero Render geo-block)
     if (canUseSameOriginEdge) {
-      if (await tryTtsEndpoint("/api/edge-tts", 9500)) {
+      if (await tryTtsEndpoint("/api/edge-tts", 11000)) {
         return true;
       }
     }
@@ -1682,10 +1910,6 @@ class AudioEngine {
       !liveSock?.isUpstreamGeoBlocked &&
       typeof liveSock.speakVerbatim === "function"
     ) {
-      if (this.audioCtx && this.audioCtx.state !== "running") {
-        this.pendingUnlockSpeech = { text: cleaned, apiBase: effectiveApiBase };
-        return false;
-      }
       const liveStarted = await new Promise<boolean>((resolve) => {
         let settled = false;
         let verbatimToken: number | undefined;
@@ -1736,14 +1960,17 @@ class AudioEngine {
       }
     }
 
-    if (this.audioCtx && this.audioCtx.state !== "running") {
+    if (this.isAudioCtxSleeping() && !this.htmlAudioUnlockPrimed) {
       this.pendingUnlockSpeech = { text: cleaned, apiBase: effectiveApiBase };
-      return false;
     }
     return false;
   }
 
   public stopWholePcmPlayback() {
+    if (this.ctxStallProbeTimer !== null) {
+      window.clearTimeout(this.ctxStallProbeTimer);
+      this.ctxStallProbeTimer = null;
+    }
     const prev = this.wholePcmSource;
     this.wholePcmSource = null;
     this.ttsTimeline = null;
@@ -1755,6 +1982,7 @@ class AudioEngine {
         prev.disconnect();
       } catch {}
     }
+    this.stopHtmlAudioPlayback(false);
     this.notifySpeakingListeners();
   }
 
@@ -1765,25 +1993,32 @@ class AudioEngine {
     spokenText?: string,
     onPlaybackStart?: () => void
   ): Promise<boolean> {
+    this.liveTurnFlushed = false;
     const float32Data = this.decodeBase64Pcm16(base64Pcm);
     if (!float32Data || float32Data.length === 0) return false;
 
+    const rate = Math.max(8000, sampleRate);
     this.initContext();
-    if (!this.audioCtx || !this.analyser) return false;
-    if (this.audioCtx.state === "suspended" || (this.audioCtx.state as string) === "interrupted") {
+    if (this.audioCtx && this.isAudioCtxSleeping()) {
       await Promise.race([
         this.audioCtx.resume().catch(() => {}),
         new Promise<void>((r) => setTimeout(r, 350)),
       ]);
     }
-    if (this.audioCtx.state !== "running") {
-      if (spokenText) {
-        this.pendingUnlockSpeech = { text: spokenText };
-      }
-      return false;
+
+    // Use pre-unlocked <audio> WAV fallback whenever WebAudio cannot run cleanly
+    // (mobile/tablet OS mic hardware locks or stalled/interrupted AudioContext).
+    if (
+      this.isMobileAudioDevice() ||
+      this.ctxStalledDetected ||
+      !this.audioCtx ||
+      !this.analyser ||
+      this.audioCtx.state !== "running"
+    ) {
+      return await this.playFloatPcmViaHtmlAudio(float32Data, rate, onEnded, spokenText, onPlaybackStart);
     }
 
-    this.clearAudioQueue();
+    this.clearAudioQueue(false);
     try {
       speaker?.stop?.(false);
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -1791,15 +2026,7 @@ class AudioEngine {
       }
     } catch {}
 
-    const rate = Math.max(8000, sampleRate);
-    const fadeInSamples = Math.min(Math.floor(float32Data.length / 4), Math.round(rate * 0.005));
-    const fadeOutSamples = Math.min(Math.floor(float32Data.length / 4), Math.round(rate * 0.015));
-    for (let i = 0; i < fadeInSamples; i++) {
-      float32Data[i] *= i / Math.max(1, fadeInSamples);
-    }
-    for (let i = 0; i < fadeOutSamples; i++) {
-      float32Data[float32Data.length - 1 - i] *= i / Math.max(1, fadeOutSamples);
-    }
+    this.applyEdgeRamps(float32Data, rate);
 
     const buffer = this.audioCtx.createBuffer(1, float32Data.length, rate);
     buffer.getChannelData(0).set(float32Data);
@@ -1818,6 +2045,10 @@ class AudioEngine {
     this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 260);
     src.onended = () => {
       if (this.wholePcmSource === src) {
+        if (this.ctxStallProbeTimer !== null) {
+          globalThis.clearTimeout(this.ctxStallProbeTimer);
+          this.ctxStallProbeTimer = null;
+        }
         const endNow = typeof performance !== "undefined" ? performance.now() : Date.now();
         this.wholePcmSource = null;
         this.ttsTimeline = null;
@@ -1830,12 +2061,42 @@ class AudioEngine {
     };
     this.notifySpeakingListeners();
     onPlaybackStart?.();
-    src.start(0);
+    const startCtxTime = this.audioCtx.currentTime;
+    try {
+      src.start(0);
+    } catch {
+      return await this.playFloatPcmViaHtmlAudio(float32Data, rate, onEnded, spokenText, onPlaybackStart);
+    }
+
+    // Watchdog: if Bluetooth/OS mic lock froze AudioContext clock, switch seamlessly to <audio> WAV
+    if (typeof window !== "undefined" && buffer.duration > 0.35) {
+      if (this.ctxStallProbeTimer !== null) {
+        window.clearTimeout(this.ctxStallProbeTimer);
+      }
+      this.ctxStallProbeTimer = window.setTimeout(() => {
+        this.ctxStallProbeTimer = null;
+        if (this.wholePcmSource !== src) return;
+        const stalled =
+          !this.audioCtx ||
+          this.audioCtx.state !== "running" ||
+          this.audioCtx.currentTime <= startCtxTime + 0.01;
+        if (stalled) {
+          this.ctxStalledDetected = true;
+          void this.playFloatPcmViaHtmlAudio(float32Data, rate, onEnded, spokenText);
+        }
+      }, 280);
+    }
     return true;
   }
 
   private flushPendingResumeChunks() {
-    if (!this.audioCtx || this.audioCtx.state !== "running" || this.pendingResumeChunks.length === 0) {
+    if (
+      !this.audioCtx ||
+      this.audioCtx.state !== "running" ||
+      this.isMobileAudioDevice() ||
+      this.ctxStalledDetected ||
+      this.pendingResumeChunks.length === 0
+    ) {
       return;
     }
     const queued = this.pendingResumeChunks.splice(0);
@@ -1846,12 +2107,11 @@ class AudioEngine {
     this.notifySpeakingListeners();
   }
 
-  // Play incoming 24kHz 16-bit PCM base64 audio via gapless AudioBufferSourceNode scheduling (reliable across Desktop, iOS & Android)
+  // Play incoming 24kHz 16-bit PCM base64 audio via gapless AudioBufferSourceNode or mobile HTMLAudio WAV rescue
   public playPcmChunk(base64Pcm: string, sampleRate = 24000) {
     this.initContext();
-    if (!this.audioCtx || !this.analyser) return;
     // Single-voice mutual exclusion: stop legacy Speaker, full-clip TTS, & browser TTS so 2 voices NEVER overlap
-    if (this.wholePcmSource || !this.activeTurnMode) {
+    if (this.wholePcmSource || this.htmlAudioPlaying || !this.activeTurnMode) {
       this.stopWholePcmPlayback();
       try {
         speaker?.stop?.(false);
@@ -1861,16 +2121,25 @@ class AudioEngine {
       } catch {}
     }
 
+    this.liveTurnFlushed = false;
     const float32Data = this.decodeBase64Pcm16(base64Pcm);
     if (!float32Data) return;
 
-    if (this.audioCtx.state === "suspended" || (this.audioCtx.state as string) === "interrupted") {
-      if (this.pendingResumeChunks.length < 120) {
+    const webAudioReady =
+      Boolean(this.audioCtx && this.analyser) &&
+      this.audioCtx!.state === "running" &&
+      !this.isMobileAudioDevice() &&
+      !this.ctxStalledDetected;
+
+    if (!webAudioReady) {
+      if (this.pendingResumeChunks.length < 240) {
         this.pendingResumeChunks.push({ pcm: float32Data, rate: sampleRate });
       }
-      this.audioCtx.resume().then(() => {
-        this.flushPendingResumeChunks();
-      }).catch(() => {});
+      if (this.audioCtx && !this.isMobileAudioDevice() && !this.ctxStalledDetected && this.isAudioCtxSleeping()) {
+        this.audioCtx.resume().then(() => {
+          this.flushPendingResumeChunks();
+        }).catch(() => {});
+      }
       this.notifySpeakingListeners();
       return;
     }
@@ -1919,11 +2188,48 @@ class AudioEngine {
     source.buffer = audioBuffer;
     source.connect(this.analyser);
 
+    const wasIdleBeforeChunk = this.activeSources.length === 0;
+    const backupCopy = !this.ctxStalledDetected ? new Float32Array(float32Data) : null;
     const startAt = this.nextPlayTime;
     source.start(startAt);
     this.nextPlayTime = startAt + audioBuffer.duration;
     this.liveAudioEndCtxSec = this.nextPlayTime;
     this.activeSources.push(source);
+    if (backupCopy && this.liveStreamTurnBackup.length < 240) {
+      this.liveStreamTurnBackup.push({ pcm: backupCopy, rate });
+    }
+    if (wasIdleBeforeChunk && typeof window !== "undefined") {
+      const probeAtCtx = currentTime;
+      if (this.ctxStallProbeTimer !== null) {
+        window.clearTimeout(this.ctxStallProbeTimer);
+      }
+      this.ctxStallProbeTimer = window.setTimeout(() => {
+        this.ctxStallProbeTimer = null;
+        if (this.activeSources.length === 0 || this.ctxStalledDetected) return;
+        const stalled =
+          !this.audioCtx ||
+          this.audioCtx.state !== "running" ||
+          this.audioCtx.currentTime <= probeAtCtx + 0.015;
+        if (stalled) {
+          this.ctxStalledDetected = true;
+          const rescued = this.liveStreamTurnBackup.splice(0);
+          for (const s of this.activeSources) {
+            try {
+              s.onended = null;
+              s.stop();
+              s.disconnect();
+            } catch {}
+          }
+          this.activeSources = [];
+          this.pendingResumeChunks.push(...rescued);
+          if (this.liveTurnFlushed) {
+            this.flushAudioPlayer();
+          }
+        } else {
+          this.liveStreamTurnBackup = [];
+        }
+      }, 340);
+    }
 
     const nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
     const totalRemainingMs = Math.max(0, (this.nextPlayTime - currentTime) * 1000);
@@ -1955,6 +2261,32 @@ class AudioEngine {
   }
 
   public flushAudioPlayer() {
+    this.liveTurnFlushed = true;
+    if (this.pendingResumeChunks.length > 0) {
+      if (
+        this.audioCtx &&
+        this.audioCtx.state === "running" &&
+        !this.isMobileAudioDevice() &&
+        !this.ctxStalledDetected
+      ) {
+        this.flushPendingResumeChunks();
+      } else {
+        const queued = this.pendingResumeChunks.splice(0);
+        const totalLen = queued.reduce((sum, item) => sum + item.pcm.length, 0);
+        if (totalLen > 0) {
+          const merged = new Float32Array(totalLen);
+          let offset = 0;
+          let sampleRate = queued[0]?.rate || 24000;
+          for (const item of queued) {
+            merged.set(item.pcm, offset);
+            offset += item.pcm.length;
+            if (item.rate) sampleRate = item.rate;
+          }
+          const spokenTxt = this.liveTranscriptText || undefined;
+          void this.playFloatPcmViaHtmlAudio(merged, sampleRate, undefined, spokenTxt);
+        }
+      }
+    }
     if (this.playerReady && this.playerNode) {
       this.playerNode.port.postMessage({ type: "drain" });
     } else if (!this.playerFailed && this.playerInitPromise) {
@@ -1964,7 +2296,10 @@ class AudioEngine {
 
   // Returns true while DAS is actively playing or draining audio (prevents mid-sentence speaker echo cuts)
   public isSpeaking(): boolean {
-    if (this.audioCtx && this.audioCtx.state === "suspended") {
+    if (this.htmlAudioPlaying) {
+      return true;
+    }
+    if (this.audioCtx && this.isAudioCtxSleeping()) {
       return false;
     }
     if (this.wholePcmSource || this.workletPlaying || this.pendingWorkletChunks.length > 0) {
@@ -1998,14 +2333,21 @@ class AudioEngine {
     if (invalidatePendingSpeak) {
       this.ttsSpeakSeq++;
     }
+    if (this.ctxStallProbeTimer !== null) {
+      globalThis.clearTimeout(this.ctxStallProbeTimer);
+      this.ctxStallProbeTimer = null;
+    }
     if (this.underrunResetTimer !== null) {
-      window.clearTimeout(this.underrunResetTimer);
+      globalThis.clearTimeout(this.underrunResetTimer);
       this.underrunResetTimer = null;
     }
+    this.stopHtmlAudioPlayback(false);
     this.activeTurnMode = null;
     this.workletPlaying = false;
     this.pendingWorkletChunks = [];
     this.pendingResumeChunks = [];
+    this.liveStreamTurnBackup = [];
+    this.liveTurnFlushed = false;
     this.pendingDrain = false;
     const prevWhole = this.wholePcmSource;
     this.wholePcmSource = null;
@@ -2395,6 +2737,9 @@ class AudioEngine {
         new Promise<void>((r) => setTimeout(r, 400)),
       ]);
     }
+    if (this.audioCtx && this.isAudioCtxSleeping()) {
+      void this.audioCtx.resume().catch(() => {});
+    }
 
     const inputSampleRate = this.micCtx.sampleRate;
     const source = this.micCtx.createMediaStreamSource(this.micStream);
@@ -2406,7 +2751,7 @@ class AudioEngine {
         this.micCtx.resume().catch(() => {});
       }
       if (this.audioCtx && (this.audioCtx.state === "suspended" || (this.audioCtx.state as string) === "interrupted")) {
-        this.audioCtx.resume().catch(() => {});
+        this.audioCtx.resume().then(() => this.flushPendingResumeChunks()).catch(() => {});
       }
     }, 1200);
 

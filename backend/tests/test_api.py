@@ -461,12 +461,19 @@ class TestAPIEndpoints(unittest.TestCase):
         self.assertEqual(health["database_cloud"]["engine"], "supabase_postgres_pgvector")
 
     def test_puck_voice_lock_and_camel_case_speech_config(self):
-        from backend.agent.puck_voice import LIVE_MODEL, create_gemini_live_config
+        from backend.agent.puck_voice import (
+            FALLBACK_LIVE_MODEL,
+            LIVE_MODEL,
+            LIVE_MODEL_CANDIDATES,
+            create_gemini_live_config,
+        )
         from backend.agent.live_proxy import get_das_system_instruction
         from google import genai
         from google.genai import _live_converters
 
-        self.assertEqual(LIVE_MODEL, "gemini-3.8-live")
+        self.assertEqual(LIVE_MODEL, "gemini-4-live")
+        self.assertEqual(FALLBACK_LIVE_MODEL, "gemini-3.8-live")
+        self.assertEqual(LIVE_MODEL_CANDIDATES, ("gemini-4-live", "gemini-3.8-live"))
         self.assertIn("STRICT PUCK VOICE PERSONA & NATURAL PACE LOCK", get_das_system_instruction("boss"))
 
         client = genai.Client(api_key="test_key", http_options={"api_version": "v1beta"})
@@ -484,7 +491,8 @@ class TestAPIEndpoints(unittest.TestCase):
 
         vr_src = inspect.getsource(vr)
         self.assertNotIn("gemini-2.5-flash-preview-tts", vr_src)
-        self.assertIn("gemini-3.8-live", vr_src)
+        self.assertIn("LIVE_MODEL_CANDIDATES", vr_src)
+        self.assertIn("gemini-4-live", vr_src)
         self.assertIn("generation_complete", vr_src)
         self.assertIn("_TTS_INFLIGHT", vr_src)
 
@@ -819,6 +827,69 @@ class TestAPIEndpoints(unittest.TestCase):
                 self.assertIn("AIzaGoodKey2", rotated)
                 self.assertIn("AIzaFailKey1", rotated)
                 self.assertGreater(rotated.index("AIzaFailKey1"), rotated.index("AIzaGoodKey2"))
+        finally:
+            kr.clear_gemini_key_cooldowns()
+            vr._LIVE_TTS_COOLDOWN_UNTIL = 0.0
+            vr._TTS_LIVE_SEM = None
+
+    def test_live_puck_tts_falls_back_from_gemini4_to_38_live(self):
+        import asyncio
+        import os
+        import struct
+        from types import SimpleNamespace
+        from google import genai
+        from backend.config import key_resolver as kr
+        import backend.routers.voice_routes as vr
+
+        kr.clear_gemini_key_cooldowns()
+        vr._LIVE_TTS_COOLDOWN_UNTIL = 0.0
+        vr._LIVE_TTS_GEO_BLOCKED_UNTIL = 0.0
+        vr._TTS_LIVE_SEM = None
+        attempted_models = []
+        valid_pcm = struct.pack("<" + "h" * 2400, *([1400, -1400] * 1200))
+
+        class _FakeSession:
+            async def send_client_content(self, **kwargs):
+                return None
+
+            async def receive(self):
+                part = SimpleNamespace(inline_data=SimpleNamespace(data=valid_pcm))
+                sc = SimpleNamespace(
+                    model_turn=SimpleNamespace(parts=[part]),
+                    turn_complete=True,
+                    generation_complete=True,
+                )
+                yield SimpleNamespace(server_content=sc)
+
+        class _FakeConnectCM:
+            def __init__(self, model_name: str):
+                self._model_name = model_name
+
+            async def __aenter__(self):
+                attempted_models.append(self._model_name)
+                if self._model_name == "gemini-4-live":
+                    raise Exception("model gemini-4-live not found for API key")
+                return _FakeSession()
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        def fake_genai_client(*, http_options=None, api_key=""):
+            return SimpleNamespace(
+                aio=SimpleNamespace(
+                    live=SimpleNamespace(connect=lambda model=None, config=None: _FakeConnectCM(model))
+                )
+            )
+
+        try:
+            with patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaFallbackModelKey"}, clear=False), patch.object(
+                genai, "Client", side_effect=fake_genai_client
+            ):
+                res = asyncio.run(vr._synthesize_puck_via_38_live_unlocked("Model fallback check"))
+                self.assertIsNotNone(res)
+                self.assertEqual(res.get("voice"), "Puck")
+                self.assertEqual(res.get("model"), "gemini-3.8-live")
+                self.assertEqual(attempted_models[:2], ["gemini-4-live", "gemini-3.8-live"])
         finally:
             kr.clear_gemini_key_cooldowns()
             vr._LIVE_TTS_COOLDOWN_UNTIL = 0.0

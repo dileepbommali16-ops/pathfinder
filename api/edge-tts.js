@@ -173,10 +173,10 @@ export async function POST(request) {
       return Response.json({ status: "unavailable", detail: "API key not configured." }, { status: 503 });
     }
 
-    // Strictly GA Gemini 3.8 Puck TTS models only (never fall back to older preview voices with different timbre).
-    // Uses official /v1beta/interactions speech_metadata style for calm, warm, unhurried male Puck delivery,
-    // with automatic :generateContent fallback and parallel multi-key racing so 429 keys never add latency.
+    // Strictly GA Gemini 3.8 Puck TTS models with Live WebSocket (gemini-4-live / 3.8-live) fallback
+    // so Free Tier 10/day unary quota never leaves spoken replies silent.
     const ttsModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+    const liveTtsModels = ["gemini-4-live", "gemini-3.8-live"];
     const CALM_PUCK_STYLE =
       "warm, calm, clear, unhurried natural male conversational pace, steady and friendly";
 
@@ -333,6 +333,134 @@ export async function POST(request) {
       return result;
     };
 
+    const synthesizeViaLiveWs = (apiKey, model, timeoutMs) =>
+      new Promise((resolve, reject) => {
+        const WsCtor = globalThis.WebSocket;
+        if (typeof WsCtor !== "function") {
+          reject(new Error(`${model}:WS_UNSUPPORTED`));
+          return;
+        }
+        const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(apiKey)}`;
+        const ws = new WsCtor(wsUrl);
+        const b64Chunks = [];
+        let settled = false;
+        let sentTurn = false;
+
+        const finish = (ok, resultOrErr) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          try {
+            ws.close();
+          } catch {}
+          if (ok) resolve(resultOrErr);
+          else reject(resultOrErr);
+        };
+
+        const timer = setTimeout(() => {
+          if (b64Chunks.length > 0) {
+            const partial = mergeB64ToPayload(b64Chunks, model, apiKey);
+            if (partial) {
+              finish(true, partial);
+              return;
+            }
+          }
+          finish(false, new Error(`${model}:WS_TIMEOUT`));
+        }, timeoutMs);
+
+        ws.onopen = () => {
+          try {
+            ws.send(
+              JSON.stringify({
+                setup: {
+                  model: `models/${model}`,
+                  generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                      voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: "Puck" },
+                      },
+                    },
+                  },
+                  systemInstruction: {
+                    parts: [
+                      {
+                        text:
+                          "You are a verbatim voice narrator permanently locked to the calm male Puck voice. Read the quoted text aloud ONCE cleanly from start to finish in smooth natural cadence. Never repeat or add extra commentary.",
+                      },
+                    ],
+                  },
+                },
+              })
+            );
+          } catch {
+            finish(false, new Error(`${model}:WS_SETUP_SEND`));
+          }
+        };
+
+        ws.onmessage = async (evt) => {
+          try {
+            let raw;
+            if (typeof evt.data === "string") raw = evt.data;
+            else if (Buffer.isBuffer(evt.data)) raw = evt.data.toString("utf8");
+            else if (evt.data instanceof ArrayBuffer) raw = Buffer.from(evt.data).toString("utf8");
+            else if (evt.data && typeof evt.data.text === "function") raw = await evt.data.text();
+            else return;
+
+            const msg = JSON.parse(raw);
+            if (msg.setupComplete !== undefined && !sentTurn) {
+              sentTurn = true;
+              ws.send(
+                JSON.stringify({
+                  clientContent: {
+                    turns: [{ role: "user", parts: [{ text: `Say verbatim: "${text}"` }] }],
+                    turnComplete: true,
+                  },
+                })
+              );
+              return;
+            }
+
+            const parts = msg.serverContent?.modelTurn?.parts || [];
+            for (const part of parts) {
+              if (typeof part?.inlineData?.data === "string" && part.inlineData.data.length > 0) {
+                b64Chunks.push(part.inlineData.data);
+              }
+            }
+
+            if (msg.serverContent?.turnComplete && b64Chunks.length > 0) {
+              const merged = mergeB64ToPayload(b64Chunks, model, apiKey);
+              if (merged) {
+                finish(true, merged);
+              } else {
+                finish(false, new Error(`${model}:WS_EMPTY`));
+              }
+            }
+          } catch {
+            // Wait for valid turn completion frames
+          }
+        };
+
+        ws.onerror = () => {
+          finish(false, new Error(`${model}:WS_ERROR`));
+        };
+
+        ws.onclose = (evt) => {
+          if (settled) return;
+          if (b64Chunks.length > 0) {
+            const merged = mergeB64ToPayload(b64Chunks, model, apiKey);
+            if (merged) {
+              finish(true, merged);
+              return;
+            }
+          }
+          if (evt?.code === 1008 || evt?.code === 1011) {
+            markModelKeyRateLimited(apiKey, model, 45000);
+          }
+          finish(false, new Error(`${model}:WS_CLOSE_${evt?.code || 0}`));
+        };
+      });
+
     // Wave 1: Race up to 2 healthy keys on primary gemini-3.8-flash-tts simultaneously (~1.2-2.5s)
     const primaryKeys = keys.filter((k) => !isModelKeyCooled(k, ttsModels[0]));
     const liteKeys = keys.filter((k) => !isModelKeyCooled(k, ttsModels[1]));
@@ -363,7 +491,25 @@ export async function POST(request) {
         try {
           winner = await Promise.any(wave2Tasks);
         } catch {
-          // All TTS waves exhausted
+          // Unary TTS waves exhausted; proceed to Wave 3 Live Puck WS
+        }
+      }
+    }
+
+    if (!winner && typeof globalThis.WebSocket === "function") {
+      // Wave 3: Real-time Gemini Live WebSocket Puck synthesis (gemini-4-live -> gemini-3.8-live)
+      const livePool = keys.slice(0, 3);
+      for (const liveModel of liveTtsModels) {
+        if (winner) break;
+        const liveCandidates = livePool.filter((k) => !isModelKeyCooled(k, liveModel));
+        const liveWaveKeys = liveCandidates.length > 0 ? liveCandidates : livePool;
+        const wave3Tasks = liveWaveKeys.slice(0, 2).map((k) => synthesizeViaLiveWs(k, liveModel, 6500));
+        if (wave3Tasks.length > 0) {
+          try {
+            winner = await Promise.any(wave3Tasks);
+          } catch {
+            // Try fallback Live model
+          }
         }
       }
     }

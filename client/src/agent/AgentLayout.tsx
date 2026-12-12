@@ -234,6 +234,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const hiGreetCountRef = useRef<number>(0);
   const micBusyRef = useRef<boolean>(false);
   const speechRecRef = useRef<any>(null);
+  const speechRecTimerRef = useRef<number | null>(null);
   const lastAgentActivityAtRef = useRef<number>(0);
   const lastVoiceIntentRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const chatHistoryRef = useRef<Array<{ role: "user" | "assistant"; content: string }>>([]);
@@ -991,7 +992,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       },
       onSpeechIdle: () => {
-        // Keep the realtime audio stream open; Gemini Live server-side VAD owns turn boundaries.
+        // When connected via Render fallback (not Direct Live), commit the paused utterance immediately.
+        dasSocket.sendFallbackAudioEndIfNeeded();
         if (!dasSocket.isAgentSpeaking && !audioEngine.isSpeaking()) {
           setTranscript("Executing request...");
         }
@@ -1040,6 +1042,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const stopParallelSpeechRec = () => {
+    if (speechRecTimerRef.current !== null) {
+      window.clearTimeout(speechRecTimerRef.current);
+      speechRecTimerRef.current = null;
+    }
     const rec = speechRecRef.current;
     speechRecRef.current = null;
     if (rec) {
@@ -1051,6 +1057,12 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       } catch { }
     }
   };
+
+  useEffect(() => {
+    if (connected) {
+      stopParallelSpeechRec();
+    }
+  }, [connected]);
 
   const startParallelSpeechRec = () => {
     stopParallelSpeechRec();
@@ -1153,7 +1165,17 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         try {
           await beginMicStream(selectedMicIdRef.current);
           if (!dasSocket.isSocketConnected) {
-            startParallelSpeechRec();
+            if (speechRecTimerRef.current !== null) {
+              window.clearTimeout(speechRecTimerRef.current);
+            }
+            // Defer SpeechRecognition until Live WS handshake settles so iOS/Android
+            // never contend for microphone + audio output hardware at tap time.
+            speechRecTimerRef.current = window.setTimeout(() => {
+              speechRecTimerRef.current = null;
+              if (!dasSocket.isSocketConnected) {
+                startParallelSpeechRec();
+              }
+            }, 2200);
           } else {
             stopParallelSpeechRec();
           }

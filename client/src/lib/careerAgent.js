@@ -367,7 +367,7 @@ CANDIDATE PROFILE: Branch=${branch}, CGPA=${cgpa}, Backlogs=${backlogs}, Coding=
 
 CAPABILITIES:
 - 3D Holographic Face: Real-time 60 FPS viseme lip-sync and natural blinking.
-- Unified Voice & Reasoning: Powered by Google Gemini Live WebSocket (gemini-3.8-live) with native 24kHz Puck audio output.
+- Unified Voice & Reasoning: Powered by Google Gemini Live WebSocket (gemini-4-live with gemini-3.8-live fallback) with native 24kHz Puck audio output.
 - Autonomous Website & Compiler Control: Navigates all 6 slides + Profile & Settings, clicks buttons, scrolls, reads live screen state, and controls the 11-language compiler.
 
 RULES FOR ANSWERING:

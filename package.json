@@ -17,7 +17,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@google/genai": "^3.0.0",
+    "@google/genai": "^3.9.0",
     "@radix-ui/react-tooltip": "^1.2.16",
     "@react-three/fiber": "^9.8.2",
     "@tailwindcss/vite": "^4.3.3",

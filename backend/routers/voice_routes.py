@@ -1,6 +1,6 @@
 """
 Voice agent auxiliary TTS route.
-Synthesizes verbatim 24kHz Puck PCM audio exclusively via gemini-3.8-live.
+Synthesizes verbatim 24kHz Puck PCM audio via gemini-4-live (with gemini-3.8-live and 3.8 TTS fallback).
 """
 import asyncio
 import logging
@@ -249,7 +249,7 @@ def _normalize_tts_text(raw_text: str) -> str:
 
 
 async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str, Any]]:
-    """Synthesize clean verbatim 24kHz PCM speech via genuine gemini-3.8-live Puck voice first."""
+    """Synthesize clean verbatim 24kHz PCM speech via genuine gemini-4-live / gemini-3.8-live Puck voice first."""
     from google import genai
     from google.genai import types
     from backend.config.key_resolver import (
@@ -257,7 +257,7 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
         mark_gemini_key_rate_limited,
         promote_gemini_key,
     )
-    from backend.agent.puck_voice import LIVE_MODEL, get_puck_speech_config
+    from backend.agent.puck_voice import LIVE_MODEL, LIVE_MODEL_CANDIDATES, get_puck_speech_config
 
     text = _normalize_tts_text(text)
     if not text:
@@ -295,93 +295,98 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
         async with live_sem:
             key_candidates = list(keys) if len(keys) > 1 else [keys[0], keys[0]]
             quota_hits = 0
+            geo_blocked = False
             for attempt_idx, key in enumerate(key_candidates):
+                if geo_blocked:
+                    break
                 client = genai.Client(http_options={"api_version": "v1beta"}, api_key=key)
-                try:
-                    pcm_buf = bytearray()
+                for model_name in LIVE_MODEL_CANDIDATES:
+                    try:
+                        pcm_buf = bytearray()
 
-                    async def _run_live():
-                        speech_seen = False
-                        trailing_silent_bytes = 0
-                        async with client.aio.live.connect(model=LIVE_MODEL, config=cfg) as session:
-                            await session.send_client_content(
-                                turns=[
-                                    types.Content(
-                                        role="user",
-                                        parts=[types.Part.from_text(text=f'Say verbatim: "{text}"')],
-                                    )
-                                ],
-                                turn_complete=True,
-                            )
-                            async for resp in session.receive():
-                                sc = resp.server_content
-                                if sc and sc.model_turn and sc.model_turn.parts:
-                                    for part in sc.model_turn.parts:
-                                        if part.inline_data and part.inline_data.data:
-                                            chunk = bytes(part.inline_data.data)
-                                            pcm_buf.extend(chunk)
-                                            c_rms, _ = _chunk_rms_and_peak_int16(chunk)
-                                            if c_rms >= 0.008 or len(pcm_buf) >= 24000:
-                                                speech_seen = True
-                                            if speech_seen:
-                                                if c_rms < 0.0025:
-                                                    trailing_silent_bytes += len(chunk)
-                                                else:
-                                                    trailing_silent_bytes = 0
-                                if sc and (
-                                    (getattr(sc, "turn_complete", False) and len(pcm_buf) >= 4800)
-                                    or (
-                                        speech_seen
-                                        and getattr(sc, "generation_complete", False)
-                                        and trailing_silent_bytes >= 38400
-                                        and len(pcm_buf) >= 9600
-                                    )
-                                    or (speech_seen and trailing_silent_bytes >= 52800)
-                                    or len(pcm_buf) >= max_pcm_bytes
-                                ):
-                                    break
+                        async def _run_live(target_model: str = model_name):
+                            speech_seen = False
+                            trailing_silent_bytes = 0
+                            async with client.aio.live.connect(model=target_model, config=cfg) as session:
+                                await session.send_client_content(
+                                    turns=[
+                                        types.Content(
+                                            role="user",
+                                            parts=[types.Part.from_text(text=f'Say verbatim: "{text}"')],
+                                        )
+                                    ],
+                                    turn_complete=True,
+                                )
+                                async for resp in session.receive():
+                                    sc = resp.server_content
+                                    if sc and sc.model_turn and sc.model_turn.parts:
+                                        for part in sc.model_turn.parts:
+                                            if part.inline_data and part.inline_data.data:
+                                                chunk = bytes(part.inline_data.data)
+                                                pcm_buf.extend(chunk)
+                                                c_rms, _ = _chunk_rms_and_peak_int16(chunk)
+                                                if c_rms >= 0.008 or len(pcm_buf) >= 24000:
+                                                    speech_seen = True
+                                                if speech_seen:
+                                                    if c_rms < 0.0025:
+                                                        trailing_silent_bytes += len(chunk)
+                                                    else:
+                                                        trailing_silent_bytes = 0
+                                    if sc and (
+                                        (getattr(sc, "turn_complete", False) and len(pcm_buf) >= 4800)
+                                        or (
+                                            speech_seen
+                                            and getattr(sc, "generation_complete", False)
+                                            and trailing_silent_bytes >= 38400
+                                            and len(pcm_buf) >= 9600
+                                        )
+                                        or (speech_seen and trailing_silent_bytes >= 52800)
+                                        or len(pcm_buf) >= max_pcm_bytes
+                                    ):
+                                        break
 
-                    await asyncio.wait_for(_run_live(), timeout=live_timeout)
-                    raw_pcm = bytes(pcm_buf)
-                    _, peak = _chunk_rms_and_peak_int16(raw_pcm)
-                    if len(raw_pcm) >= 4800 and peak >= 200:
-                        polished = _clean_pcm_edges(raw_pcm, 24000)
-                        if polished:
-                            promote_gemini_key(key)
-                            return {
-                                "pcm_base64": base64.b64encode(polished).decode("utf-8"),
-                                "sample_rate": 24000,
-                                "voice": "Puck",
-                            }
-                    logger.warning(
-                        "[Voice TTS Live Puck] %s attempt#%d returned incomplete audio (bytes=%d, peak=%d)",
-                        LIVE_MODEL,
-                        attempt_idx + 1,
-                        len(raw_pcm),
-                        peak,
-                    )
-                except Exception as exc:
-                    err_s = repr(exc).lower()
-                    if _is_geo_blocked_error(err_s):
-                        _LIVE_TTS_GEO_BLOCKED_UNTIL = time.monotonic() + 600.0
-                        logger.info(
-                            "[Voice TTS Live Puck] %s region geo-blocked; delegating Live voice to Vercel direct token (600s fast-path).",
-                            LIVE_MODEL,
+                        await asyncio.wait_for(_run_live(), timeout=live_timeout)
+                        raw_pcm = bytes(pcm_buf)
+                        _, peak = _chunk_rms_and_peak_int16(raw_pcm)
+                        if len(raw_pcm) >= 4800 and peak >= 200:
+                            polished = _clean_pcm_edges(raw_pcm, 24000)
+                            if polished:
+                                promote_gemini_key(key)
+                                return {
+                                    "pcm_base64": base64.b64encode(polished).decode("utf-8"),
+                                    "sample_rate": 24000,
+                                    "voice": "Puck",
+                                    "model": model_name,
+                                }
+                        logger.warning(
+                            "[Voice TTS Live Puck] %s attempt#%d returned incomplete audio (bytes=%d, peak=%d)",
+                            model_name,
+                            attempt_idx + 1,
+                            len(raw_pcm),
+                            peak,
                         )
-                        break
-                    logger.warning("[Voice TTS Live Puck] %s attempt#%d failed: %r", LIVE_MODEL, attempt_idx + 1, exc)
-                    if isinstance(exc, asyncio.TimeoutError) or "timeout" in err_s:
-                        
-                        if len(keys) == 1:
+                    except Exception as exc:
+                        err_s = repr(exc).lower()
+                        if _is_geo_blocked_error(err_s):
+                            _LIVE_TTS_GEO_BLOCKED_UNTIL = time.monotonic() + 600.0
+                            logger.info(
+                                "[Voice TTS Live Puck] %s region geo-blocked; delegating Live voice to Vercel direct token (600s fast-path).",
+                                model_name,
+                            )
+                            geo_blocked = True
                             break
-                        continue
-                    if any(tok in err_s for tok in ("1011", "exhausted", "quota", "429")):
-                        mark_gemini_key_rate_limited(key, 45.0)
-                        quota_hits += 1
-                        continue
-                    if any(tok in err_s for tok in ("api key not valid", "401", "403", "permission")):
-                        mark_gemini_key_rate_limited(key, 3600.0)
-                        continue
+                        logger.warning("[Voice TTS Live Puck] %s attempt#%d failed: %r", model_name, attempt_idx + 1, exc)
+                        if any(tok in err_s for tok in ("1011", "exhausted", "quota", "429")):
+                            mark_gemini_key_rate_limited(key, 45.0)
+                            quota_hits += 1
+                            break
+                        if any(tok in err_s for tok in ("api key not valid", "401", "403", "permission")):
+                            mark_gemini_key_rate_limited(key, 3600.0)
+                            break
+                        if isinstance(exc, asyncio.TimeoutError) or "timeout" in err_s:
+                            if len(keys) == 1 and model_name == LIVE_MODEL_CANDIDATES[-1]:
+                                break
+                            continue
             if quota_hits >= len(key_candidates):
                 _LIVE_TTS_COOLDOWN_UNTIL = time.monotonic() + 10.0
 
@@ -448,10 +453,11 @@ async def _synthesize_and_cache(cache_key: str, text: str, prefer_unary: bool = 
 
 async def synthesize_puck_pcm(text: str, prefer_unary: bool = False) -> Optional[Dict[str, Any]]:
     """Shared cached/inflight-deduplicated 24kHz Puck PCM synthesis helper for REST TTS and WebSocket fallback."""
+    from backend.agent.puck_voice import LIVE_MODEL
     cleaned = _normalize_tts_text(text)
     if not cleaned:
         return None
-    cache_key = f"Puck:3.8-live:{cleaned}"
+    cache_key = f"Puck:{LIVE_MODEL}:{cleaned}"
     if cache_key in _TTS_PCM_CACHE:
         _TTS_PCM_CACHE.move_to_end(cache_key)
         return {"cached": True, **_TTS_PCM_CACHE[cache_key]}
@@ -475,7 +481,8 @@ async def synthesize_puck_pcm(text: str, prefer_unary: bool = False) -> Optional
 
 @router.post("/voice/tts")
 async def voice_tts(req: dict, request: Request):
-    """Synthesize exact verbatim 24kHz Puck PCM audio strictly via gemini-3.8-live Puck."""
+    """Synthesize exact verbatim 24kHz Puck PCM audio via gemini-4-live / gemini-3.8-live Puck."""
+    from backend.agent.puck_voice import LIVE_MODEL
     text = (req.get("text", "") if isinstance(req, dict) else "").strip()[:1400]
     if not text:
         raise HTTPException(400, "Text is required.")
@@ -484,7 +491,7 @@ async def voice_tts(req: dict, request: Request):
     if synthesized:
         return {
             "status": "ok",
-            "provider": "gemini-3.8-live-puck",
+            "provider": f"{LIVE_MODEL}-puck",
             **synthesized,
         }
 
@@ -492,7 +499,7 @@ async def voice_tts(req: dict, request: Request):
         "status": "fallback_live",
         "text": text,
         "voice": "Puck",
-        "provider": "gemini-3.8-live-puck",
+        "provider": f"{LIVE_MODEL}-puck",
         "geo_blocked": (
             time.monotonic() < _LIVE_TTS_GEO_BLOCKED_UNTIL
             or time.monotonic() < _UNARY_TTS_GEO_BLOCKED_UNTIL
