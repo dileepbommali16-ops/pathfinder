@@ -1,14 +1,27 @@
 import crypto from "node:crypto";
+import {
+  callGeminiGenerateContent,
+  createEdgeRequestGuard,
+  createGeminiKeyPool,
+  handleEdgeOptions as OPTIONS,
+  raceGeminiModels,
+  stripSpeechFormatting,
+} from "./_shared.js";
 
 const TRAILING_PUNCT = new Set([".", "!", ",", "?"]);
+const TRAILING_HI_PUNCT = new Set([".", "!", ",", "?", " ", "\t"]);
 const OPTIONAL_ADDRESS_WORDS = new Set(["das", "boss", "bro", "baby", "babe", "ai", "there"]);
 
-function trimTrailingPunct(text) {
+function trimTrailingSet(text, charSet) {
   let end = text.length;
-  while (end > 0 && TRAILING_PUNCT.has(text[end - 1])) {
+  while (end > 0 && charSet.has(text[end - 1])) {
     end--;
   }
   return text.slice(0, end);
+}
+
+function trimTrailingPunct(text) {
+  return trimTrailingSet(text, TRAILING_PUNCT);
 }
 
 function normalizeEdgeCommandQuery(text) {
@@ -41,8 +54,10 @@ function normalizeEdgeCommandQuery(text) {
 
 const OWNER_EMAIL = (process.env.OWNER_EMAIL || "").trim().toLowerCase();
 const JWT_SECRET = (process.env.JWT_SECRET || "").trim();
-const keyCooldownUntil = new Map();
-let preferredKey = "";
+const keyPool = createGeminiKeyPool(45000);
+const guardRequest = createEdgeRequestGuard(60000);
+
+export { OPTIONS };
 
 function verifySignedSessionEmail(authHeader = "") {
   if (!JWT_SECRET || !authHeader || !authHeader.toLowerCase().startsWith("bearer ")) return "";
@@ -65,53 +80,6 @@ function verifySignedSessionEmail(authHeader = "") {
   } catch {
     return "";
   }
-}
-
-function markKeyRateLimited(apiKey, cooldownMs = 45000) {
-  if (!apiKey) return;
-  const until = Date.now() + cooldownMs;
-  if (until > (keyCooldownUntil.get(apiKey) || 0)) {
-    keyCooldownUntil.set(apiKey, until);
-  }
-  if (preferredKey === apiKey) preferredKey = "";
-}
-
-function getKeyCandidates() {
-  const seen = new Set();
-  for (const rawEnv of [
-    process.env.GEMINI_API_KEY,
-    process.env.GOOGLE_API_KEY,
-    process.env.GEMINI_API_KEY_FALLBACK,
-    process.env.GEMINI_API_KEYS,
-    process.env.GEMINI_API_KEY_2,
-    process.env.GEMINI_API_KEY_3,
-    process.env.GEMINI_API_KEY_4,
-    process.env.GEMINI_API_KEY_5,
-  ]) {
-    if (!rawEnv) continue;
-    for (const part of String(rawEnv).split(/[,;\r\n]+/)) {
-      const cleaned = part.trim();
-      if (cleaned) seen.add(cleaned);
-    }
-  }
-  const now = Date.now();
-  const healthy = [];
-  const cooled = [];
-  if (preferredKey && seen.has(preferredKey) && (keyCooldownUntil.get(preferredKey) || 0) <= now) {
-    healthy.push(preferredKey);
-  }
-  for (const k of seen) {
-    if (k === preferredKey && healthy.includes(k)) continue;
-    const until = keyCooldownUntil.get(k) || 0;
-    if (until <= now) {
-      keyCooldownUntil.delete(k);
-      healthy.push(k);
-    } else {
-      cooled.push({ k, until });
-    }
-  }
-  cooled.sort((a, b) => a.until - b.until);
-  return [...healthy, ...cooled.map((x) => x.k)];
 }
 
 function extractGuestName(message = "", history = [], pageContext = {}, profile = {}) {
@@ -246,59 +214,6 @@ function buildSystemPrompt(honorific, activeTab, profile = {}, pageContext = {},
 }
 
 
-// --- Request guard: same-origin browser calls only + best-effort per-IP rate limit ---
-const RATE_WINDOW_MS = 60000;
-const rateBuckets = new Map();
-
-function isSameOriginRequest(request) {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  try {
-    const originUrl = new URL(origin);
-    const requestUrl = new URL(request.url);
-    return originUrl.protocol === "https:" && originUrl.host.toLowerCase() === requestUrl.host.toLowerCase();
-  } catch {
-    return false;
-  }
-}
-
-function isRateLimited(request, maxPerWindow) {
-  const ip = (request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for") || "unknown")
-    .split(",")[0]
-    .trim();
-  const now = Date.now();
-  if (rateBuckets.size > 5000) {
-    for (const [k, v] of rateBuckets) if (v.reset <= now) rateBuckets.delete(k);
-  }
-  const bucket = rateBuckets.get(ip);
-  if (!bucket || bucket.reset <= now) {
-    rateBuckets.set(ip, { count: 1, reset: now + RATE_WINDOW_MS });
-    return false;
-  }
-  bucket.count += 1;
-  return bucket.count > maxPerWindow;
-}
-
-function guardRequest(request, maxPerWindow) {
-  if (!isSameOriginRequest(request)) {
-    return Response.json(
-      { status: "forbidden", detail: "Same-origin request required." },
-      { status: 403, headers: { "Cache-Control": "no-store" } }
-    );
-  }
-  if (isRateLimited(request, maxPerWindow)) {
-    return Response.json(
-      { status: "rate_limited", detail: "Too many requests. Please slow down." },
-      { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } }
-    );
-  }
-  return null;
-}
-
-export async function OPTIONS() {
-  return new Response(null, { status: 204 });
-}
-
 export async function POST(request) {
   try {
     const blocked = guardRequest(request, 30);
@@ -309,7 +224,7 @@ export async function POST(request) {
       return Response.json({ status: "error", detail: "Message is required." }, { status: 400 });
     }
 
-    const keys = getKeyCandidates();
+    const keys = keyPool.getCandidates();
     if (keys.length === 0) {
       console.error("[edge-chat] GEMINI_API_KEY is not configured in Vercel environment.");
       return Response.json({ status: "unavailable", detail: "API key not configured." }, { status: 503 });
@@ -323,8 +238,9 @@ export async function POST(request) {
 
     const history = Array.isArray(body?.history) ? body.history.slice(-8) : [];
     const guestName = honorific === "Guest" ? extractGuestName(message, history, pageContext, profile) : "";
-    const isPureHi = /^\s*(?:das(?:\s+ai)?|(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste|good\s*(?:morning|afternoon|evening)|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?)[\s!.,?]*$/i.test(
-      message
+    const hiCleaned = trimTrailingSet(message, TRAILING_HI_PUNCT);
+    const isPureHi = /^(?:das(?:\s+ai)?|(?:hi+|hello+|hey+|hai+|hlo+|yo+|namaste|good\s+(?:morning|afternoon|evening)|good(?:morning|afternoon|evening)|namaskaram)(?:\s+(?:das|boss|bro|baby|babe|buddy|dude|man|there|ai|sir|madam))?)$/i.test(
+      hiCleaned
     );
     if (isPureHi) {
       const hasPriorTurns = history.length > 0;
@@ -363,7 +279,7 @@ export async function POST(request) {
       });
     }
 
-    const isCapabilities = /^(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)\s+(?:can|will)?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)$/i.test(
+    const isCapabilities = /^(?:(?:what|wt|wht)\s+(?:all\s+)?(?:(?:can|do|will)\s+(?:you|u)|(?:you|u)(?:\s+(?:can|will))?)\s+do(?:\s+(?:for\s+me|here|on\s+this\s+website|in\s+this\s+website))?|what\s+are\s+(?:your|ur)\s+capabilit\w*|how\s+can\s+(?:you|u)\s+help(?:\s+me)?|nuvvu\s+em\s+chey\w*|em\s+cheyyagalav\w*)$/i.test(
       normalizedCmd
     );
     if (isCapabilities) {
@@ -449,115 +365,41 @@ export async function POST(request) {
     };
 
     const callModelOnce = async (apiKey, model, timeoutMs) => {
-      const isGemma = /^gemma-/i.test(model);
-      const effectiveContents =
-        isGemma && systemText
-          ? [
-              {
-                role: "user",
-                parts: [
-                  { text: `${systemText}\n\n` },
-                  ...(Array.isArray(contents[0]?.parts) ? contents[0].parts : []),
-                ],
-              },
-              ...contents.slice(1),
-            ]
-          : contents;
-      const payload = {
-        contents: effectiveContents,
+      const rawReply = await callGeminiGenerateContent({
+        apiKey,
+        model,
+        contents,
+        systemText,
         generationConfig: buildGenerationConfig(model),
-      };
-      if (systemText && !isGemma) {
-        payload.systemInstruction = { parts: [{ text: systemText }] };
-      }
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-      const resp = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify(payload),
+        timeoutMs,
+        keyPool,
+        tag: "edge-chat",
       });
-      if (!resp.ok) {
-        const errTxt = await resp.text().catch(() => "");
-        let retryableKey = false;
-        if (resp.status === 429) {
-          retryableKey = true;
-          markKeyRateLimited(apiKey, 45000);
-          console.warn(`[edge-chat] ${model} HTTP 429 quota failover.`);
-        } else if (
-          resp.status === 401 ||
-          resp.status === 403 ||
-          (resp.status === 400 && /api key not valid/i.test(errTxt))
-        ) {
-          retryableKey = true;
-          markKeyRateLimited(apiKey, 3600000);
-        } else {
-          console.warn(`[edge-chat] ${model} HTTP ${resp.status}: ${errTxt.slice(0, 140)}`);
-        }
-        const err = new Error(`${model}:HTTP_${resp.status}`);
-        err.retryableKey = retryableKey;
-        throw err;
-      }
-      const data = await resp.json();
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const rawReply = parts
-        .filter((p) => typeof p?.text === "string" && !p?.thought)
-        .map((p) => p.text)
-        .join("")
-        .trim();
-      const reply = rawReply
-        .replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ")
-        .replace(/[*_`~#>]/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
+      const reply = stripSpeechFormatting(rawReply);
       if (!reply) throw new Error(`${model}:EMPTY`);
-      preferredKey = apiKey;
+      keyPool.setPreferredKey(apiKey);
       return { reply, model };
     };
 
     const deadlineMs = Date.now() + 12000;
-    const raceModels = async (models, perAttemptTimeoutMs) => {
-      const keyPool = getKeyCandidates();
-      if (keyPool.length === 0) return null;
-      const maxRounds = Math.min(2, keyPool.length);
-      for (let round = 0; round < maxRounds; round++) {
-        const remainingMs = deadlineMs - Date.now();
-        if (remainingMs < 1500) return null;
-        const roundKeys = getKeyCandidates();
-        if (roundKeys.length === 0) return null;
-        const attemptTimeout = Math.min(perAttemptTimeoutMs, remainingMs);
-        try {
-          return await Promise.any(
-            models.map((m, idx) => {
-              // getKeyCandidates() already re-sorts healthy keys to the front and cooled keys to the back.
-              const assignedKey = roundKeys[idx % roundKeys.length];
-              return callModelOnce(assignedKey, m, attemptTimeout);
-            })
-          );
-        } catch (aggErr) {
-          const errs = Array.isArray(aggErr?.errors) ? aggErr.errors : [];
-          if (!errs.some((e) => Boolean(e?.retryableKey))) {
-            return null;
-          }
-        }
-      }
-      return null;
-    };
 
     // Wave 1: Parallel race all three minimal-thinking models across distinct healthy keys (~0.7s-1.8s).
-    let winner = await raceModels(
-      ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"],
-      4500
-    );
+    let winner = await raceGeminiModels({
+      keyPool,
+      models: ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"],
+      perAttemptTimeoutMs: 4500,
+      deadlineMs,
+      callModelOnce,
+    });
     if (!winner) {
       // Wave 2: Low-thinking Flash/4 + Gemma 4 31B + alias fallback
-      winner = await raceModels(
-        ["gemini-3.8-flash", "gemini-4-carbon", "gemma-4-31b-it", "gemini-flash-latest"],
-        5500
-      );
+      winner = await raceGeminiModels({
+        keyPool,
+        models: ["gemini-3.8-flash", "gemini-4-carbon", "gemma-4-31b-it", "gemini-flash-latest"],
+        perAttemptTimeoutMs: 5500,
+        deadlineMs,
+        callModelOnce,
+      });
     }
 
     if (winner?.reply) {

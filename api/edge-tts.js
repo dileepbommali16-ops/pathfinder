@@ -1,8 +1,18 @@
-const keyCooldownUntil = new Map();
+import {
+  createEdgeRequestGuard,
+  createGeminiKeyPool,
+  handleEdgeOptions as OPTIONS,
+  handleGeminiHttpError,
+  stripSpeechFormatting,
+} from "./_shared.js";
+
+const keyPool = createGeminiKeyPool(45000);
+const guardRequest = createEdgeRequestGuard(60000);
 const modelKeyCooldownUntil = new Map();
 const ttsPcmCache = new Map();
 const TTS_CACHE_MAX = 48;
-let preferredKey = "";
+
+export { OPTIONS };
 
 function markModelKeyRateLimited(apiKey, model, cooldownMs = 45000) {
   const k = `${apiKey}:${model}`;
@@ -27,53 +37,6 @@ function setCachedTts(key, value) {
     const oldest = ttsPcmCache.keys().next().value;
     if (oldest !== undefined) ttsPcmCache.delete(oldest);
   }
-}
-
-function markKeyRateLimited(apiKey, cooldownMs = 45000) {
-  if (!apiKey) return;
-  const until = Date.now() + cooldownMs;
-  if (until > (keyCooldownUntil.get(apiKey) || 0)) {
-    keyCooldownUntil.set(apiKey, until);
-  }
-  if (preferredKey === apiKey) preferredKey = "";
-}
-
-function getKeyCandidates() {
-  const seen = new Set();
-  for (const rawEnv of [
-    process.env.GEMINI_API_KEY,
-    process.env.GOOGLE_API_KEY,
-    process.env.GEMINI_API_KEY_FALLBACK,
-    process.env.GEMINI_API_KEYS,
-    process.env.GEMINI_API_KEY_2,
-    process.env.GEMINI_API_KEY_3,
-    process.env.GEMINI_API_KEY_4,
-    process.env.GEMINI_API_KEY_5,
-  ]) {
-    if (!rawEnv) continue;
-    for (const part of String(rawEnv).split(/[,;\r\n]+/)) {
-      const cleaned = part.trim();
-      if (cleaned) seen.add(cleaned);
-    }
-  }
-  const now = Date.now();
-  const healthy = [];
-  const cooled = [];
-  if (preferredKey && seen.has(preferredKey) && (keyCooldownUntil.get(preferredKey) || 0) <= now) {
-    healthy.push(preferredKey);
-  }
-  for (const k of seen) {
-    if (k === preferredKey && healthy.includes(k)) continue;
-    const until = keyCooldownUntil.get(k) || 0;
-    if (until <= now) {
-      keyCooldownUntil.delete(k);
-      healthy.push(k);
-    } else {
-      cooled.push({ k, until });
-    }
-  }
-  cooled.sort((a, b) => a.until - b.until);
-  return [...healthy, ...cooled.map((x) => x.k)];
 }
 
 function stripWavHeaderToPcm(rawBuf) {
@@ -164,66 +127,13 @@ function dedupeRepeatedSentences(text) {
 }
 
 
-// --- Request guard: same-origin browser calls only + best-effort per-IP rate limit ---
-const RATE_WINDOW_MS = 60000;
-const rateBuckets = new Map();
-
-function isSameOriginRequest(request) {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  try {
-    const originUrl = new URL(origin);
-    const requestUrl = new URL(request.url);
-    return originUrl.protocol === "https:" && originUrl.host.toLowerCase() === requestUrl.host.toLowerCase();
-  } catch {
-    return false;
-  }
-}
-
-function isRateLimited(request, maxPerWindow) {
-  const ip = (request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for") || "unknown")
-    .split(",")[0]
-    .trim();
-  const now = Date.now();
-  if (rateBuckets.size > 5000) {
-    for (const [k, v] of rateBuckets) if (v.reset <= now) rateBuckets.delete(k);
-  }
-  const bucket = rateBuckets.get(ip);
-  if (!bucket || bucket.reset <= now) {
-    rateBuckets.set(ip, { count: 1, reset: now + RATE_WINDOW_MS });
-    return false;
-  }
-  bucket.count += 1;
-  return bucket.count > maxPerWindow;
-}
-
-function guardRequest(request, maxPerWindow) {
-  if (!isSameOriginRequest(request)) {
-    return Response.json(
-      { status: "forbidden", detail: "Same-origin request required." },
-      { status: 403, headers: { "Cache-Control": "no-store" } }
-    );
-  }
-  if (isRateLimited(request, maxPerWindow)) {
-    return Response.json(
-      { status: "rate_limited", detail: "Too many requests. Please slow down." },
-      { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } }
-    );
-  }
-  return null;
-}
-
-export async function OPTIONS() {
-  return new Response(null, { status: 204 });
-}
-
 export async function POST(request) {
   try {
     const blocked = guardRequest(request, 40);
     if (blocked) return blocked;
     const body = await request.json().catch(() => ({}));
     const rawText = String(body?.text || "").trim().slice(0, 1500);
-    const normalizedText = rawText
+    const spokenPrep = rawText
       .replace(/O\(\s*n\s*(?:\*\s*)?log\s*n\s*\)/gi, "Big O of n log n")
       .replace(/O\(\s*log\s*n\s*\)/gi, "Big O of log n")
       .replace(/O\(\s*n\s*(?:²|\^2)\s*\)/gi, "Big O of n squared")
@@ -232,10 +142,8 @@ export async function POST(request) {
       .replace(/O\(\s*n\s*\)/gi, "Big O of n")
       .replace(/O\(\s*1\s*\)/gi, "Big O of 1")
       .replace(/O\(\s*k\s*\)/gi, "Big O of k")
-      .replace(/\[([^\[\]]{1,40})\]/g, "$1")
-      .replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u200D]/g, " ")
-      .replace(/[*_#`>|~]/g, " ")
-      .replace(/\s+/g, " ")
+      .replace(/\[([^\[\]]{1,40})\]/g, "$1");
+    const normalizedText = stripSpeechFormatting(spokenPrep, true)
       .replace(/\b(\w+(?:\s+\w+){0,4})(?:\s+\1\b)+/gi, "$1")
       .trim();
     const cleanedText = dedupeRepeatedSentences(normalizedText).trim();
@@ -259,7 +167,7 @@ export async function POST(request) {
       });
     }
 
-    const keys = getKeyCandidates();
+    const keys = keyPool.getCandidates();
     if (keys.length === 0) {
       console.error("[edge-tts] GEMINI_API_KEY is not configured in Vercel environment.");
       return Response.json({ status: "unavailable", detail: "API key not configured." }, { status: 503 });
@@ -376,25 +284,14 @@ export async function POST(request) {
         const result = mergeB64ToPayload(extractInteractionAudioB64(data), model, apiKey);
         if (result) return result;
       } else {
-        const errTxt = await interResp.text().catch(() => "");
-        if (interResp.status === 429) {
-          markModelKeyRateLimited(apiKey, model, 45000);
-          console.warn(`[edge-tts] ${model} HTTP 429 quota failover; rotating key/model.`);
-          throw new Error(`${model}:HTTP_429`);
-        }
-        if (
-          interResp.status === 401 ||
-          interResp.status === 403 ||
-          (interResp.status === 400 && /api key not valid/i.test(errTxt))
-        ) {
-          markKeyRateLimited(apiKey, 3600000);
-          throw new Error(`${model}:AUTH_${interResp.status}`);
-        }
-        // Only fall through to :generateContent if /interactions returned schema/endpoint mismatch (400/404)
-        if (interResp.status !== 400 && interResp.status !== 404) {
-          console.warn(`[edge-tts] ${model} interactions HTTP ${interResp.status}: ${errTxt.slice(0, 140)}`);
-          throw new Error(`${model}:HTTP_${interResp.status}`);
-        }
+        await handleGeminiHttpError(interResp, {
+          apiKey,
+          model,
+          keyPool,
+          tag: "edge-tts",
+          onRateLimited: markModelKeyRateLimited,
+          allowInteractionFallback: true,
+        });
       }
 
       // 2. Clean :generateContent fallback (strictly locked to voiceName: "Puck")
@@ -421,20 +318,13 @@ export async function POST(request) {
         }),
       });
       if (!resp.ok) {
-        const errTxt = await resp.text().catch(() => "");
-        if (resp.status === 429) {
-          markModelKeyRateLimited(apiKey, model, 45000);
-          console.warn(`[edge-tts] ${model} HTTP 429 quota failover; trying next TTS model.`);
-        } else if (
-          resp.status === 401 ||
-          resp.status === 403 ||
-          (resp.status === 400 && /api key not valid/i.test(errTxt))
-        ) {
-          markKeyRateLimited(apiKey, 3600000);
-        } else {
-          console.warn(`[edge-tts] ${model} HTTP ${resp.status}: ${errTxt.slice(0, 160)}`);
-        }
-        throw new Error(`${model}:HTTP_${resp.status}`);
+        await handleGeminiHttpError(resp, {
+          apiKey,
+          model,
+          keyPool,
+          tag: "edge-tts",
+          onRateLimited: markModelKeyRateLimited,
+        });
       }
 
       const data = await resp.json();
@@ -479,7 +369,7 @@ export async function POST(request) {
     }
 
     if (winner?.payload) {
-      preferredKey = winner.apiKey;
+      keyPool.setPreferredKey(winner.apiKey);
       setCachedTts(text, winner.payload);
       return Response.json({
         status: "ok",

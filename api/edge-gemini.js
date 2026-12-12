@@ -1,57 +1,15 @@
 import crypto from "node:crypto";
+import {
+  callGeminiGenerateContent,
+  createGeminiKeyPool,
+  handleEdgeOptions as OPTIONS,
+  raceGeminiModels,
+} from "./_shared.js";
 
-const keyCooldownUntil = new Map();
-let preferredKey = "";
+const keyPool = createGeminiKeyPool(45000);
 
 const DISALLOWED_MODEL_RX =
   /(?:-tts|-image|imagen|embed|audio|transcription|robotics|computer-use|vision-preview|banana|argon|omni|experimental|lyria|deep-research|antigravity|veo|live)/i;
-
-function markKeyRateLimited(apiKey, cooldownMs = 45000) {
-  if (!apiKey) return;
-  const until = Date.now() + cooldownMs;
-  if (until > (keyCooldownUntil.get(apiKey) || 0)) {
-    keyCooldownUntil.set(apiKey, until);
-  }
-  if (preferredKey === apiKey) preferredKey = "";
-}
-
-function getKeyCandidates() {
-  const seen = new Set();
-  for (const rawEnv of [
-    process.env.GEMINI_API_KEY,
-    process.env.GOOGLE_API_KEY,
-    process.env.GEMINI_API_KEY_FALLBACK,
-    process.env.GEMINI_API_KEYS,
-    process.env.GEMINI_API_KEY_2,
-    process.env.GEMINI_API_KEY_3,
-    process.env.GEMINI_API_KEY_4,
-    process.env.GEMINI_API_KEY_5,
-  ]) {
-    if (!rawEnv) continue;
-    for (const part of String(rawEnv).split(/[,;\r\n]+/)) {
-      const cleaned = part.trim();
-      if (cleaned) seen.add(cleaned);
-    }
-  }
-  const now = Date.now();
-  const healthy = [];
-  const cooled = [];
-  if (preferredKey && seen.has(preferredKey) && (keyCooldownUntil.get(preferredKey) || 0) <= now) {
-    healthy.push(preferredKey);
-  }
-  for (const k of seen) {
-    if (k === preferredKey && healthy.includes(k)) continue;
-    const until = keyCooldownUntil.get(k) || 0;
-    if (until <= now) {
-      keyCooldownUntil.delete(k);
-      healthy.push(k);
-    } else {
-      cooled.push({ k, until });
-    }
-  }
-  cooled.sort((a, b) => a.until - b.until);
-  return [...healthy, ...cooled.map((x) => x.k)];
-}
 
 export function verifyRelaySignature(rawBody, tsHeader, sigHeader, secret = process.env.JWT_SECRET) {
   const cleanSecret = String(secret || "").trim();
@@ -119,9 +77,7 @@ function sanitizeRequestedModel(rawModel) {
   return m;
 }
 
-export async function OPTIONS() {
-  return new Response(null, { status: 204 });
-}
+export { OPTIONS };
 
 /**
  * Authenticated server-to-server Gemini REST relay for the Render backend.
@@ -165,7 +121,7 @@ export async function POST(req) {
     const responseMimeType = typeof body?.response_mime_type === "string" ? body.response_mime_type.trim() : "";
     const requestedModel = sanitizeRequestedModel(body?.model);
 
-    const keys = getKeyCandidates();
+    const keys = keyPool.getCandidates();
     if (keys.length === 0) {
       return Response.json(
         { status: "unavailable", detail: "GEMINI_API_KEY not configured." },
@@ -210,71 +166,21 @@ export async function POST(req) {
     };
 
     const callModelOnce = async (apiKey, model, timeoutMs) => {
-      const isGemma = /^gemma-/i.test(model);
-      const effectiveContents =
-        isGemma && sysInstruction
-          ? [
-              {
-                role: "user",
-                parts: [{ text: `${sysInstruction}\n\n` }, ...(Array.isArray(contents[0]?.parts) ? contents[0].parts : [])],
-              },
-              ...contents.slice(1),
-            ]
-          : contents;
-
-      const payload = {
-        contents: effectiveContents,
+      const text = await callGeminiGenerateContent({
+        apiKey,
+        model,
+        contents,
+        systemText: sysInstruction,
         generationConfig: buildGenerationConfig(model, {
           temperature,
           maxOutputTokens,
           responseMimeType,
         }),
         safetySettings,
-      };
-      if (sysInstruction && !isGemma) {
-        payload.systemInstruction = { parts: [{ text: sysInstruction }] };
-      }
-
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-      const resp = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify(payload),
+        timeoutMs,
+        keyPool,
+        tag: "edge-gemini",
       });
-
-      if (!resp.ok) {
-        const errTxt = await resp.text().catch(() => "");
-        let retryableKey = false;
-        if (resp.status === 429) {
-          retryableKey = true;
-          markKeyRateLimited(apiKey, 45000);
-          console.warn(`[edge-gemini] ${model} HTTP 429; rotating key.`);
-        } else if (
-          resp.status === 401 ||
-          resp.status === 403 ||
-          (resp.status === 400 && /api key not valid/i.test(errTxt))
-        ) {
-          retryableKey = true;
-          markKeyRateLimited(apiKey, 3600000);
-        } else {
-          console.warn(`[edge-gemini] ${model} HTTP ${resp.status}: ${errTxt.slice(0, 140)}`);
-        }
-        const err = new Error(`${model}:HTTP_${resp.status}`);
-        err.retryableKey = retryableKey;
-        throw err;
-      }
-
-      const data = await resp.json();
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const text = parts
-        .filter((p) => typeof p?.text === "string" && !p?.thought)
-        .map((p) => p.text)
-        .join("")
-        .trim();
       if (!text) throw new Error(`${model}:EMPTY`);
       if (isStructuredJson) {
         const validJson = extractValidJsonText(text);
@@ -305,47 +211,28 @@ export async function POST(req) {
     // Keep total relay wall-clock under Render's 18s client socket timeout so Wave 2 can always complete.
     const deadlineMs = Date.now() + (hasInlineMedia || isStructuredJson ? 15500 : 12000);
 
-    const raceModels = async (models, perAttemptTimeoutMs) => {
-      const keyPool = getKeyCandidates();
-      if (keyPool.length === 0) return null;
-      // Only retry across additional key rounds if the wave failed due to key quota/auth (429/401/403),
-      // never waste 4x timeout looping on upstream 503 overload or AbortError timeouts.
-      const maxRounds = Math.min(2, keyPool.length);
-      for (let round = 0; round < maxRounds; round++) {
-        const remainingMs = deadlineMs - Date.now();
-        if (remainingMs < 1500) return null;
-        const roundKeys = getKeyCandidates();
-        if (roundKeys.length === 0) return null;
-        const attemptTimeout = Math.min(perAttemptTimeoutMs, remainingMs);
-        try {
-          return await Promise.any(
-            models.map((m, idx) => {
-              // getKeyCandidates() already re-sorts healthy keys to the front and cooled keys to the back.
-              const assignedKey = roundKeys[idx % roundKeys.length];
-              return callModelOnce(assignedKey, m, attemptTimeout);
-            })
-          );
-        } catch (aggErr) {
-          const errs = Array.isArray(aggErr?.errors) ? aggErr.errors : [];
-          const hasRetryableKeyErr = errs.some((e) => Boolean(e?.retryableKey));
-          if (!hasRetryableKeyErr) {
-            return null;
-          }
-        }
-      }
-      return null;
-    };
-
     const wave1TimeoutMs = hasInlineMedia || isStructuredJson ? 7500 : 5000;
     const wave2TimeoutMs = hasInlineMedia || isStructuredJson ? 8000 : 6500;
 
-    let winner = await raceModels(wave1, wave1TimeoutMs);
+    let winner = await raceGeminiModels({
+      keyPool,
+      models: wave1,
+      perAttemptTimeoutMs: wave1TimeoutMs,
+      deadlineMs,
+      callModelOnce,
+    });
     if (!winner) {
-      winner = await raceModels(wave2, wave2TimeoutMs);
+      winner = await raceGeminiModels({
+        keyPool,
+        models: wave2,
+        perAttemptTimeoutMs: wave2TimeoutMs,
+        deadlineMs,
+        callModelOnce,
+      });
     }
 
     if (winner?.text) {
-      preferredKey = winner.apiKey;
+      keyPool.setPreferredKey(winner.apiKey);
       return Response.json(
         {
           status: "ok",

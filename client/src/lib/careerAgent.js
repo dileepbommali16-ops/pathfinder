@@ -206,71 +206,30 @@ export function estimatePromptTokens(text = "") {
  * 972-record synthetic placement dataset, generated to demonstrate the pipeline (2024–2026), aggregated into
  * high-density semantic placement chunks across all branches & skill categories.
  */
-const PLACEMENT_COHORT_VECTORS_RAW = [
-  {
-    id: "placement_cohort_cse_aiml",
-    doc_type: "placement_cohort",
-    title: "CSE & AIML Synthetic Placement Records (216/972 Records - AI/ML & Python)",
-    branch: "CSE / AIML",
-    skill_category: "AIML & Python",
-    content:
-      "[Synthetic Dataset Slice (216/972 records; 108 CSE + 108 AIML)]: CSE 63.0% placed (avg 22.4 LPA, max 44.0 LPA) & AIML 56.5% placed (avg 21.0 LPA, max 44.6 LPA) in the 972-record synthetic placement dataset, generated to demonstrate the pipeline. Reference focus: 0 backlogs, 7.5+ CGPA, 1+ RAG/System Design project.",
-  },
-  {
-    id: "placement_cohort_cse_java_sde",
-    doc_type: "placement_cohort",
-    title: "CSE & IT Software Engineering Synthetic Records (216/972 Records - Java & DSA)",
-    branch: "CSE / IT",
-    skill_category: "Java & Backend Systems",
-    content:
-      "[Synthetic Dataset Slice (216/972 records; 108 CSE + 108 IT)]: CSE 63.0% placed (avg 22.4 LPA, max 44.0 LPA) & IT 50.0% placed (avg 20.0 LPA, max 31.4 LPA) in the 972-record synthetic placement dataset, generated to demonstrate the pipeline. Reference focus: Blind 75 DSA + Distributed Systems / Microservices.",
-  },
-  {
-    id: "placement_cohort_csm_csd_data",
-    doc_type: "placement_cohort",
-    title: "CSM & CSD Data Science Synthetic Records (216/972 Records - SQL & Analytics)",
-    branch: "CSM / CSD",
-    skill_category: "SQL & Data Visualization",
-    content:
-      "[Synthetic Dataset Slice (216/972 records; 108 CSM + 108 CSD)]: CSM 55.6% placed (avg 21.4 LPA, max 44.9 LPA — overall dataset peak) & CSD 43.5% placed (avg 22.4 LPA, max 40.9 LPA) in the 972-record synthetic placement dataset, generated to demonstrate the pipeline. Top skills: SQL window functions, Kafka stream pipelines, DuckDB, Python.",
-  },
-  {
-    id: "placement_cohort_ece_embedded",
-    doc_type: "placement_cohort",
-    title: "ECE Embedded, VLSI & IoT Synthetic Records (108/972 Records)",
-    branch: "ECE",
-    skill_category: "Embedded C, VLSI & IoT",
-    content:
-      "[Synthetic Dataset Slice (108/972 records) - ECE]: 44.4% placed (48/108), Avg Placed Package 9.5 LPA, Highest Package 15.8 LPA in the 972-record synthetic placement dataset, generated to demonstrate the pipeline. Hybrid ECE + Python candidates target both Core & Software roles.",
-  },
-  {
-    id: "placement_cohort_eee_smartgrid",
-    doc_type: "placement_cohort",
-    title: "EEE Power Electronics & EV Telemetry Synthetic Records (108/972 Records)",
-    branch: "EEE",
-    skill_category: "Smart Grid, BMS & Embedded C",
-    content:
-      "[Synthetic Dataset Slice (108/972 records) - EEE]: 25.9% placed (28/108), Avg Placed Package 15.0 LPA, Highest Package 23.7 LPA in the 972-record synthetic placement dataset, generated to demonstrate the pipeline. Pairing Embedded C with Python + IoT MQTT telemetry broadens eligible tracks.",
-  },
-  {
-    id: "placement_cohort_mech_civil",
-    doc_type: "placement_cohort",
-    title: "Mechanical & Civil Synthetic Records (216/972 Records)",
-    branch: "MECH / CIVIL",
-    skill_category: "CAD/FEA, Robotics & BIM Digital Twins",
-    content:
-      "[Synthetic Dataset Slice (216/972 records; 108 MECH + 108 CIVIL)]: MECH 23.1% placed (avg 7.3 LPA, max 12.0 LPA) & CIVIL 20.4% placed (avg 6.9 LPA, max 11.8 LPA) in the 972-record synthetic placement dataset, generated to demonstrate the pipeline. Combining CAD/BIM with Python automation expands technical options.",
-  },
-  {
-    id: "placement_cohort_cutoffs_972",
-    doc_type: "placement_cohort",
-    title: "Overall 972-Record Synthetic Placement Cutoff & Backlog Matrix (2024-2026)",
-    branch: "ALL",
-    skill_category: "Cutoffs & Eligibility",
-    content:
-      "[972-Record Synthetic Placement Dataset (generated to demonstrate the pipeline)]: Random Forest ML reports a cross-validated score on the 972-record synthetic placement dataset, generated to demonstrate the pipeline; overall dataset highest package is 44.9 LPA (CSM), followed by 44.6 LPA (AIML) and 44.0 LPA (CSE). Reference cutoffs: Tier-1 7.5+ CGPA & 0 backlogs; Tier-2 6.5+ CGPA & <=1 backlog.",
-  },
+const COHORT_PIPELINE_TAG =
+  "972-record synthetic placement dataset, generated to demonstrate the pipeline";
+
+const COHORT_RECORDS = [
+  "placement_cohort_cse_aiml|CSE & AIML Synthetic Placement Records (216/972 Records - AI/ML & Python)|CSE / AIML|AIML & Python|[Synthetic Dataset Slice (216/972 records; 108 CSE + 108 AIML)]: CSE 63.0% placed (avg 22.4 LPA, max 44.0 LPA) & AIML 56.5% placed (avg 21.0 LPA, max 44.6 LPA) in the {TAG}. Reference focus: 0 backlogs, 7.5+ CGPA, 1+ RAG/System Design project.",
+  "placement_cohort_cse_java_sde|CSE & IT Software Engineering Synthetic Records (216/972 Records - Java & DSA)|CSE / IT|Java & Backend Systems|[Synthetic Dataset Slice (216/972 records; 108 CSE + 108 IT)]: CSE 63.0% placed (avg 22.4 LPA, max 44.0 LPA) & IT 50.0% placed (avg 20.0 LPA, max 31.4 LPA) in the {TAG}. Reference focus: Blind 75 DSA + Distributed Systems / Microservices.",
+  "placement_cohort_csm_csd_data|CSM & CSD Data Science Synthetic Records (216/972 Records - SQL & Analytics)|CSM / CSD|SQL & Data Visualization|[Synthetic Dataset Slice (216/972 records; 108 CSM + 108 CSD)]: CSM 55.6% placed (avg 21.4 LPA, max 44.9 LPA — overall dataset peak) & CSD 43.5% placed (avg 22.4 LPA, max 40.9 LPA) in the {TAG}. Top skills: SQL window functions, Kafka stream pipelines, DuckDB, Python.",
+  "placement_cohort_ece_embedded|ECE Embedded, VLSI & IoT Synthetic Records (108/972 Records)|ECE|Embedded C, VLSI & IoT|[Synthetic Dataset Slice (108/972 records) - ECE]: 44.4% placed (48/108), Avg Placed Package 9.5 LPA, Highest Package 15.8 LPA in the {TAG}. Hybrid ECE + Python candidates target both Core & Software roles.",
+  "placement_cohort_eee_smartgrid|EEE Power Electronics & EV Telemetry Synthetic Records (108/972 Records)|EEE|Smart Grid, BMS & Embedded C|[Synthetic Dataset Slice (108/972 records) - EEE]: 25.9% placed (28/108), Avg Placed Package 15.0 LPA, Highest Package 23.7 LPA in the {TAG}. Pairing Embedded C with Python + IoT MQTT telemetry broadens eligible tracks.",
+  "placement_cohort_mech_civil|Mechanical & Civil Synthetic Records (216/972 Records)|MECH / CIVIL|CAD/FEA, Robotics & BIM Digital Twins|[Synthetic Dataset Slice (216/972 records; 108 MECH + 108 CIVIL)]: MECH 23.1% placed (avg 7.3 LPA, max 12.0 LPA) & CIVIL 20.4% placed (avg 6.9 LPA, max 11.8 LPA) in the {TAG}. Combining CAD/BIM with Python automation expands technical options.",
+  "placement_cohort_cutoffs_972|Overall 972-Record Synthetic Placement Cutoff & Backlog Matrix (2024-2026)|ALL|Cutoffs & Eligibility|[972-Record Synthetic Placement Dataset (generated to demonstrate the pipeline)]: Random Forest ML reports a cross-validated score on the {TAG}; overall dataset highest package is 44.9 LPA (CSM), followed by 44.6 LPA (AIML) and 44.0 LPA (CSE). Reference cutoffs: Tier-1 7.5+ CGPA & 0 backlogs; Tier-2 6.5+ CGPA & <=1 backlog.",
 ];
+
+const PLACEMENT_COHORT_VECTORS_RAW = COHORT_RECORDS.map((row) => {
+  const [id, title, branch, skill_category, template] = row.split("|");
+  return {
+    id,
+    doc_type: "placement_cohort",
+    title,
+    branch,
+    skill_category,
+    content: template.replaceAll("{TAG}", COHORT_PIPELINE_TAG),
+  };
+});
 
 let _indexedKnowledgeStore = null;
 
