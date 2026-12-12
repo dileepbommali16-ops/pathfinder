@@ -772,6 +772,22 @@ async def _send_chunked_pcm_b64(
     return sent_chunks
 
 
+def _append_rolling_pcm(buf: bytearray, pcm_bytes: bytes, max_bytes: int) -> None:
+    """Append PCM16 bytes as a rolling window so long idle streams never freeze subsequent speech."""
+    if not pcm_bytes or max_bytes <= 1:
+        return
+    limit = max_bytes - (max_bytes % 2)
+    if len(pcm_bytes) >= limit:
+        tail = pcm_bytes[-limit:]
+        buf[:] = tail[len(tail) % 2 :]
+        return
+    buf.extend(pcm_bytes)
+    overflow = len(buf) - limit
+    if overflow > 0:
+        overflow += overflow % 2
+        del buf[:overflow]
+
+
 def _pcm16_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 16000) -> bytes:
     """Wraps raw 16-bit mono PCM bytes into a standard 44-byte RIFF/WAVE payload for Gemini REST audio fallback."""
     even_len = len(pcm_bytes) - (len(pcm_bytes) % 2)
@@ -938,6 +954,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
         send_lock = asyncio.Lock()
         audio_turn_open = False
+        audio_turn_responded = False
         turn_id = 0
         completed_turn_id = 0
         active_client_turn_id = 0
@@ -2348,7 +2365,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 await close_live_session(active_sess)
 
         async def receive_from_browser():
-            nonlocal audio_turn_open, pending_response_until_mono, pending_user_text, user_role, is_owner, is_guest, guest_name, config, fallback_audio_active, active_client_turn_id, active_turn_task, voice_turn_seq, active_voice_watchdog_task, warmup_task, gemini_turn_active, audio_end_mono, output_tx_in_turn, part_text_in_turn
+            nonlocal audio_turn_open, audio_turn_responded, pending_response_until_mono, pending_user_text, user_role, is_owner, is_guest, guest_name, config, fallback_audio_active, active_client_turn_id, active_turn_task, voice_turn_seq, active_voice_watchdog_task, warmup_task, gemini_turn_active, audio_end_mono, output_tx_in_turn, part_text_in_turn
             try:
                 while True:
                     raw = await websocket.receive_text()
@@ -2400,15 +2417,14 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                     if active_voice_watchdog_task and not active_voice_watchdog_task.done():
                                         active_voice_watchdog_task.cancel()
                                     if not audio_turn_open:
+                                        audio_turn_responded = False
                                         active_client_turn_id = 0
-                                    if len(live_voice_buf) < 640_000:
-                                        live_voice_buf.extend(pcm_bytes)
+                                    _append_rolling_pcm(live_voice_buf, pcm_bytes, 640_000)
 
                                     active_sess = session if (session is not None and not is_gemini_ws_closed(session)) else None
                                     if active_sess is None:
                                         fallback_audio_active = True
-                                        if len(fallback_audio_buf) < 800_000:
-                                            fallback_audio_buf.extend(pcm_bytes)
+                                        _append_rolling_pcm(fallback_audio_buf, pcm_bytes, 800_000)
                                         if warmup_task is None or warmup_task.done():
                                             warmup_task = asyncio.create_task(ensure_live_session())
                                             fallback_tasks.add(warmup_task)
@@ -2428,13 +2444,14 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                         live_logger.warning(f"[Audio Chunk Fallback] {send_a_err}")
                                         await close_live_session(active_sess)
                                         fallback_audio_active = True
-                                        if len(fallback_audio_buf) < 800_000:
-                                            fallback_audio_buf.extend(pcm_bytes)
+                                        _append_rolling_pcm(fallback_audio_buf, pcm_bytes, 800_000)
                             except Exception as a_err:
                                 live_logger.warning(f"[Audio Chunk Notice] {a_err}")
 
                     elif msg_type == "audio_stream_end":
                         audio_turn_open = False
+                        already_responded = audio_turn_responded
+                        audio_turn_responded = False
                         _mark_activity()
                         captured = bytes(live_voice_buf)
                         if not captured and fallback_audio_buf:
@@ -2442,26 +2459,25 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         live_voice_buf.clear()
                         fallback_audio_buf.clear()
 
-                        if len(captured) < 4800:
+                        active_sess = session if (session is not None and not is_gemini_ws_closed(session)) else None
+                        use_fallback_now = fallback_audio_active or active_sess is None
+                        if len(captured) < 4800 or already_responded or use_fallback_now:
                             fallback_audio_active = False
-                            if session is not None and not is_gemini_ws_closed(session):
+                            if active_sess is not None:
                                 try:
                                     async with send_lock:
-                                        await session.send_realtime_input(audio_stream_end=True)
+                                        await active_sess.send_realtime_input(audio_stream_end=True)
                                 except Exception:
                                     pass
+                            if not already_responded and len(captured) >= 4800:
+                                voice_turn_seq += 1
+                                t = asyncio.create_task(_deliver_fallback_audio_turn(captured, req_voice_seq=voice_turn_seq))
+                                fallback_tasks.add(t)
+                                t.add_done_callback(fallback_tasks.discard)
                             continue
 
                         voice_turn_seq += 1
                         this_voice_seq = voice_turn_seq
-                        active_sess = session if (session is not None and not is_gemini_ws_closed(session)) else None
-                        if fallback_audio_active or active_sess is None:
-                            fallback_audio_active = False
-                            t = asyncio.create_task(_deliver_fallback_audio_turn(captured, req_voice_seq=this_voice_seq))
-                            fallback_tasks.add(t)
-                            t.add_done_callback(fallback_tasks.discard)
-                            continue
-
                         try:
                             async with send_lock:
                                 await active_sess.send_realtime_input(audio_stream_end=True)
@@ -2726,7 +2742,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 activity_event.set()
 
         async def receive_from_gemini(active_sess):
-            nonlocal audio_turn_open, turn_id, completed_turn_id, gemini_turn_active, audio_end_mono, pending_response_until_mono, output_tx_in_turn, part_text_in_turn, pending_user_text, live_quota_cooldown_until, last_live_user_text
+            nonlocal audio_turn_open, audio_turn_responded, turn_id, completed_turn_id, gemini_turn_active, audio_end_mono, pending_response_until_mono, output_tx_in_turn, part_text_in_turn, pending_user_text, live_quota_cooldown_until, last_live_user_text
             pcm_coalesce_buf = bytearray()
             pcm_coalesce_turn_id = 0
             pcm_coalesce_client_turn_id = 0
@@ -2743,6 +2759,8 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         responded_audio_seqs.discard(old_k)
 
             def _mark_dispatch_responded():
+                nonlocal audio_turn_responded
+                audio_turn_responded = True
                 responded_dispatch_seqs.add(turn_dispatch_seq)
                 if len(responded_dispatch_seqs) > 32:
                     min_old = turn_dispatch_seq - 24

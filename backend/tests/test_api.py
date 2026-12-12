@@ -895,6 +895,90 @@ class TestAPIEndpoints(unittest.TestCase):
             vr._LIVE_TTS_COOLDOWN_UNTIL = 0.0
             vr._TTS_LIVE_SEM = None
 
+    def test_continuous_fallback_ws_handles_two_utterances_across_long_idle(self):
+        import base64
+        import os
+        import struct
+        import time
+        from types import SimpleNamespace
+        from google import genai
+        import backend.agent.live_proxy as lp
+        import backend.routers.voice_routes as vr
+
+        ut1_pcm = struct.pack("<" + "h" * 4000, *([6666] * 4000))
+        ut2_pcm = struct.pack("<" + "h" * 4000, *([7777] * 4000))
+        idle_chunk = b"\x00" * 32000  # 1s of 16kHz mono PCM16 silence per frame
+        valid_reply_pcm = base64.b64encode(struct.pack("<" + "h" * 2400, *([1200, -1200] * 1200))).decode("utf-8")
+
+        def _fake_generate_content(*, model=None, contents=None, config=None):
+            wav_bytes = b""
+            for item in contents or []:
+                for part in getattr(item, "parts", None) or []:
+                    inl = getattr(part, "inline_data", None)
+                    if inl and getattr(inl, "data", None):
+                        wav_bytes = inl.data
+            if struct.pack("<h", 7777) in wav_bytes:
+                return SimpleNamespace(text="Second utterance heard clearly.")
+            if struct.pack("<h", 6666) in wav_bytes:
+                return SimpleNamespace(text="First utterance heard clearly.")
+            return SimpleNamespace(text="Only silence heard.")
+
+        async def _fake_tts(text: str):
+            return {"pcm_base64": valid_reply_pcm, "sample_rate": 24000, "voice": "Puck"}
+
+        def _fake_client(*, http_options=None, api_key=""):
+            return SimpleNamespace(models=SimpleNamespace(generate_content=_fake_generate_content))
+
+        orig_live_geo = lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL
+        orig_rest_geo = lp._GLOBAL_REST_GEO_BLOCKED_UNTIL
+        try:
+            # Force continuous REST/Puck fallback mode without upstream Live WS blocking.
+            lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL = time.monotonic() + 300.0
+            lp._GLOBAL_REST_GEO_BLOCKED_UNTIL = 0.0
+            with patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaContinuousWsKey"}, clear=False), patch.object(
+                genai, "Client", side_effect=_fake_client
+            ), patch.object(vr, "synthesize_puck_pcm", side_effect=_fake_tts):
+                with self.client.websocket_connect("/agent/ws?role=sir") as ws:
+                    ready = ws.receive_json()
+                    self.assertEqual(ready.get("status"), "connected")
+
+                    # Utterance 1 + end marker
+                    ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut1_pcm).decode("utf-8")})
+                    ws.send_json({"type": "audio_stream_end"})
+                    u1_msgs = []
+                    for _ in range(10):
+                        msg = ws.receive_json()
+                        u1_msgs.append(msg)
+                        if msg.get("type") == "turn_complete":
+                            break
+                    self.assertTrue(any(m.get("type") == "transcript" and "First utterance" in m.get("text", "") for m in u1_msgs))
+                    self.assertTrue(any(m.get("type") == "audio" and m.get("pcm_base64") for m in u1_msgs))
+                    self.assertTrue(any(m.get("type") == "turn_complete" for m in u1_msgs))
+
+                    # Simulate a >20s idle silence interval on the exact same open WebSocket
+                    idle_b64 = base64.b64encode(idle_chunk).decode("utf-8")
+                    for _ in range(23):
+                        ws.send_json({"type": "audio", "pcm_base64": idle_b64})
+
+                    # Utterance 2 + second end marker (no mic toggle or reconnect)
+                    ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut2_pcm).decode("utf-8")})
+                    ws.send_json({"type": "audio_stream_end"})
+                    u2_msgs = []
+                    for _ in range(10):
+                        msg = ws.receive_json()
+                        u2_msgs.append(msg)
+                        if msg.get("type") == "turn_complete":
+                            break
+                    self.assertTrue(
+                        any(m.get("type") == "transcript" and "Second utterance" in m.get("text", "") for m in u2_msgs),
+                        f"Expected Utterance 2 reply after >20s idle, got: {u2_msgs}",
+                    )
+                    self.assertTrue(any(m.get("type") == "audio" and m.get("pcm_base64") for m in u2_msgs))
+                    self.assertTrue(any(m.get("type") == "turn_complete" for m in u2_msgs))
+        finally:
+            lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL = orig_live_geo
+            lp._GLOBAL_REST_GEO_BLOCKED_UNTIL = orig_rest_geo
+
     def test_coding_arena_zero_score_on_blank_and_caps_wrong_output(self):
         starter = (
             "def first_occurrence(arr, target):\n"
