@@ -979,6 +979,220 @@ class TestAPIEndpoints(unittest.TestCase):
             lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL = orig_live_geo
             lp._GLOBAL_REST_GEO_BLOCKED_UNTIL = orig_rest_geo
 
+    def test_text_dispatch_and_close_live_session_do_not_suppress_fallback_audio(self):
+        import asyncio
+        import base64
+        import os
+        import struct
+        import time
+        from types import SimpleNamespace
+        from google import genai
+        import backend.agent.live_proxy as lp
+        import backend.routers.voice_routes as vr
+
+        ut_pcm = struct.pack("<" + "h" * 4000, *([7200] * 4000))
+        reply_pcm = base64.b64encode(struct.pack("<" + "h" * 2400, *([1300, -1300] * 1200))).decode("utf-8")
+        audio_fallback_calls = []
+
+        class _OverlappingTextLiveSession:
+            def __init__(self):
+                self._queue = asyncio.Queue()
+
+            async def send_client_content(self, **kwargs):
+                # Deliver text response chunk, then leave session idle so subsequent rescue/close happens
+                sc = SimpleNamespace(
+                    output_transcription=SimpleNamespace(text="Text answer "),
+                    model_turn=SimpleNamespace(parts=[SimpleNamespace(inline_data=None, text="Text answer")]),
+                    turn_complete=True,
+                )
+                await self._queue.put(SimpleNamespace(server_content=sc, tool_call=None, go_away=None))
+
+            async def send_realtime_input(self, **kwargs):
+                # Force transient send error on overlapping audio so fallback_audio_buf is populated
+                if kwargs.get("audio") is not None:
+                    raise RuntimeError("transient upstream audio failure during text overlap")
+                return None
+
+            async def receive(self):
+                while True:
+                    yield await self._queue.get()
+
+        class _FakeConnectCM:
+            async def __aenter__(self):
+                return _OverlappingTextLiveSession()
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        def _fake_generate_content(*, model=None, contents=None, config=None):
+            audio_fallback_calls.append(model)
+            return SimpleNamespace(text="Captured audio processed cleanly after text.")
+
+        async def _fake_tts(text: str):
+            return {"pcm_base64": reply_pcm, "sample_rate": 24000, "voice": "Puck"}
+
+        def _fake_client(*, http_options=None, api_key=""):
+            return SimpleNamespace(
+                aio=SimpleNamespace(live=SimpleNamespace(connect=lambda **kw: _FakeConnectCM())),
+                models=SimpleNamespace(generate_content=_fake_generate_content),
+            )
+
+        orig_live_geo = lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL
+        orig_rest_geo = lp._GLOBAL_REST_GEO_BLOCKED_UNTIL
+        try:
+            lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL = 0.0
+            lp._GLOBAL_REST_GEO_BLOCKED_UNTIL = 0.0
+            with patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaOverlapKey"}, clear=False), patch.object(
+                genai, "Client", side_effect=_fake_client
+            ), patch.object(vr, "synthesize_puck_pcm", side_effect=_fake_tts):
+                with self.client.websocket_connect("/agent/ws?role=sir") as ws:
+                    ready = ws.receive_json()
+                    self.assertEqual(ready.get("status"), "connected")
+
+                    # Send text turn first; wait for Live text turn_complete
+                    ws.send_json({"type": "text", "text": "hello text", "client_turn_id": 1})
+                    t_msgs = []
+                    for _ in range(10):
+                        m = ws.receive_json()
+                        t_msgs.append(m)
+                        if m.get("type") == "turn_complete":
+                            break
+                    self.assertTrue(any(m.get("type") == "transcript" for m in t_msgs))
+
+                    # Send audio turn that falls back via transient error, closing upstream and buffering fallback_audio_buf
+                    ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
+                    ws.send_json({"type": "audio_stream_end"})
+                    a_msgs = []
+                    for _ in range(10):
+                        m = ws.receive_json()
+                        a_msgs.append(m)
+                        if m.get("type") == "turn_complete":
+                            break
+                    self.assertGreaterEqual(len(audio_fallback_calls), 1)
+                    self.assertTrue(
+                        any(m.get("type") == "transcript" and "Captured audio processed" in m.get("text", "") for m in a_msgs),
+                        f"Expected captured audio fallback after text turn + close_live_session, got: {a_msgs}",
+                    )
+        finally:
+            lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL = orig_live_geo
+            lp._GLOBAL_REST_GEO_BLOCKED_UNTIL = orig_rest_geo
+
+    def test_fallback_audio_branch_respects_live_ownership_and_closes_upstream(self):
+        import asyncio
+        import base64
+        import os
+        import struct
+        from types import SimpleNamespace
+        from google import genai
+        import backend.agent.live_proxy as lp
+        import backend.routers.voice_routes as vr
+
+        ut_pcm = struct.pack("<" + "h" * 4000, *([7500] * 4000))
+        reply_pcm = base64.b64encode(struct.pack("<" + "h" * 2400, *([1100, -1100] * 1200))).decode("utf-8")
+
+        def _run_scenario(live_responds_during_end_await: bool):
+            rest_fallback_calls = []
+            session_exit_count = {"count": 0}
+            live_sess_holder = {"sess": None, "calls": 0}
+
+            class _RaceSession:
+                def __init__(self, fail_first_audio: bool):
+                    self._queue = asyncio.Queue()
+                    self._fail_first_audio = fail_first_audio
+                    self._failed_once = False
+
+                async def send_realtime_input(self, **kwargs):
+                    if kwargs.get("audio") is not None:
+                        if self._fail_first_audio and not self._failed_once:
+                            self._failed_once = True
+                            raise RuntimeError("transient chunk error")
+                        return None
+                    if kwargs.get("audio_stream_end") is True:
+                        if live_responds_during_end_await:
+                            part = SimpleNamespace(inline_data=SimpleNamespace(data=base64.b64decode(reply_pcm)), text=None)
+                            sc = SimpleNamespace(
+                                output_transcription=SimpleNamespace(text="Live won during await."),
+                                model_turn=SimpleNamespace(parts=[part]),
+                                turn_complete=True,
+                            )
+                            await self._queue.put(SimpleNamespace(server_content=sc, tool_call=None, go_away=None))
+                            await asyncio.sleep(0.05)
+                        else:
+                            await asyncio.sleep(0.01)
+                        return None
+
+                async def receive(self):
+                    while True:
+                        item = await self._queue.get()
+                        yield item
+
+            class _FakeCM:
+                async def __aenter__(self):
+                    live_sess_holder["calls"] += 1
+                    # Keep session reusable in Scenario A, or force fallback_audio_active via chunk 1 failure + session 2
+                    sess = _RaceSession(fail_first_audio=(live_sess_holder["calls"] == 1))
+                    live_sess_holder["sess"] = sess
+                    return sess
+
+                async def __aexit__(self, exc_type, exc, tb):
+                    session_exit_count["count"] += 1
+                    return False
+
+            def _fake_generate_content(*, model=None, contents=None, config=None):
+                rest_fallback_calls.append(model)
+                return SimpleNamespace(text="REST fallback won cleanly.")
+
+            async def _fake_tts(text: str):
+                return {"pcm_base64": reply_pcm, "sample_rate": 24000, "voice": "Puck"}
+
+            def _fake_client(*, http_options=None, api_key=""):
+                return SimpleNamespace(
+                    aio=SimpleNamespace(live=SimpleNamespace(connect=lambda **kw: _FakeCM())),
+                    models=SimpleNamespace(generate_content=_fake_generate_content),
+                )
+
+            with patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaRaceKey"}, clear=False), patch.object(
+                genai, "Client", side_effect=_fake_client
+            ), patch.object(vr, "synthesize_puck_pcm", side_effect=_fake_tts):
+                with self.client.websocket_connect("/agent/ws?role=sir") as ws:
+                    ws.receive_json()  # connected
+                    # Chunk 1 fails on session #1 -> fallback_audio_active = True and session #1 closes
+                    ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
+                    import time as _t
+                    _t.sleep(0.05)
+                    # Chunk 2 starts background warmup of session #2; wait briefly and send Chunk 3 on session #2
+                    ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
+                    _t.sleep(0.05)
+                    ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
+                    ws.send_json({"type": "audio_stream_end"})
+                    msgs = []
+                    for _ in range(12):
+                        m = ws.receive_json()
+                        msgs.append(m)
+                        if m.get("type") == "turn_complete":
+                            break
+                    return msgs, rest_fallback_calls, session_exit_count["count"]
+
+        orig_live_geo = lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL
+        orig_rest_geo = lp._GLOBAL_REST_GEO_BLOCKED_UNTIL
+        try:
+            lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL = 0.0
+            lp._GLOBAL_REST_GEO_BLOCKED_UNTIL = 0.0
+
+            # Scenario A: Live responds during audio_stream_end await -> keeps ownership, zero REST fallback, session #2 stays open
+            msgs_a, rest_a, exits_a = _run_scenario(True)
+            self.assertEqual(rest_a, [], f"REST fallback should NOT run when Live responded during await: {msgs_a}")
+            self.assertTrue(any("Live won during await" in m.get("text", "") for m in msgs_a if m.get("type") == "transcript"))
+
+            # Scenario B: Live stays silent during await -> fallback closes upstream session #2 cleanly and runs ONCE
+            msgs_b, rest_b, exits_b = _run_scenario(False)
+            self.assertGreaterEqual(len(rest_b), 1)
+            self.assertGreaterEqual(exits_b, 2)
+            self.assertTrue(any("REST fallback won cleanly" in m.get("text", "") for m in msgs_b if m.get("type") == "transcript"))
+        finally:
+            lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL = orig_live_geo
+            lp._GLOBAL_REST_GEO_BLOCKED_UNTIL = orig_rest_geo
+
     def test_coding_arena_zero_score_on_blank_and_caps_wrong_output(self):
         starter = (
             "def first_occurrence(arr, target):\n"

@@ -955,6 +955,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
         send_lock = asyncio.Lock()
         audio_turn_open = False
         audio_turn_responded = False
+        pending_text_dispatch_seq = 0
         turn_id = 0
         completed_turn_id = 0
         active_client_turn_id = 0
@@ -1214,7 +1215,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             return False
 
         async def close_live_session(target_session=None):
-            nonlocal session_cm, session, gemini_reader_task, audio_turn_open, gemini_turn_active, pending_response_until_mono, output_tx_in_turn
+            nonlocal session_cm, session, gemini_reader_task, audio_turn_open, audio_turn_responded, pending_text_dispatch_seq, gemini_turn_active, pending_response_until_mono, output_tx_in_turn
             async with session_lifecycle_lock:
                 if target_session is not None and session is not target_session:
                     return
@@ -1224,6 +1225,8 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 session = None
                 gemini_reader_task = None
                 audio_turn_open = False
+                audio_turn_responded = False
+                pending_text_dispatch_seq = 0
                 gemini_turn_active = False
                 pending_response_until_mono = 0.0
                 output_tx_in_turn = False
@@ -2121,7 +2124,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             allow_fallback: bool = True,
             req_client_turn_id: int = 0,
         ):
-            nonlocal audio_turn_open, pending_response_until_mono, pending_user_text, turn_dispatch_seq, last_live_user_text, active_watchdog_task
+            nonlocal audio_turn_open, pending_text_dispatch_seq, pending_response_until_mono, pending_user_text, turn_dispatch_seq, last_live_user_text, active_watchdog_task
             _mark_activity()
             user_visible_text = pending_user_text if (is_user_text and pending_user_text) else prompt_text
             if is_user_text:
@@ -2151,12 +2154,15 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             await active_sess.send_realtime_input(audio_stream_end=True)
                         except Exception:
                             pass
+                    pending_text_dispatch_seq = this_dispatch_seq
                     pending_response_until_mono = time.monotonic() + 3.0
                     await active_sess.send_client_content(
                         turns=[types.Content(parts=parts, role="user")],
                         turn_complete=True,
                     )
             except Exception as send_err:
+                if pending_text_dispatch_seq == this_dispatch_seq:
+                    pending_text_dispatch_seq = 0
                 live_logger.warning(f"[DAS Live Proxy] send_client_content failed: {send_err}")
                 await close_live_session(active_sess)
                 if allow_fallback:
@@ -2469,9 +2475,19 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                         await active_sess.send_realtime_input(audio_stream_end=True)
                                 except Exception:
                                     pass
-                            if not already_responded and len(captured) >= 4800:
+                            # Re-check after await so a Live response that arrived during the wait keeps ownership
+                            if already_responded or audio_turn_responded:
+                                audio_turn_responded = False
+                                continue
+                            if len(captured) >= 4800:
                                 voice_turn_seq += 1
-                                t = asyncio.create_task(_deliver_fallback_audio_turn(captured, req_voice_seq=voice_turn_seq))
+                                this_voice_seq = voice_turn_seq
+                                # Fallback takes ownership: close upstream session so only one path delivers or runs tools
+                                if active_sess is not None:
+                                    await close_live_session(active_sess)
+                                    if this_voice_seq in responded_voice_seqs:
+                                        continue
+                                t = asyncio.create_task(_deliver_fallback_audio_turn(captured, req_voice_seq=this_voice_seq))
                                 fallback_tasks.add(t)
                                 t.add_done_callback(fallback_tasks.discard)
                             continue
@@ -2483,9 +2499,16 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 await active_sess.send_realtime_input(audio_stream_end=True)
                         except Exception:
                             await close_live_session(active_sess)
+                            if this_voice_seq in responded_voice_seqs or audio_turn_responded:
+                                audio_turn_responded = False
+                                continue
                             t = asyncio.create_task(_deliver_fallback_audio_turn(captured, req_voice_seq=this_voice_seq))
                             fallback_tasks.add(t)
                             t.add_done_callback(fallback_tasks.discard)
+                            continue
+
+                        if audio_turn_responded or this_voice_seq in responded_voice_seqs:
+                            audio_turn_responded = False
                             continue
 
                         if active_voice_watchdog_task and not active_voice_watchdog_task.done():
@@ -2742,11 +2765,12 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 activity_event.set()
 
         async def receive_from_gemini(active_sess):
-            nonlocal audio_turn_open, audio_turn_responded, turn_id, completed_turn_id, gemini_turn_active, audio_end_mono, pending_response_until_mono, output_tx_in_turn, part_text_in_turn, pending_user_text, live_quota_cooldown_until, last_live_user_text
+            nonlocal audio_turn_open, audio_turn_responded, pending_text_dispatch_seq, turn_id, completed_turn_id, gemini_turn_active, audio_end_mono, pending_response_until_mono, output_tx_in_turn, part_text_in_turn, pending_user_text, live_quota_cooldown_until, last_live_user_text
             pcm_coalesce_buf = bytearray()
             pcm_coalesce_turn_id = 0
             pcm_coalesce_client_turn_id = 0
             turn_client_id = 0
+            current_turn_is_text = False
             pcm_bytes_in_turn = 0
             flushed_audio_bytes_in_turn = 0
             trailing_zero_bytes_in_turn = 0
@@ -2759,13 +2783,23 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         responded_audio_seqs.discard(old_k)
 
             def _mark_dispatch_responded():
-                nonlocal audio_turn_responded
-                audio_turn_responded = True
+                nonlocal audio_turn_responded, pending_text_dispatch_seq, current_turn_is_text
                 responded_dispatch_seqs.add(turn_dispatch_seq)
                 if len(responded_dispatch_seqs) > 32:
                     min_old = turn_dispatch_seq - 24
                     for old_k in [k for k in responded_dispatch_seqs if k < min_old]:
                         responded_dispatch_seqs.discard(old_k)
+                is_text_turn = (
+                    (gemini_turn_active and (current_turn_is_text or turn_client_id > 0))
+                    or active_client_turn_id > 0
+                    or (pending_text_dispatch_seq > 0 and pending_text_dispatch_seq == turn_dispatch_seq)
+                )
+                if pending_text_dispatch_seq == turn_dispatch_seq:
+                    pending_text_dispatch_seq = 0
+                if is_text_turn:
+                    current_turn_is_text = True
+                    return
+                audio_turn_responded = True
                 if voice_turn_seq > 0:
                     responded_voice_seqs.add(voice_turn_seq)
                     if len(responded_voice_seqs) > 32:
@@ -2822,6 +2856,8 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             trailing_zero_bytes_in_turn = 0
                             audio_turn_open = False
                             gemini_turn_active = False
+                            current_turn_is_text = False
+                            turn_client_id = 0
                             audio_end_mono = 0.0
                             pending_response_until_mono = 0.0
                             output_tx_in_turn = False
@@ -3030,6 +3066,8 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                     last_live_user_text = None
                                 audio_turn_open = False
                                 gemini_turn_active = False
+                                current_turn_is_text = False
+                                turn_client_id = 0
                                 pending_response_until_mono = 0.0
                                 output_tx_in_turn = False
                                 part_text_in_turn = False
