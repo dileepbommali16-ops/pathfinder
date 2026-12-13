@@ -2687,6 +2687,13 @@ class AudioEngine {
         options.onBargeIn();
         // Includes the triggering frame, even though echoActive still blocks it below.
         for (const chunk of buffered) onPcmChunk(chunk);
+        // Mark an utterance as started so the Render fallback still gets onSpeechIdle -> audio_stream_end.
+        this.inUtterance = true;
+        this.speechFramesInUtterance = 3;
+        this.postSpeechSilenceMs = 0;
+        this.gateHoldMs = 400;
+        options.onSpeechStart?.();
+        return;
       }
     } else {
       this.bargeInMs = 0;

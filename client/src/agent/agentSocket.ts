@@ -320,6 +320,7 @@ class DasAgentSocket {
   private latestPageContext: Record<string, any> | null = null;
   private hasConversationActivity = false;
   private muteUntilNextSend = false;
+  private bargeMuteTimer: number | null = null;
   private clientTurnSeq = 0;
   private activeClientTurnId = 0;
   private lastWarmupAt = 0;
@@ -2034,11 +2035,16 @@ CORE AUTONOMOUS CAPABILITIES:
     this.awaitingNextTurn = true;
   }
 
-  /** User talked over DAS: reject the rest of this turn and stop playback now. */
   public interruptByUser() {
-    this.muteActiveTurn();
+    this.muteActiveTurn(false);
     this.lastUnansweredText = null;
     this.lastUnansweredSetAt = 0;
+    // Failsafe: if the barge-in speech is never transcribed, don't drop the next reply.
+    if (this.bargeMuteTimer !== null) window.clearTimeout(this.bargeMuteTimer);
+    this.bargeMuteTimer = window.setTimeout(() => {
+      this.bargeMuteTimer = null;
+      this.muteUntilNextSend = false;
+    }, 2500);
   }
 
 
