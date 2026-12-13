@@ -436,6 +436,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     const origWs = (globalThis as any).WebSocket;
     const origLocation = (globalThis as any).location;
     const origDocument = (globalThis as any).document;
+    const origWin = (globalThis as any).window;
     const store: Record<string, string> = {};
     (globalThis as any).sessionStorage = {
       getItem: (k: string) => (k in store ? store[k] : null),
@@ -451,6 +452,16 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       visibilityState: "visible",
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
+    };
+    (globalThis as any).window = {
+      location: { hostname: "pathfinder.example.com" },
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      setInterval: globalThis.setInterval.bind(globalThis),
+      clearInterval: globalThis.clearInterval.bind(globalThis),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
     };
 
     const sentSetupModels: string[] = [];
@@ -486,6 +497,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
 
     try {
       const { dasSocket } = await import("@/agent/agentSocket");
+      (dasSocket as any).canUseSameOriginEdge = () => true;
       dasSocket.connect("boss");
       await new Promise((r) => setTimeout(r, 20));
       expect(createdSockets.length).toBe(1);
@@ -506,6 +518,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       (globalThis as any).sessionStorage = origStorage;
       (globalThis as any).WebSocket = origWs;
       (globalThis as any).location = origLocation;
+      (globalThis as any).window = origWin;
       if (origDocument === undefined) {
         delete (globalThis as any).document;
       } else {
