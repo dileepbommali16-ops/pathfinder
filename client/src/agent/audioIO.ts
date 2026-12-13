@@ -2680,9 +2680,12 @@ class AudioEngine {
         this.bargePreRoll.push(encodeInt16ToBase64(bargePcm));
         if (this.bargePreRoll.length > 6) this.bargePreRoll.shift();
       }
-      if (this.bargeEchoLevel === 0) this.bargeEchoLevel = rms;
-      const loud = rms >= Math.max(0.07, this.bargeEchoLevel * 2.2);
-      if (!loud) this.bargeEchoLevel = this.bargeEchoLevel * 0.97 + rms * 0.03;
+      const echoBase = this.bargeEchoLevel;
+      const loud = rms >= Math.max(0.07, echoBase * 2.2);
+      if (!loud) {
+        // Calibrate only from quiet frames, never from candidate interruption speech.
+        this.bargeEchoLevel = echoBase === 0 ? rms : echoBase * 0.97 + rms * 0.03;
+      }
       this.bargeInMs = loud ? this.bargeInMs + frameMs : Math.max(0, this.bargeInMs - frameMs * 2);
       if (this.bargeInMs >= 240) {
         this.bargeInMs = 0;
@@ -2703,6 +2706,7 @@ class AudioEngine {
     } else {
       this.bargeInMs = 0;
       this.bargePreRoll = [];
+      this.bargeEchoLevel = 0;
     }
     const typingSuppressed = now < this.typingSuppressUntilMs && !this.inUtterance;
     if (echoActive || typingSuppressed) {
@@ -2798,6 +2802,7 @@ class AudioEngine {
     this.tailSilenceSentMs = 0;
     this.preRollChunks = [];
     this.bargePreRoll = [];
+    this.bargeEchoLevel = 0;
     this.lastUiStatusAt = 0;
     this.speechOnsetFrames = 0;
     this.rawFallbackAttempted = Boolean(options?.rawMode);
