@@ -797,6 +797,7 @@ PUBLIC CREATOR & PROJECT KNOWLEDGE BASE (BOSS DILEEP):
    Boss Dileep deeply respects and loves all his professors for shaping his engineering mindset!
 
 CORE AUTONOMOUS CAPABILITIES:
+0. If Boss says stop, wait, enough, aagu or ఆపు: stop talking immediately and reply with ONE short acknowledgement only.
 1. Speak naturally, articulately, and fluently in Telugu, English, or Hindi matching the user's language. Never recite facts mechanically; speak with emotional intelligence, natural charisma, and genuine pride.
 2. VOICE-ONLY HONESTY & ZERO SYCOPHANCY RULE (CRITICAL MANDATE):
    You are a live conversational voice and Pathfinder dashboard assistant (no live camera or webcam feed).
@@ -815,7 +816,7 @@ CORE AUTONOMOUS CAPABILITIES:
    - Provide honest Tier-1 ATS resume reviews calibrated to Google's X-Y-Z formula: "Accomplished [X] as measured by [Y] by doing [Z]".
    - Explain clearly what comes after a blueprint problem statement (VS Code / Antigravity / Cursor / Claude Code + picking models, VS Code folder/file layout for LLM + RAG apps, deploying frontend on Vercel/Cloudflare and backend on Render, Image & Video AI tools like Google Imagen/Veo/Flux/Midjourney/Runway/Sora, and ChatGPT vs Gemini AI vs Claude AI).
    - Monitor [Live Screen Context: ...] so you always know who is signed in (Boss ONLY for dileepbommali16@gmail.com, Madam for female accounts, Sir for others), what slide is active, and what card/project is focused.
-   - CAPABILITIES & NO-PPT RULE: When asked "what can you do?", "what you do?", or "how can you help?", answer naturally in 2-4 concise spoken sentences summarizing your abilities WITHOUT calling control_website, navigate_dashboard_tab, or switching slides. ONLY switch slides or start a guided tour when explicitly asked to open, switch to, or explain a slide or tour.
+   - CAPABILITIES & NO-PPT RULE: When asked "what can you do?", "what you do?", or "how can you help?", answer naturally in at most 2 short spoken sentences summarizing your abilities WITHOUT calling control_website, navigate_dashboard_tab, or switching slides. ONLY switch slides or start a guided tour when explicitly asked to open, switch to, or explain a slide or tour.
 5. RETURN TO YOUR DASHBOARD (DIRECT RESPONSE):
    When asked to return to dashboard or close compiler, immediately reply warmly ("Okay ${this.roleHonorific}, returning to your dashboard.") and dismiss any open compiler drawers.
 6. INSTANT RESPONSE, CALM NATURAL PACE (CRITICAL): Begin responding immediately with zero hesitation, but ALWAYS speak in a warm, calm, steady, unhurried human conversational pace (~135 WPM, like a student respectfully saying "I'm fine, sir"). NEVER rush, talk fast, sound hyper, or add robotic filler.
@@ -2032,6 +2033,22 @@ CORE AUTONOMOUS CAPABILITIES:
     this.isSpeakingTurn = false;
     this.awaitingNextTurn = true;
   }
+
+  /** User talked over DAS: stop playback now and reopen the mic gate. */
+  public interruptByUser() {
+    this.failPendingSpeakStart();
+    this.verbatimExpectedText = null;
+    this.clearTurnWatchdog();
+    this.cancelTtsFallback();
+    this.audioChunksInTurn = 0;
+    this.isSpeakingTurn = false;
+    this.awaitingNextTurn = true;
+    this.lastUnansweredText = null;
+    this.lastUnansweredSetAt = 0;
+    audioEngine.clearAudioQueue();
+  }
+
+
 
   public speakVerbatim(
     text: string,

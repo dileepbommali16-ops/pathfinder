@@ -247,7 +247,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
           });
         }
       }
-      close() {}
+      close() { }
     }
 
     (globalThis as any).WebSocket = FakeServerWs;
@@ -420,8 +420,8 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       // Turn B starts and AudioContext stalls at 0.2
       freshEngine.playPcmChunk(Buffer.from(turnBSamples.buffer).toString("base64"), 24000);
       expect(createdSources.length).toBe(2);
-      await vi.advanceTimersByTimeAsync(700);
-      const pending = (freshEngine as any).pendingResumeChunks as Array<{ pcm: Float32Array; rate: number }>;
+      await vi.advanceTimersByTimeAsync(1600);
+      const pending = (freshEngine as any).pendingResumeChunks
       expect(pending.length).toBe(1);
       // Sample midpoint is beyond the 4ms cosine fade-in and confirms only Turn B (2222) was rescued
       expect(Math.round(pending[0].pcm[600] * 32768)).toBeGreaterThan(2000);
@@ -687,7 +687,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       onerror: (() => void) | null = null;
       onclose: (() => void) | null = null;
       constructor() { createdSockets.push(this); }
-      send() {}
+      send() { }
       close() { this.readyState = FakeClientWs.CLOSED; }
     }
     (globalThis as any).WebSocket = FakeClientWs;
@@ -706,7 +706,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       let speakingNow = true;
       const speakingListeners = new Set<(s: boolean) => void>();
       vi.spyOn(audioEngine, "isSpeaking").mockImplementation(() => speakingNow);
-      vi.spyOn(audioEngine, "flushAudioPlayer").mockImplementation(() => {});
+      vi.spyOn(audioEngine, "flushAudioPlayer").mockImplementation(() => { });
       vi.spyOn(audioEngine, "onSpeakingStateChange").mockImplementation((cb) => {
         speakingListeners.add(cb);
         cb(speakingNow);

@@ -1026,6 +1026,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           setTranscript("Executing request...");
         }
       },
+      onBargeIn: () => {
+        dasSocket.interruptByUser();
+        window.dispatchEvent(new CustomEvent("das-cancel-tour"));
+      },
       onAutoDeviceSwitch: (newDev) => {
         selectedMicIdRef.current = newDev.deviceId;
         activeMicLabelRef.current = newDev.label;

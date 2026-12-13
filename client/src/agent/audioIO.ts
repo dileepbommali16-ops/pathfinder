@@ -483,6 +483,7 @@ export interface MicCaptureOptions {
   continuousStream?: boolean;
   onSpeechStart?: () => void;
   onSpeechIdle?: () => void;
+  onBargeIn?: () => void;
 }
 
 function encodeInt16ToBase64(pcm: Int16Array): string {
@@ -788,6 +789,7 @@ class AudioEngine {
   private dcPrevX: number = 0;
   private dcPrevY: number = 0;
   private noiseFloor: number = 0.0032;
+  private bargeInMs: number = 0;
   private gateHoldMs: number = 0;
   private inUtterance: boolean = false;
   private tailSilenceSentMs: number = 0;
@@ -1171,10 +1173,10 @@ class AudioEngine {
       try {
         // Use native hardware sample rate on BOTH desktop/laptop and mobile/tablet so playback
         // never fights duplex 48kHz mic clocks on Windows WASAPI, macOS CoreAudio, or Bluetooth HFP.
-        this.audioCtx = new AudioContextClass({ latencyHint: "playback" });
+        this.audioCtx = new AudioContextClass({ latencyHint: "interactive" });
       } catch {
         try {
-          this.audioCtx = new AudioContextClass({ latencyHint: "playback" });
+          this.audioCtx = new AudioContextClass({ latencyHint: "interactive" });
         } catch {
           this.audioCtx = new AudioContextClass();
         }
@@ -2311,7 +2313,7 @@ class AudioEngine {
           this.audioCtx.state !== "running" ||
           this.audioCtx.currentTime <= probeAtCtx + 0.005;
         if (stalled) {
-          this.ctxStalledUntilMs = Date.now() + 15_000;
+          this.ctxStalledUntilMs = Date.now() + 4_000;
           const activeSet = new Set(this.activeSources);
           const rescued = this.liveStreamTurnBackup
             .filter((b) => activeSet.has(b.source))
@@ -2332,7 +2334,7 @@ class AudioEngine {
         } else {
           this.liveStreamTurnBackup = [];
         }
-      }, 650);
+      }, 1500);
     }
 
     const nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -2667,8 +2669,18 @@ class AudioEngine {
     // Ironclad Echo & Keyboard-Click Shield: keep trailing speaker echo suppressed across mobile/tablet speakers
     const echoActive =
       this.isSpeaking() ||
-      now < this.echoGuardUntilPerfMs ||
+      now < this.echoGuardUntilPerfMs + (isMobileDevice ? 450 : 0) ||
       (options?.shouldSuppressEcho?.() ?? false);
+    // Barge-in: sustained LOUD voice while DAS is talking = user said "stop"/"wait"
+    if (options?.onBargeIn && this.isSpeaking()) {
+      this.bargeInMs = rms >= 0.07 ? this.bargeInMs + frameMs : Math.max(0, this.bargeInMs - frameMs * 2);
+      if (this.bargeInMs >= 200) {
+        this.bargeInMs = 0;
+        options.onBargeIn();
+      }
+    } else {
+      this.bargeInMs = 0;
+    }
     const typingSuppressed = now < this.typingSuppressUntilMs && !this.inUtterance;
     if (echoActive || typingSuppressed) {
       this.speechOnsetFrames = 0;
