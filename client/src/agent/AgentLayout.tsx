@@ -734,6 +734,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         .then((played) => {
           if (!played) {
             revealTextOnce();
+            presenterEngine.onSpeechEnded();
             if (!ttsAc.signal.aborted && !audioEngine.wasLastSpeakSuperseded && shouldContinueFn()) {
               toast.error("DAS Puck voice is unavailable. Check Gemini quota or audio permissions, then retry.");
             }

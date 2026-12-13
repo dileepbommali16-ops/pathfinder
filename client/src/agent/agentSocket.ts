@@ -1595,7 +1595,9 @@ CORE AUTONOMOUS CAPABILITIES:
           const completedVerbatim = this.verbatimExpectedText;
           // If turn completed without any audio chunk ever confirming playback, fail the pending start
           // so callers (e.g. speakTextPuckOrLocal) immediately fall back to HTTP Puck TTS instead of assuming audio played.
-          if (this.pendingSpeakStartCb || this.pendingSpeakFailCb) {
+          // NEW
+          const pendingStartFailed = Boolean(this.pendingSpeakStartCb || this.pendingSpeakFailCb);
+          if (pendingStartFailed) {
             this.failPendingSpeakStart();
           }
           this.verbatimExpectedText = null;
@@ -1617,7 +1619,11 @@ CORE AUTONOMOUS CAPABILITIES:
           audioEngine.flushAudioPlayer();
           if (completedVerbatim) {
             this.pendingTranscriptSync = false;
-            this.notifyPresenterSpeechEndedWhenIdle();
+            // No audio ever arrived: speakTextPuckOrLocal is now running its HTTP fallback chain.
+            // Don't end the presenter yet; the fallback's own narration/end handling takes over.
+            if (!pendingStartFailed) {
+              this.notifyPresenterSpeechEndedWhenIdle();
+            }
             return;
           }
           if (!hadAudio && completedText && !audioEngine.isSpeaking()) {
