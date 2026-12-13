@@ -828,7 +828,7 @@ class AudioEngine {
   private htmlAudioUnlockPrimed: boolean = false;
   private ctxStalledDetected: boolean = false;
   private ctxStallProbeTimer: number | null = null;
-  private liveStreamTurnBackup: Array<{ pcm: Float32Array; rate: number }> = [];
+  private liveStreamTurnBackup: Array<{ source: AudioBufferSourceNode; pcm: Float32Array; rate: number }> = [];
   private liveTurnFlushed: boolean = false;
 
   constructor() {
@@ -1938,9 +1938,17 @@ class AudioEngine {
     // geo_blocked response. Merely using Render as API_BASE is not evidence of a geo-block.
     const skipGeoBlockedRender =
       canUseSameOriginEdge && Date.now() < this.renderTtsGeoBlockedUntil;
+    const isTurnSuperseded = () =>
+      speakSeq !== this.ttsSpeakSeq ||
+      Boolean(options?.signal?.aborted) ||
+      Boolean(options?.shouldContinue && !options.shouldContinue());
+
     if (!skipGeoBlockedRender) {
       if (await tryTtsEndpoint(`${effectiveApiBase}/api/voice/tts`, liveTtsTimeoutMs)) {
         return true;
+      }
+      if (isTurnSuperseded()) {
+        return false;
       }
       if (canUseSameOriginEdge && !this.renderTtsVerifiedOk) {
         // Bound sleeping/unreachable Render wait so Turn 1 hits same-origin Edge Live Puck fast
@@ -1948,7 +1956,7 @@ class AudioEngine {
       }
     }
 
-    if (speakSeq !== this.ttsSpeakSeq || options?.signal?.aborted || (options?.shouldContinue && !options.shouldContinue())) {
+    if (isTurnSuperseded()) {
       return false;
     }
 
@@ -2131,10 +2139,11 @@ class AudioEngine {
     }
 
     // Watchdog: if Bluetooth/OS mic lock truly froze AudioContext clock, switch cleanly to <audio> WAV
-    if (typeof window !== "undefined" && buffer.duration > 0.72) {
+    if (typeof window !== "undefined" && buffer.duration > 0.25) {
       if (this.ctxStallProbeTimer !== null) {
         window.clearTimeout(this.ctxStallProbeTimer);
       }
+      const probeDelayMs = Math.min(620, Math.max(260, Math.round(buffer.duration * 650)));
       this.ctxStallProbeTimer = window.setTimeout(() => {
         this.ctxStallProbeTimer = null;
         if (this.wholePcmSource !== src) return;
@@ -2142,11 +2151,11 @@ class AudioEngine {
           !this.audioCtx ||
           this.audioCtx.state !== "running" ||
           this.audioCtx.currentTime <= startCtxTime + 0.004;
-        if (stalled) {
+        if (stalled && this.wholePcmSource === src) {
           this.ctxStalledDetected = true;
           void this.playFloatPcmViaHtmlAudio(float32Data, rate, onEnded, spokenText);
         }
-      }, 620);
+      }, probeDelayMs);
     }
     return true;
   }
@@ -2258,7 +2267,7 @@ class AudioEngine {
     this.liveAudioEndCtxSec = this.nextPlayTime;
     this.activeSources.push(source);
     if (backupCopy && this.liveStreamTurnBackup.length < 240) {
-      this.liveStreamTurnBackup.push({ pcm: backupCopy, rate });
+      this.liveStreamTurnBackup.push({ source, pcm: backupCopy, rate });
     }
     if (wasIdleBeforeChunk && typeof window !== "undefined") {
       const probeAtCtx = currentTime;
@@ -2274,7 +2283,11 @@ class AudioEngine {
           this.audioCtx.currentTime <= probeAtCtx + 0.005;
         if (stalled) {
           this.ctxStalledDetected = true;
-          const rescued = this.liveStreamTurnBackup.splice(0);
+          const activeSet = new Set(this.activeSources);
+          const rescued = this.liveStreamTurnBackup
+            .filter((b) => activeSet.has(b.source))
+            .map(({ pcm, rate }) => ({ pcm, rate }));
+          this.liveStreamTurnBackup = [];
           for (const s of this.activeSources) {
             try {
               s.onended = null;
@@ -2300,7 +2313,13 @@ class AudioEngine {
 
     source.onended = () => {
       this.activeSources = this.activeSources.filter((s) => s !== source);
+      this.liveStreamTurnBackup = this.liveStreamTurnBackup.filter((b) => b.source !== source);
       if (this.activeSources.length === 0) {
+        this.liveStreamTurnBackup = [];
+        if (this.ctxStallProbeTimer !== null && !this.ctxStalledDetected) {
+          window.clearTimeout(this.ctxStallProbeTimer);
+          this.ctxStallProbeTimer = null;
+        }
         if (this.underrunResetTimer !== null) {
           window.clearTimeout(this.underrunResetTimer);
         }
@@ -2377,6 +2396,7 @@ class AudioEngine {
     if (!this.audioCtx) return false;
     if (this.audioCtx.currentTime > this.nextPlayTime + 0.12) {
       this.activeSources = [];
+      this.liveStreamTurnBackup = [];
       return false;
     }
     return this.activeSources.length > 0 && this.nextPlayTime > this.audioCtx.currentTime;

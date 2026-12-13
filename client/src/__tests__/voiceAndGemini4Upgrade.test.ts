@@ -278,4 +278,227 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       (globalThis as any).WebSocket = originalWs;
     }
   });
+
+  it("does not mark Render TTS geo-blocked when caller cancels /api/voice/tts mid-flight", async () => {
+    const originalWindow = (globalThis as any).window;
+    const origLocation = (globalThis as any).location;
+    (globalThis as any).window = globalThis;
+    (globalThis as any).location = { hostname: "pathfinder.example.com" };
+    let renderCalls = 0;
+
+    globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes("/api/voice/tts")) {
+        renderCalls++;
+        if (renderCalls === 1) {
+          return await new Promise<Response>((_, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              const e = new Error("Aborted");
+              (e as any).name = "AbortError";
+              reject(e);
+            });
+          });
+        }
+        return new Response(
+          JSON.stringify({ status: "ok", pcm_base64: Buffer.alloc(4800, 9).toString("base64"), sample_rate: 24000 }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response("unexpected", { status: 500 });
+    }) as any;
+
+    try {
+      const { audioEngine } = await import("@/agent/audioIO");
+      const ac = new AbortController();
+      const firstPromise = audioEngine.speakTextPuckOrLocal("Cancelled first turn", "https://api.example.com", {
+        signal: ac.signal,
+        forcePuckTts: true,
+      });
+      setTimeout(() => ac.abort(), 5);
+      const firstOk = await firstPromise;
+      expect(firstOk).toBe(false);
+
+      // Next utterance must still try /api/voice/tts (NOT skipped due to false cooldown)
+      await audioEngine.speakTextPuckOrLocal("Healthy second turn", "https://api.example.com", {
+        forcePuckTts: true,
+      });
+      expect(renderCalls).toBe(2);
+    } finally {
+      (globalThis as any).window = originalWindow;
+      (globalThis as any).location = origLocation;
+    }
+  });
+
+  it("rescues stalled 0.5s whole-PCM clips, skips completed clips, and retires finished stream backups", async () => {
+    vi.useFakeTimers();
+    const playMock = vi.fn().mockResolvedValue(undefined);
+    const createdSources: any[] = [];
+
+    class FakeHtmlAudio {
+      preload = "";
+      volume = 1;
+      src = "";
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play = playMock;
+      pause = vi.fn();
+      removeAttribute = vi.fn();
+      load = vi.fn();
+    }
+
+    const fakeCtx = {
+      state: "running",
+      sampleRate: 48000,
+      currentTime: 0,
+      resume: vi.fn().mockResolvedValue(undefined),
+      createAnalyser: () => ({
+        fftSize: 1024,
+        smoothingTimeConstant: 0.18,
+        frequencyBinCount: 512,
+        connect: vi.fn(),
+      }),
+      createGain: () => ({ gain: { value: 1 }, connect: vi.fn() }),
+      createBuffer: vi.fn((_c: number, len: number, rate: number) => ({
+        duration: len / rate,
+        getChannelData: () => new Float32Array(len),
+      })),
+      createBufferSource: vi.fn(() => {
+        const s = {
+          buffer: null,
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+          disconnect: vi.fn(),
+          onended: null as (() => void) | null,
+        };
+        createdSources.push(s);
+        return s;
+      }),
+      destination: {},
+    };
+
+    (globalThis as any).Audio = FakeHtmlAudio;
+    (globalThis as any).AudioContext = function () {
+      return fakeCtx;
+    };
+    URL.createObjectURL = vi.fn(() => "blob:mock-clip");
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      const { audioEngine } = await import("@/agent/audioIO");
+
+      // 1) Completed 0.5s clip: onended runs before probe fires -> MUST NOT rescue
+      const halfSecSamples = new Int16Array(12000).fill(1500);
+      const halfSecB64 = Buffer.from(halfSecSamples.buffer).toString("base64");
+      await audioEngine.playWholePcmBase64(halfSecB64, 24000, undefined, "Completed half-sec clip");
+      expect(createdSources.length).toBe(1);
+      createdSources[0].onended?.();
+      await vi.advanceTimersByTimeAsync(700);
+      expect(playMock).not.toHaveBeenCalled();
+
+      // 2) Stalled 0.5s clip (AudioContext currentTime frozen at 0) -> MUST trigger HTMLAudio rescue
+      await audioEngine.playWholePcmBase64(halfSecB64, 24000, undefined, "Stalled half-sec clip");
+      expect(createdSources.length).toBe(2);
+      await vi.advanceTimersByTimeAsync(450);
+      expect(playMock).toHaveBeenCalledTimes(1);
+
+      // 3) Streaming turn A finishes via onended before Turn B stalls -> Turn A backup is NOT in Turn B's rescue
+      audioEngine.clearAudioQueue();
+      // Reset stall latch via fresh module import so streaming path schedules onto fakeCtx
+      vi.resetModules();
+      const { audioEngine: freshEngine } = await import("@/agent/audioIO");
+      createdSources.length = 0;
+      playMock.mockClear();
+
+      const turnASamples = new Int16Array(1200).fill(1111);
+      const turnBSamples = new Int16Array(1200).fill(2222);
+      freshEngine.playPcmChunk(Buffer.from(turnASamples.buffer).toString("base64"), 24000);
+      expect(createdSources.length).toBe(1);
+      // Turn A finishes normally
+      createdSources[0].onended?.();
+      fakeCtx.currentTime = 0.2;
+
+      // Turn B starts and AudioContext stalls at 0.2
+      freshEngine.playPcmChunk(Buffer.from(turnBSamples.buffer).toString("base64"), 24000);
+      expect(createdSources.length).toBe(2);
+      await vi.advanceTimersByTimeAsync(700);
+      const pending = (freshEngine as any).pendingResumeChunks as Array<{ pcm: Float32Array; rate: number }>;
+      expect(pending.length).toBe(1);
+      expect(Math.round(pending[0].pcm[0] * 32768)).toBeGreaterThan(2000);
+      freshEngine.clearAudioQueue();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retires the exact captured Direct Live model on failure even if storage cooldown shifts mid-flight", async () => {
+    const origStorage = (globalThis as any).sessionStorage;
+    const origWs = (globalThis as any).WebSocket;
+    const origLocation = (globalThis as any).location;
+    const store: Record<string, string> = {};
+    (globalThis as any).sessionStorage = {
+      getItem: (k: string) => (k in store ? store[k] : null),
+      setItem: (k: string, v: string) => {
+        store[k] = v;
+      },
+      removeItem: (k: string) => {
+        delete store[k];
+      },
+    };
+    (globalThis as any).location = { hostname: "pathfinder.example.com" };
+
+    const sentSetupModels: string[] = [];
+    const createdSockets: any[] = [];
+    class FakeClientWs {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+      readyState = FakeClientWs.CONNECTING;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: any) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: ((e: any) => void) | null = null;
+      constructor() {
+        createdSockets.push(this);
+      }
+      send(raw: string) {
+        const parsed = JSON.parse(raw);
+        if (parsed.setup?.model) sentSetupModels.push(parsed.setup.model);
+      }
+      close() {
+        this.readyState = FakeClientWs.CLOSED;
+      }
+    }
+    (globalThis as any).WebSocket = FakeClientWs;
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ token: "ephemeral-tok", next_key_index: 1, ws_url: "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    ) as any;
+
+    try {
+      const { dasSocket } = await import("@/agent/agentSocket");
+      dasSocket.connect("boss");
+      await new Promise((r) => setTimeout(r, 20));
+      expect(createdSockets.length).toBe(1);
+
+      createdSockets[0].readyState = FakeClientWs.OPEN;
+      createdSockets[0].onopen?.();
+      expect(sentSetupModels[0]).toBe("models/gemini-4-live");
+
+      // Simulate external cooldown mutation while socket is open on models/gemini-4-live
+      store["das_live_cool_models/gemini-4-live"] = String(Date.now() + 60_000);
+      // Close with 1008 handshake failure -> must still blame captured models/gemini-4-live, NOT shift to models/gemini-3.8-live!
+      createdSockets[0].onclose?.({ code: 1008, reason: "unsupported" });
+
+      expect(store["das_live_cool_models/gemini-3.8-live"]).toBeUndefined();
+      await new Promise((r) => setTimeout(r, 20));
+      dasSocket.disconnect();
+    } finally {
+      (globalThis as any).sessionStorage = origStorage;
+      (globalThis as any).WebSocket = origWs;
+      (globalThis as any).location = origLocation;
+    }
+  });
 });

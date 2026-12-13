@@ -86,6 +86,7 @@ class DasAgentSocket {
   private directLiveFailedUntil = 0;
   private directLiveRetryCount = 0;
   private directLiveModelIndex = 0;
+  private activeDirectLiveAttempt: { seq: number; model: string } | null = null;
   private directLiveNextKeyIndex = 0;
   private isFetchingLiveToken = false;
   private liveTokenAbort: AbortController | null = null;
@@ -156,8 +157,15 @@ class DasAgentSocket {
     this.directLiveRetryCount += 1;
     this.isDirectGoogle = false;
 
+    const capturedModel =
+      this.activeDirectLiveAttempt && this.activeDirectLiveAttempt.seq === mySeq
+        ? this.activeDirectLiveAttempt.model
+        : null;
+    if (this.activeDirectLiveAttempt?.seq === mySeq) {
+      this.activeDirectLiveAttempt = null;
+    }
     const modelListBefore = this.getDirectLiveModelCandidates();
-    const failedModel = modelListBefore[this.directLiveModelIndex % Math.max(1, modelListBefore.length)];
+    const failedModel = capturedModel || modelListBefore[0] || "";
     if (failedModel && modelListBefore.length > 1) {
       try {
         if (typeof sessionStorage !== "undefined") {
@@ -167,7 +175,7 @@ class DasAgentSocket {
     }
     const modelListAfter = this.getDirectLiveModelCandidates();
     if (modelListAfter[0] && modelListAfter[0] !== failedModel) {
-      // Cools failing model and promotes working Live model immediately across reloads
+      // Cools the exact captured failing model and promotes working Live model immediately across reloads
       this.directLiveModelIndex = 0;
     } else if (this.directLiveModelIndex + 1 < modelListAfter.length) {
       this.directLiveModelIndex += 1;
@@ -559,6 +567,11 @@ class DasAgentSocket {
               this.isFetchingLiveToken = false;
               if (this.liveTokenAbort === ac) this.liveTokenAbort = null;
               this.isDirectGoogle = true;
+              const connectModelList = this.getDirectLiveModelCandidates();
+              const selectedModel =
+                connectModelList[this.directLiveModelIndex % Math.max(1, connectModelList.length)] ||
+                "models/gemini-4-live";
+              this.activeDirectLiveAttempt = { seq: mySeq, model: selectedModel };
               const directWs = new WebSocket(`${wsBase}?access_token=${encodeURIComponent(tok)}`);
               this.ws = directWs;
               this.attachSocketHandlers(directWs, mySeq);
@@ -764,9 +777,16 @@ CORE AUTONOMOUS CAPABILITIES:
     - Pay strict attention to exact person/entity names: NEVER swap or confuse distinct names (for example, do NOT substitute Devineni Nehru when asked about Vangaveeti Mohana Ranga). Answer accurately or ask politely if audio was unclear.
 8. STRICT PUCK VOICE LOCK (ALL ACCOUNTS): Always speak strictly in your locked, deep, warm male 'Puck' voice at a calm, natural speaking speed whether speaking to Boss, Sir, or Madam — never imitate a female voice, never speed up, and never switch voice personas.`;
 
+      const capturedModel =
+        this.activeDirectLiveAttempt && this.activeDirectLiveAttempt.seq === mySeq
+          ? this.activeDirectLiveAttempt.model
+          : null;
       const modelList = this.getDirectLiveModelCandidates();
       const validModel =
-        modelList[this.directLiveModelIndex % modelList.length] || "models/gemini-4-live";
+        capturedModel ||
+        modelList[this.directLiveModelIndex % modelList.length] ||
+        "models/gemini-4-live";
+      this.activeDirectLiveAttempt = { seq: mySeq, model: validModel };
 
       const setupPayload = {
         setup: {

@@ -307,52 +307,69 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                 ] or list(LIVE_MODEL_CANDIDATES)
                 for model_idx, model_name in enumerate(ordered_models):
                     has_fallback_model = model_idx + 1 < len(ordered_models)
-                    attempt_timeout = min(live_timeout, 5.2) if has_fallback_model else live_timeout
+                    first_audio_deadline = min(live_timeout, 5.2) if has_fallback_model else live_timeout
+                    first_audio_event = asyncio.Event()
                     try:
                         pcm_buf = bytearray()
 
                         async def _run_live(target_model: str = model_name):
-                            speech_seen = False
-                            trailing_silent_bytes = 0
-                            async with client.aio.live.connect(model=target_model, config=cfg) as session:
-                                await session.send_client_content(
-                                    turns=[
-                                        types.Content(
-                                            role="user",
-                                            parts=[types.Part.from_text(text=f'Say verbatim: "{text}"')],
-                                        )
-                                    ],
-                                    turn_complete=True,
-                                )
-                                async for resp in session.receive():
-                                    sc = resp.server_content
-                                    if sc and sc.model_turn and sc.model_turn.parts:
-                                        for part in sc.model_turn.parts:
-                                            if part.inline_data and part.inline_data.data:
-                                                chunk = bytes(part.inline_data.data)
-                                                pcm_buf.extend(chunk)
-                                                c_rms, _ = _chunk_rms_and_peak_int16(chunk)
-                                                if c_rms >= 0.008 or len(pcm_buf) >= 24000:
-                                                    speech_seen = True
-                                                if speech_seen:
-                                                    if c_rms < 0.0025:
-                                                        trailing_silent_bytes += len(chunk)
-                                                    else:
-                                                        trailing_silent_bytes = 0
-                                    if sc and (
-                                        (getattr(sc, "turn_complete", False) and len(pcm_buf) >= 4800)
-                                        or (
-                                            speech_seen
-                                            and getattr(sc, "generation_complete", False)
-                                            and trailing_silent_bytes >= 38400
-                                            and len(pcm_buf) >= 9600
-                                        )
-                                        or (speech_seen and trailing_silent_bytes >= 52800)
-                                        or len(pcm_buf) >= max_pcm_bytes
-                                    ):
-                                        break
+                            try:
+                                speech_seen = False
+                                trailing_silent_bytes = 0
+                                async with client.aio.live.connect(model=target_model, config=cfg) as session:
+                                    await session.send_client_content(
+                                        turns=[
+                                            types.Content(
+                                                role="user",
+                                                parts=[types.Part.from_text(text=f'Say verbatim: "{text}"')],
+                                            )
+                                        ],
+                                        turn_complete=True,
+                                    )
+                                    async for resp in session.receive():
+                                        sc = resp.server_content
+                                        if sc and sc.model_turn and sc.model_turn.parts:
+                                            for part in sc.model_turn.parts:
+                                                if part.inline_data and part.inline_data.data:
+                                                    chunk = bytes(part.inline_data.data)
+                                                    pcm_buf.extend(chunk)
+                                                    if chunk and not first_audio_event.is_set():
+                                                        first_audio_event.set()
+                                                    c_rms, _ = _chunk_rms_and_peak_int16(chunk)
+                                                    if c_rms >= 0.008 or len(pcm_buf) >= 24000:
+                                                        speech_seen = True
+                                                    if speech_seen:
+                                                        if c_rms < 0.0025:
+                                                            trailing_silent_bytes += len(chunk)
+                                                        else:
+                                                            trailing_silent_bytes = 0
+                                        if sc and (
+                                            (getattr(sc, "turn_complete", False) and len(pcm_buf) >= 4800)
+                                            or (
+                                                speech_seen
+                                                and getattr(sc, "generation_complete", False)
+                                                and trailing_silent_bytes >= 38400
+                                                and len(pcm_buf) >= 9600
+                                            )
+                                            or (speech_seen and trailing_silent_bytes >= 52800)
+                                            or len(pcm_buf) >= max_pcm_bytes
+                                        ):
+                                            break
+                            finally:
+                                first_audio_event.set()
 
-                        await asyncio.wait_for(_run_live(), timeout=attempt_timeout)
+                        started_mono = time.monotonic()
+                        live_task = asyncio.create_task(_run_live())
+                        try:
+                            if has_fallback_model and live_timeout > first_audio_deadline:
+                                await asyncio.wait_for(first_audio_event.wait(), timeout=first_audio_deadline)
+                            remaining_timeout = max(1.0, live_timeout - (time.monotonic() - started_mono))
+                            await asyncio.wait_for(live_task, timeout=remaining_timeout)
+                        except BaseException:
+                            if not live_task.done():
+                                live_task.cancel()
+                                await asyncio.gather(live_task, return_exceptions=True)
+                            raise
                         raw_pcm = bytes(pcm_buf)
                         _, peak = _chunk_rms_and_peak_int16(raw_pcm)
                         if len(raw_pcm) >= 4800 and peak >= 200:
@@ -383,19 +400,35 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                             geo_blocked = True
                             break
                         logger.warning("[Voice TTS Live Puck] %s attempt#%d failed: %r", model_name, attempt_idx + 1, exc)
+                        # Classify key-specific credential/quota errors BEFORE model-wide unavailability so a bad/restricted key
+                        # (which can close with WebSocket 1008) never poisons the model for valid backup keys.
+                        if any(
+                            tok in err_s
+                            for tok in (
+                                "api key not valid",
+                                "api_key_invalid",
+                                "api key expired",
+                                "invalid api key",
+                                "401",
+                                "403",
+                                "permission",
+                                "unauthenticated",
+                                "unauthorized",
+                                "billing",
+                            )
+                        ):
+                            mark_gemini_key_rate_limited(key, 3600.0)
+                            break
+                        if any(tok in err_s for tok in ("1011", "exhausted", "quota", "429")):
+                            mark_gemini_key_rate_limited(key, 45.0)
+                            quota_hits += 1
+                            break
                         if has_fallback_model and (
                             isinstance(exc, asyncio.TimeoutError)
                             or any(tok in err_s for tok in ("1008", "not found", "unsupported", "not implemented", "invalid argument"))
                         ):
                             _LIVE_MODEL_UNAVAILABLE_UNTIL[model_name] = time.monotonic() + 240.0
                             continue
-                        if any(tok in err_s for tok in ("1011", "exhausted", "quota", "429")):
-                            mark_gemini_key_rate_limited(key, 45.0)
-                            quota_hits += 1
-                            break
-                        if any(tok in err_s for tok in ("api key not valid", "401", "403", "permission")):
-                            mark_gemini_key_rate_limited(key, 3600.0)
-                            break
                         if isinstance(exc, asyncio.TimeoutError) or "timeout" in err_s:
                             if len(keys) == 1 and model_name == ordered_models[-1]:
                                 break

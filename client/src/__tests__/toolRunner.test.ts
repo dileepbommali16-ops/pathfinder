@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   PATHFINDER_TOOLS,
   tryExecuteClientAutomationIntent,
@@ -190,5 +190,36 @@ describe("toolRunner & internal DAS automations", () => {
 
     // Explicitly switching Overview slide remains supported via client intent
     expect(tryExecuteClientAutomationIntent("switch to overview slide")).toBe(true);
+  });
+
+  it("keeps active Live WS tours alive across >5.5s gaps between section cues until speech completes", () => {
+    vi.useFakeTimers();
+    try {
+      presenterEngine.stop();
+      presenterEngine.startPresentation(["overview", "resume"], 9000);
+      presenterEngine.syncFromSpokenText("Starting on Slide 01 Overview with Target Company Placement Radar.");
+      expect(presenterEngine.getState().active).toBe(true);
+
+      // Advance 6.5s (> previous 5.5s auto-end timeout) while narration is still ongoing
+      vi.advanceTimersByTime(6500);
+      expect(presenterEngine.getState().active).toBe(true);
+
+      // Slide 02 cue arrives after long section gap and transitions cleanly
+      presenterEngine.syncFromSpokenText(
+        "Starting on Slide 01 Overview with Target Company Placement Radar. Moving now to Slide 02 JD and Resume Lab."
+      );
+      expect(presenterEngine.getState()).toMatchObject({
+        active: true,
+        slideId: "resume",
+        stepIndex: 2,
+      });
+
+      // Only once speech ends does the post-speech timer wind down the tour cleanly
+      presenterEngine.onSpeechEnded();
+      vi.advanceTimersByTime(2200);
+      expect(presenterEngine.getState().active).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

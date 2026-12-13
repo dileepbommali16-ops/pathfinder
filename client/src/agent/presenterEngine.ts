@@ -4,6 +4,8 @@
  * section spotlights IN REAL TIME while DAS speaks (both live Gemini WS & REST Puck TTS).
  */
 
+import { audioEngine } from "./audioIO";
+
 export interface PresenterState {
   active: boolean;
   slideId: string;
@@ -442,7 +444,6 @@ class LivePresenterEngine {
             tryHighlight();
           }, 320);
         }
-        this.scheduleAutoEnd();
         break;
       }
     }
@@ -473,16 +474,19 @@ class LivePresenterEngine {
     }, 180);
   }
 
-  private scheduleAutoEnd(delayMs = 5500) {
+  private scheduleAutoEnd(delayMs = 1800) {
     if (typeof window === "undefined") return;
     if (this.autoEndTimer !== null) {
       window.clearTimeout(this.autoEndTimer);
     }
     this.autoEndTimer = window.setTimeout(() => {
       this.autoEndTimer = null;
-      if (this.narrationTimer === null) {
-        this.stop();
+      if (this.narrationTimer !== null || audioEngine.isSpeaking()) {
+        // Defer deactivation until REST narration and buffered Live audio playback finish draining.
+        this.scheduleAutoEnd(1200);
+        return;
       }
+      this.stop();
     }, delayMs);
   }
 

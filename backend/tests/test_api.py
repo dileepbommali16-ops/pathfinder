@@ -1929,6 +1929,107 @@ class TestAPIEndpoints(unittest.TestCase):
             self.assertEqual(len(ok_res), 1)
             self.assertEqual(ok_res[0]["id"], "v1_row")
 
+    def test_voice_tts_long_narration_and_1008_credential_classification(self):
+        import asyncio
+        from types import SimpleNamespace
+        from google import genai
+        from backend.config import key_resolver as kr
+        import backend.routers.voice_routes as vr
+
+        pcm_chunk = b"\x80\x05" * 12000  # 12000 samples (peak > 200, >= 4800 bytes)
+        vr._TTS_PCM_CACHE.clear()
+        vr._TTS_INFLIGHT.clear()
+        vr._LIVE_TTS_COOLDOWN_UNTIL = 0.0
+        vr._LIVE_TTS_GEO_BLOCKED_UNTIL = 0.0
+        vr._LIVE_MODEL_UNAVAILABLE_UNTIL.clear()
+        kr.clear_gemini_key_cooldowns()
+
+        called_pairs = []
+
+        class _LiveCM:
+            def __init__(self, api_key: str, model: str, mode: str):
+                self.api_key = api_key
+                self.model = model
+                self.mode = mode
+
+            async def __aenter__(self):
+                called_pairs.append((self.api_key, self.model))
+                if self.mode == "cred_then_ok" and self.api_key == "key_bad":
+                    raise Exception("1008 API key not valid for live session")
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+            async def send_client_content(self, **kwargs):
+                return None
+
+            async def receive(self):
+                if self.mode == "slow_narration":
+                    yield SimpleNamespace(
+                        server_content=SimpleNamespace(
+                            model_turn=SimpleNamespace(
+                                parts=[SimpleNamespace(inline_data=SimpleNamespace(data=pcm_chunk[:6000]))]
+                            ),
+                            turn_complete=False,
+                            generation_complete=False,
+                        )
+                    )
+                    await asyncio.sleep(0.15)
+                    yield SimpleNamespace(
+                        server_content=SimpleNamespace(
+                            model_turn=SimpleNamespace(
+                                parts=[SimpleNamespace(inline_data=SimpleNamespace(data=pcm_chunk[6000:]))]
+                            ),
+                            turn_complete=True,
+                            generation_complete=True,
+                        )
+                    )
+                else:
+                    yield SimpleNamespace(
+                        server_content=SimpleNamespace(
+                            model_turn=SimpleNamespace(
+                                parts=[SimpleNamespace(inline_data=SimpleNamespace(data=pcm_chunk))]
+                            ),
+                            turn_complete=True,
+                            generation_complete=True,
+                        )
+                    )
+
+        def _make_fake_client(mode: str):
+            def _client_ctor(*, http_options=None, api_key=""):
+                return SimpleNamespace(
+                    aio=SimpleNamespace(
+                        live=SimpleNamespace(
+                            connect=lambda model=None, config=None: _LiveCM(api_key, model, mode)
+                        )
+                    )
+                )
+            return _client_ctor
+
+        try:
+            with patch.object(kr, "get_gemini_key_candidates", return_value=["key_bad", "key_good"]), \
+                 patch.object(genai, "Client", side_effect=_make_fake_client("cred_then_ok")), \
+                 patch.object(kr, "promote_gemini_key", lambda k: None):
+                res = asyncio.run(vr._synthesize_puck_via_38_live_unlocked("Credential classification check"))
+            self.assertIsNotNone(res)
+            self.assertEqual(res["model"], "gemini-4-live")
+            self.assertNotIn("gemini-4-live", vr._LIVE_MODEL_UNAVAILABLE_UNTIL)
+            self.assertEqual(called_pairs, [("key_bad", "gemini-4-live"), ("key_good", "gemini-4-live")])
+
+            # 2. First-audio timeout (first chunk arrives <5.2s) allows full narration completion without discarding audio
+            vr._LIVE_MODEL_UNAVAILABLE_UNTIL.clear()
+            with patch.object(kr, "get_gemini_key_candidates", return_value=["key_good"]), \
+                 patch.object(genai, "Client", side_effect=_make_fake_client("slow_narration")), \
+                 patch.object(kr, "promote_gemini_key", lambda k: None):
+                res_slow = asyncio.run(vr._synthesize_puck_via_38_live_unlocked("Long narration completion check " + ("a " * 30)))
+            self.assertIsNotNone(res_slow)
+            self.assertEqual(res_slow["model"], "gemini-4-live")
+            self.assertNotIn("gemini-4-live", vr._LIVE_MODEL_UNAVAILABLE_UNTIL)
+        finally:
+            kr.clear_gemini_key_cooldowns()
+            vr._LIVE_MODEL_UNAVAILABLE_UNTIL.clear()
+
 
 if __name__ == "__main__":
     unittest.main()
