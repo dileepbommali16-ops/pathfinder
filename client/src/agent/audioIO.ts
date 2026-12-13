@@ -792,6 +792,7 @@ class AudioEngine {
   private bargeInMs: number = 0;
   private bargePreRoll: string[] = [];
   private bargeEchoLevel: number = 0;
+  private bargeCalibMs: number = 0;
   private gateHoldMs: number = 0;
   private inUtterance: boolean = false;
   private tailSilenceSentMs: number = 0;
@@ -2681,9 +2682,15 @@ class AudioEngine {
         if (this.bargePreRoll.length > 6) this.bargePreRoll.shift();
       }
       const echoBase = this.bargeEchoLevel;
-      const loud = rms >= Math.max(0.07, echoBase * 2.2);
-      if (!loud) {
-        // Calibrate only from quiet frames, never from candidate interruption speech.
+      // First 300ms of playback is treated as echo-only: learn the baseline, never count barge-in.
+      const calibrating = this.bargeCalibMs < 300;
+      if (calibrating) {
+        this.bargeCalibMs += frameMs;
+        this.bargeEchoLevel = echoBase === 0 ? rms : echoBase * 0.7 + rms * 0.3;
+      }
+      const loud = !calibrating && rms >= Math.max(0.07, echoBase * 2.2);
+      if (!loud && !calibrating) {
+        // After calibration, only quiet (non-interruption) frames update the baseline.
         this.bargeEchoLevel = echoBase === 0 ? rms : echoBase * 0.97 + rms * 0.03;
       }
       this.bargeInMs = loud ? this.bargeInMs + frameMs : Math.max(0, this.bargeInMs - frameMs * 2);
@@ -2692,6 +2699,7 @@ class AudioEngine {
         const buffered = this.bargePreRoll;
         this.bargePreRoll = [];
         this.bargeEchoLevel = 0;
+        this.bargeCalibMs = 0;
         options.onBargeIn();
         // Includes the triggering frame, even though echoActive still blocks it below.
         for (const chunk of buffered) onPcmChunk(chunk);
@@ -2707,6 +2715,7 @@ class AudioEngine {
       this.bargeInMs = 0;
       this.bargePreRoll = [];
       this.bargeEchoLevel = 0;
+      this.bargeCalibMs = 0;
     }
     const typingSuppressed = now < this.typingSuppressUntilMs && !this.inUtterance;
     if (echoActive || typingSuppressed) {
@@ -2803,6 +2812,7 @@ class AudioEngine {
     this.preRollChunks = [];
     this.bargePreRoll = [];
     this.bargeEchoLevel = 0;
+    this.bargeCalibMs = 0;
     this.lastUiStatusAt = 0;
     this.speechOnsetFrames = 0;
     this.rawFallbackAttempted = Boolean(options?.rawMode);
