@@ -431,6 +431,7 @@ class DasAgentSocket {
       cleaned.startsWith("[Interrupted")
     ) {
       onReveal?.();
+      this.notifyPresenterSpeechEndedWhenIdle();
       return;
     }
     let revealed = false;
@@ -453,14 +454,13 @@ class DasAgentSocket {
       .then((played) => {
         if (!played) {
           revealOnce();
-          if (!ac.signal.aborted) {
+          const superseded = ac.signal.aborted || audioEngine.wasLastSpeakSuperseded;
+          if (!superseded) {
             window.dispatchEvent(
               new CustomEvent("das-puck-voice-error", {
                 detail: { message: "Gemini Puck voice could not play this response. Check quota and audio permissions, then retry." },
               })
             );
-          }
-          if (!ac.signal.aborted) {
             this.notifyPresenterSpeechEndedWhenIdle();
           }
         } else if (!ac.signal.aborted) {
@@ -469,7 +469,7 @@ class DasAgentSocket {
       })
       .catch((error) => {
         revealOnce();
-        if (!ac.signal.aborted) {
+        if (!ac.signal.aborted && !audioEngine.wasLastSpeakSuperseded) {
           console.error("[DAS] Text-only Puck fallback failed:", error);
           window.dispatchEvent(
             new CustomEvent("das-puck-voice-error", {
@@ -1617,6 +1617,7 @@ CORE AUTONOMOUS CAPABILITIES:
           audioEngine.flushAudioPlayer();
           if (completedVerbatim) {
             this.pendingTranscriptSync = false;
+            this.notifyPresenterSpeechEndedWhenIdle();
             return;
           }
           if (!hadAudio && completedText && !audioEngine.isSpeaking()) {

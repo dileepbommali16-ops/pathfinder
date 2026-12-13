@@ -839,6 +839,12 @@ class AudioEngine {
   private ctxStallProbeTimer: number | null = null;
   private liveStreamTurnBackup: Array<{ source: AudioBufferSourceNode; pcm: Float32Array; rate: number }> = [];
   private liveTurnFlushed: boolean = false;
+  private liveSupersedeSeq: number = 0;
+  private lastPlaybackSuperseded: boolean = false;
+
+  public get wasLastSpeakSuperseded(): boolean {
+    return this.lastPlaybackSuperseded;
+  }
 
   private isCtxStalled(): boolean {
     return Date.now() < this.ctxStalledUntilMs;
@@ -1783,8 +1789,16 @@ class AudioEngine {
           (isLocalDev ? "" : "https://pathfinder-backend-sg.onrender.com");
 
     const speakSeq = ++this.ttsSpeakSeq;
+    const startLiveSupersedeSeq = this.liveSupersedeSeq;
+    this.lastPlaybackSuperseded = false;
     this.pendingUnlockSpeech = null;
     this.unlockAudio();
+
+    const isTurnSuperseded = () =>
+      speakSeq !== this.ttsSpeakSeq ||
+      startLiveSupersedeSeq !== this.liveSupersedeSeq ||
+      Boolean(options?.signal?.aborted) ||
+      Boolean(options?.shouldContinue && !options.shouldContinue());
 
     const cachedAudio = this.prefetchedTtsCache.get(cleaned);
     if (cachedAudio) {
@@ -1796,6 +1810,7 @@ class AudioEngine {
         options?.onPlaybackStart
       );
       if (playedCached) return true;
+      if (isTurnSuperseded()) return false;
     }
 
     const canUseSameOriginEdge =
@@ -1873,6 +1888,9 @@ class AudioEngine {
               });
               return true;
             }
+            if (isTurnSuperseded()) {
+              return false;
+            }
           } else if (data?.status) {
             console.warn("[DAS Puck TTS] endpoint returned no playable audio", {
               route: routeName,
@@ -1908,6 +1926,9 @@ class AudioEngine {
           this.audioCtx.resume().catch(() => {}),
           new Promise<void>((r) => setTimeout(r, 300)),
         ]);
+      }
+      if (isTurnSuperseded()) {
+        return false;
       }
       const liveStarted = await new Promise<boolean>((resolve) => {
         let done = false;
@@ -1949,7 +1970,7 @@ class AudioEngine {
         );
       });
       if (liveStarted) return true;
-      if (speakSeq !== this.ttsSpeakSeq || options?.signal?.aborted || (options?.shouldContinue && !options.shouldContinue())) {
+      if (isTurnSuperseded()) {
         return false;
       }
     }
@@ -1963,10 +1984,6 @@ class AudioEngine {
     // geo_blocked response. Merely using Render as API_BASE is not evidence of a geo-block.
     const skipGeoBlockedRender =
       canUseSameOriginEdge && Date.now() < this.renderTtsGeoBlockedUntil;
-    const isTurnSuperseded = () =>
-      speakSeq !== this.ttsSpeakSeq ||
-      Boolean(options?.signal?.aborted) ||
-      Boolean(options?.shouldContinue && !options.shouldContinue());
 
     if (!skipGeoBlockedRender) {
       if (await tryTtsEndpoint(`${effectiveApiBase}/api/voice/tts`, liveTtsTimeoutMs)) {
@@ -1992,7 +2009,7 @@ class AudioEngine {
       }
     }
 
-    if (speakSeq !== this.ttsSpeakSeq || options?.signal?.aborted || (options?.shouldContinue && !options.shouldContinue())) {
+    if (isTurnSuperseded()) {
       return false;
     }
 
@@ -2046,11 +2063,7 @@ class AudioEngine {
         );
       });
       if (liveStarted) return true;
-      if (
-        speakSeq !== this.ttsSpeakSeq ||
-        options?.signal?.aborted ||
-        (options?.shouldContinue && !options.shouldContinue())
-      ) {
+      if (isTurnSuperseded()) {
         return false;
       }
     }
@@ -2062,6 +2075,8 @@ class AudioEngine {
   }
 
   public stopWholePcmPlayback() {
+    this.liveSupersedeSeq++;
+    this.lastPlaybackSuperseded = true;
     if (this.ctxStallProbeTimer !== null) {
       window.clearTimeout(this.ctxStallProbeTimer);
       this.ctxStallProbeTimer = null;

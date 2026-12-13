@@ -658,7 +658,12 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       removeItem: (k: string) => { delete store[k]; },
     };
     (globalThis as any).location = { hostname: "pathfinder.example.com" };
-    (globalThis as any).document = { visibilityState: "visible", addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    (globalThis as any).document = {
+      visibilityState: "visible",
+      getElementById: () => null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
     (globalThis as any).window = {
       location: { hostname: "pathfinder.example.com" },
       setTimeout: globalThis.setTimeout.bind(globalThis),
@@ -731,6 +736,31 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       speakingNow = false;
       speakingListeners.forEach((cb) => cb(false));
       expect(onSpeechEndedSpy).toHaveBeenCalledTimes(1);
+
+      // Direct Live verbatim turnComplete AND filtered text-only turns must still notify onSpeechEnded
+      speakingNow = false;
+      onSpeechEndedSpy.mockClear();
+      dasSocket.speakVerbatim("Verbatim read", "coach_read");
+      createdSockets[0].onmessage?.({
+        data: JSON.stringify({
+          serverContent: {
+            modelTurn: { parts: [{ inlineData: { data: Buffer.alloc(1200, 5).toString("base64") } }] },
+            turnComplete: true,
+          },
+        }),
+      });
+      expect(onSpeechEndedSpy).toHaveBeenCalledTimes(1);
+
+      onSpeechEndedSpy.mockClear();
+      createdSockets[0].onmessage?.({
+        data: JSON.stringify({
+          serverContent: {
+            outputTranscription: { text: "Connecting to live session..." },
+            turnComplete: true,
+          },
+        }),
+      });
+      expect(onSpeechEndedSpy).toHaveBeenCalledTimes(1);
       dasSocket.disconnect();
     } finally {
       (globalThis as any).sessionStorage = origStorage;
@@ -742,6 +772,92 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       } else {
         (globalThis as any).document = origDocument;
       }
+    }
+  });
+
+  it("stops superseded cached speech cleanly without invoking TTS fallback or speakVerbatim", async () => {
+    const originalWin = (globalThis as any).window;
+    const origDasSock = (globalThis as any).dasSocket;
+    let rejectPendingPlay: ((err: Error) => void) | null = null;
+    let speechPlayCalls = 0;
+    let shouldRejectImmediately = false;
+    class FakeHtmlAudio {
+      preload = "";
+      volume = 1;
+      src = "";
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play = vi.fn(() => {
+        if (this.src === "blob:unlock") {
+          return Promise.resolve();
+        }
+        if (shouldRejectImmediately) {
+          return Promise.reject(new DOMException("blocked", "NotAllowedError"));
+        }
+        speechPlayCalls += 1;
+        return new Promise<void>((_, rej) => {
+          rejectPendingPlay = rej;
+        });
+      });
+      pause = vi.fn();
+      removeAttribute = vi.fn();
+      load = vi.fn();
+    }
+    const suspendedCtx = {
+      state: "suspended",
+      sampleRate: 48000,
+      currentTime: 0,
+      resume: vi.fn().mockResolvedValue(undefined),
+      createAnalyser: () => ({ fftSize: 1024, smoothingTimeConstant: 0.18, frequencyBinCount: 512, connect: vi.fn() }),
+      createGain: () => ({ gain: { value: 1 }, connect: vi.fn() }),
+      createBuffer: vi.fn(),
+      createBufferSource: vi.fn(),
+      destination: {},
+    };
+    (globalThis as any).Audio = FakeHtmlAudio;
+    (globalThis as any).AudioContext = function () { return suspendedCtx; };
+    URL.createObjectURL = vi.fn((blob: Blob) => (blob.size < 200 ? "blob:unlock" : "blob:cached-superseded"));
+    URL.revokeObjectURL = vi.fn();
+
+    const speakVerbatimSpy = vi.fn();
+    (globalThis as any).dasSocket = {
+      isDirectLiveConnected: true,
+      isSocketConnected: true,
+      speakVerbatim: speakVerbatimSpy,
+    };
+    const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ status: "ok", pcm_base64: Buffer.alloc(4800, 7).toString("base64"), sample_rate: 24000 }), { status: 200 }));
+    globalThis.fetch = fetchSpy as any;
+
+    try {
+      const { audioEngine } = await import("@/agent/audioIO");
+      const cachedText = "Cached superseded phrase";
+      const pcmB64 = Buffer.from(new Int16Array(1200).fill(900).buffer).toString("base64");
+      (audioEngine as any).prefetchedTtsCache.set(cachedText, { pcm_base64: pcmB64, sample_rate: 24000 });
+
+      // 1) Live turn interrupts while cached HTMLAudio play() is pending -> NO fallback TTS, NO speakVerbatim
+      const firstPromise = audioEngine.speakTextPuckOrLocal(cachedText, "https://api.example.com");
+      await vi.waitFor(() => expect(speechPlayCalls).toBe(1));
+      audioEngine.stopWholePcmPlayback();
+      rejectPendingPlay!(new Error("interrupted"));
+      expect(await firstPromise).toBe(false);
+      expect(speakVerbatimSpy).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // 2) clearAudioQueue() cancels while cached play() is pending -> NO speakVerbatim
+      const secondPromise = audioEngine.speakTextPuckOrLocal(cachedText, "https://api.example.com");
+      await vi.waitFor(() => expect(speechPlayCalls).toBe(2));
+      audioEngine.clearAudioQueue();
+      rejectPendingPlay!(new Error("aborted"));
+      expect(await secondPromise).toBe(false);
+      expect(speakVerbatimSpy).not.toHaveBeenCalled();
+
+      // 3) Genuine play() failure (not superseded) preserves fallback behavior cleanly
+      shouldRejectImmediately = true;
+      await audioEngine.speakTextPuckOrLocal(cachedText, "https://api.example.com", { forcePuckTts: true });
+      expect(fetchSpy).toHaveBeenCalled();
+    } finally {
+      (globalThis as any).window = originalWin;
+      (globalThis as any).dasSocket = origDasSock;
     }
   });
 });
