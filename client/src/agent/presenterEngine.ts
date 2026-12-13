@@ -381,16 +381,36 @@ class LivePresenterEngine {
       "overview";
     let activeSlide = this.state.active ? this.state.slideId : String(currentContextTab);
 
-    // 1. Detect explicit slide transitions in the newly spoken phrase
+    // Casual Q&A / capabilities replies must NEVER auto-activate PPT slide switching or spotlight jumps.
+    // Slide switching and section synchronization only execute when Presenter Mode is explicitly active.
+    if (!this.state.active) {
+      const compilerOpen =
+        typeof document !== "undefined" &&
+        Boolean(
+          document.getElementById("coding-studio-editor") ||
+            document.getElementById("arena-code-editor")
+        );
+      if (compilerOpen) {
+        for (const sec of COMPILER_CUES) {
+          if (sec.pattern.test(recentWindow)) {
+            const key = `${activeSlide}:${sec.id}`;
+            if (key === this.lastHighlightedKey) break;
+            this.lastHighlightedKey = key;
+            this.spotlightSelector(sec.selector, sec.label, false);
+            break;
+          }
+        }
+      }
+      return;
+    }
+
+    // 1. Detect explicit slide transitions in the newly spoken phrase (only inside active Presenter Mode)
     for (const cue of SLIDE_SPEECH_CUES) {
       if (cue.pattern.test(recentWindow)) {
         const currentPlanIndex = this.plannedSlides.indexOf(this.state.slideId);
         const nextPlannedSlide =
           currentPlanIndex >= 0 ? this.plannedSlides[currentPlanIndex + 1] : undefined;
-        const allowSwitch =
-          this.state.active
-            ? this.plannedSlides.length === 0 || cue.id === nextPlannedSlide
-            : /\b(?:slide\s*(?:0?[1-6]|one|two|three|four|five|six))\b/i.test(recentWindow);
+        const allowSwitch = this.plannedSlides.length === 0 || cue.id === nextPlannedSlide;
         if (allowSwitch && cue.id !== activeSlide) {
           this.switchPresenterSlide(cue.id, true);
           activeSlide = cue.id;
@@ -413,20 +433,8 @@ class LivePresenterEngine {
           );
         }
 
-        if (!this.state.active) {
-          this.state = {
-            active: true,
-            slideId: activeSlide,
-            slideLabel: SLIDE_LABELS[activeSlide] || activeSlide,
-            sectionLabel: sec.label,
-            stepIndex: 1,
-            totalSteps: 1,
-          };
-          this.emit();
-        } else {
-          this.state.sectionLabel = sec.label;
-          this.emit();
-        }
+        this.state.sectionLabel = sec.label;
+        this.emit();
 
         const tryHighlight = () => this.spotlightSelector(sec.selector, sec.label, true);
         if (!tryHighlight() && typeof window !== "undefined") {

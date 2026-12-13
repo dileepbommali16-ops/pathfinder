@@ -27,6 +27,7 @@ _LIVE_TTS_COOLDOWN_UNTIL: float = 0.0
 _UNARY_TTS_COOLDOWN_UNTIL: float = 0.0
 _LIVE_TTS_GEO_BLOCKED_UNTIL: float = 0.0
 _UNARY_TTS_GEO_BLOCKED_UNTIL: float = 0.0
+_LIVE_MODEL_UNAVAILABLE_UNTIL: Dict[str, float] = {}
 
 
 def _is_geo_blocked_error(err_lower: str) -> bool:
@@ -300,7 +301,13 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                 if geo_blocked:
                     break
                 client = genai.Client(http_options={"api_version": "v1beta"}, api_key=key)
-                for model_name in LIVE_MODEL_CANDIDATES:
+                ordered_models = [
+                    m for m in LIVE_MODEL_CANDIDATES
+                    if time.monotonic() >= _LIVE_MODEL_UNAVAILABLE_UNTIL.get(m, 0.0)
+                ] or list(LIVE_MODEL_CANDIDATES)
+                for model_idx, model_name in enumerate(ordered_models):
+                    has_fallback_model = model_idx + 1 < len(ordered_models)
+                    attempt_timeout = min(live_timeout, 5.2) if has_fallback_model else live_timeout
                     try:
                         pcm_buf = bytearray()
 
@@ -345,7 +352,7 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                                     ):
                                         break
 
-                        await asyncio.wait_for(_run_live(), timeout=live_timeout)
+                        await asyncio.wait_for(_run_live(), timeout=attempt_timeout)
                         raw_pcm = bytes(pcm_buf)
                         _, peak = _chunk_rms_and_peak_int16(raw_pcm)
                         if len(raw_pcm) >= 4800 and peak >= 200:
@@ -376,6 +383,12 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                             geo_blocked = True
                             break
                         logger.warning("[Voice TTS Live Puck] %s attempt#%d failed: %r", model_name, attempt_idx + 1, exc)
+                        if has_fallback_model and (
+                            isinstance(exc, asyncio.TimeoutError)
+                            or any(tok in err_s for tok in ("1008", "not found", "unsupported", "not implemented", "invalid argument"))
+                        ):
+                            _LIVE_MODEL_UNAVAILABLE_UNTIL[model_name] = time.monotonic() + 240.0
+                            continue
                         if any(tok in err_s for tok in ("1011", "exhausted", "quota", "429")):
                             mark_gemini_key_rate_limited(key, 45.0)
                             quota_hits += 1
@@ -384,7 +397,7 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                             mark_gemini_key_rate_limited(key, 3600.0)
                             break
                         if isinstance(exc, asyncio.TimeoutError) or "timeout" in err_s:
-                            if len(keys) == 1 and model_name == LIVE_MODEL_CANDIDATES[-1]:
+                            if len(keys) == 1 and model_name == ordered_models[-1]:
                                 break
                             continue
             if quota_hits >= len(key_candidates):

@@ -133,7 +133,21 @@ class DasAgentSocket {
     const list = validConfigured
       ? [validConfigured, ...DEFAULT_DIRECT_LIVE_MODELS]
       : DEFAULT_DIRECT_LIVE_MODELS;
-    return Array.from(new Set(list));
+    const deduped = Array.from(new Set(list));
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        const now = Date.now();
+        const uncooled = deduped.filter((m) => {
+          const until = Number(sessionStorage.getItem(`das_live_cool_${m}`) || "0");
+          return !Number.isFinite(until) || until <= now;
+        });
+        const cooled = deduped.filter((m) => !uncooled.includes(m));
+        if (uncooled.length > 0 && cooled.length > 0) {
+          return [...uncooled, ...cooled];
+        }
+      }
+    } catch { }
+    return deduped;
   }
 
   private retryDirectLiveAfterHandshakeFailure(mySeq: number) {
@@ -142,9 +156,20 @@ class DasAgentSocket {
     this.directLiveRetryCount += 1;
     this.isDirectGoogle = false;
 
-    const modelList = this.getDirectLiveModelCandidates();
-    if (this.directLiveModelIndex + 1 < modelList.length) {
-      // Advance immediately to fallback Live model (e.g. models/gemini-3.8-live) on handshake failure
+    const modelListBefore = this.getDirectLiveModelCandidates();
+    const failedModel = modelListBefore[this.directLiveModelIndex % Math.max(1, modelListBefore.length)];
+    if (failedModel && modelListBefore.length > 1) {
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          sessionStorage.setItem(`das_live_cool_${failedModel}`, String(Date.now() + 180_000));
+        }
+      } catch { }
+    }
+    const modelListAfter = this.getDirectLiveModelCandidates();
+    if (modelListAfter[0] && modelListAfter[0] !== failedModel) {
+      // Cools failing model and promotes working Live model immediately across reloads
+      this.directLiveModelIndex = 0;
+    } else if (this.directLiveModelIndex + 1 < modelListAfter.length) {
       this.directLiveModelIndex += 1;
     } else {
       this.directLiveModelIndex = 0;
@@ -363,7 +388,9 @@ class DasAgentSocket {
       if (revealed) return;
       revealed = true;
       onReveal?.();
-      presenterEngine.startTimedNarration(cleaned, () => audioEngine.getPlaybackProgressFraction());
+      if (presenterEngine.getState().active) {
+        presenterEngine.startTimedNarration(cleaned, () => audioEngine.getPlaybackProgressFraction());
+      }
     };
     this.cancelTtsFallback();
     const ac = new AbortController();
@@ -536,13 +563,14 @@ class DasAgentSocket {
               this.ws = directWs;
               this.attachSocketHandlers(directWs, mySeq);
               if (this.connectTimeoutTimer) window.clearTimeout(this.connectTimeoutTimer);
+              const handshakeTimeoutMs = this.directLiveRetryCount === 0 ? 3600 : 5500;
               this.connectTimeoutTimer = window.setTimeout(() => {
                 this.connectTimeoutTimer = null;
                 if (mySeq !== this.connSeq || this.manualClose) return;
                 if (!this.isConnected) {
                   this.retryDirectLiveAfterHandshakeFailure(mySeq);
                 }
-              }, 7000);
+              }, handshakeTimeoutMs);
               return;
             }
           }
@@ -726,6 +754,7 @@ CORE AUTONOMOUS CAPABILITIES:
    - Provide honest Tier-1 ATS resume reviews calibrated to Google's X-Y-Z formula: "Accomplished [X] as measured by [Y] by doing [Z]".
    - Explain clearly what comes after a blueprint problem statement (VS Code / Antigravity / Cursor / Claude Code + picking models, VS Code folder/file layout for LLM + RAG apps, deploying frontend on Vercel/Cloudflare and backend on Render, Image & Video AI tools like Google Imagen/Veo/Flux/Midjourney/Runway/Sora, and ChatGPT vs Gemini AI vs Claude AI).
    - Monitor [Live Screen Context: ...] so you always know who is signed in (Boss ONLY for dileepbommali16@gmail.com, Madam for female accounts, Sir for others), what slide is active, and what card/project is focused.
+   - CAPABILITIES & NO-PPT RULE: When asked "what can you do?", "what you do?", or "how can you help?", answer naturally in 2-4 concise spoken sentences summarizing your abilities WITHOUT calling control_website, navigate_dashboard_tab, or switching slides. ONLY switch slides or start a guided tour when explicitly asked to open, switch to, or explain a slide or tour.
 5. RETURN TO YOUR DASHBOARD (DIRECT RESPONSE):
    When asked to return to dashboard or close compiler, immediately reply warmly ("Okay ${this.roleHonorific}, returning to your dashboard.") and dismiss any open compiler drawers.
 6. INSTANT RESPONSE, CALM NATURAL PACE (CRITICAL): Begin responding immediately with zero hesitation, but ALWAYS speak in a warm, calm, steady, unhurried human conversational pace (~135 WPM, like a student respectfully saying "I'm fine, sir"). NEVER rush, talk fast, sound hyper, or add robotic filler.

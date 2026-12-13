@@ -258,6 +258,7 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
         self.assertIn("Sir", cap_reply)
         self.assertIn("all 6 slides", cap_reply)
         self.assertIn("11-language online compiler", cap_reply)
+        self.assertNotIn("01 Overview", cap_reply)
 
         repeat_hi = generate_smart_fallback_reply(
             "hi",

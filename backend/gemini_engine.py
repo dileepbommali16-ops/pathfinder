@@ -1027,15 +1027,11 @@ def generate_smart_fallback_reply(
             else honorific_fallback
         )
         return (
-            f"I can handle the entire Pathfinder 2.0 platform hands-free for you, {addr}. "
-            "I can present and explain all 6 slides live like a PPT while switching slides, scrolling, and spotlighting each section — "
-            "from 01 Overview readiness and company radar, 02 ATS Resume Scanner and JD Tailor with Google X-Y-Z bullets, "
-            "03 Coding and Viva Arena with Company Mock Interviews and STAR Project Defense, "
-            "04 What-If ML Sliders and live GitHub Proof-of-Work audit, "
-            "05 6-Week Strategic Roadmap and 972-record dataset benchmarks, to 06 My Progress and Profile Settings. "
-            "I can also click any button, scroll, type, update your CGPA or profile live, run our 11-language online compiler "
-            "to open, write, edit, fix, delete, compile, and explain code in C, C++, Python, Java, JavaScript, TypeScript, SQL, Go, Rust, C#, and PHP, "
-            "track your live session progress from login to logout, and answer real-world questions honestly without fake answers."
+            f"I'm DAS, your Pathfinder voice assistant, {addr}. "
+            "I can navigate and explain all 6 slides when you ask, audit your resume and target job descriptions, "
+            "open our 11-language online compiler to write, fix, edit, and run code in C, C++, Python, Java, JavaScript, TypeScript, SQL, Go, Rust, C#, and PHP, "
+            "update your CGPA or profile live, coach you through mock interviews and project defense, and answer real-world questions honestly — "
+            "just tell me whichever slide or task you want me to open."
         )
 
     # Numbered Pathfinder slide requests must remain answerable without a live LLM.

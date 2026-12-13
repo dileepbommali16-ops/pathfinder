@@ -414,7 +414,8 @@ const CLIENT_TAB_INTENTS: Array<{ route: string; patterns: RegExp[] }> = [
   {
     route: "overview",
     patterns: [
-      /\b(?:open|go\s+to|return\s+to)\s+(?:the\s+)?(?:overview|dashboard)\b/,
+      /\b(?:open|go\s+to|return\s+to|show|switch\s+to)\s+(?:the\s+)?(?:overview(?:\s+slide)?|dashboard)\b/,
+      /\boverview(?:\s+slide)?\s+(?:open\s+chey|open\s+chesi|chupinchu)\b/,
     ],
   },
 ];

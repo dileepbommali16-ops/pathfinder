@@ -176,4 +176,19 @@ describe("toolRunner & internal DAS automations", () => {
     presenterEngine.stop();
     expect(presenterEngine.getState().active).toBe(false);
   });
+
+  it("does NOT switch slides or auto-enable presenter mode during casual capabilities speech", () => {
+    presenterEngine.stop();
+    expect(presenterEngine.getState().active).toBe(false);
+
+    // Asking "what can you do?" speaks about Overview, ATS Resume, Coding Arena, What-If ML, Roadmap, Progress
+    presenterEngine.syncFromSpokenText(
+      "I am DAS. I can explain all 6 slides when you ask, audit your ATS Resume Audit, open Coding Arena, run What-If ML Sliders, review 6-Week Strategic Roadmap, and track My Progress Journey."
+    );
+    expect(presenterEngine.getState().active).toBe(false);
+    expect(presenterEngine.getState().slideId).not.toBe("progress");
+
+    // Explicitly switching Overview slide remains supported via client intent
+    expect(tryExecuteClientAutomationIntent("switch to overview slide")).toBe(true);
+  });
 });

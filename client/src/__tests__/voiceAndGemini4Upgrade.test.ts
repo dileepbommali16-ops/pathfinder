@@ -218,7 +218,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     expect(edgeTtsSrc).toContain('"gemini-3.8-live"');
   });
 
-  it("uses edge-tts Wave 3 Live WebSocket Puck fallback when unary TTS returns 429", async () => {
+  it("uses edge-tts Wave 1 Live WebSocket Puck primary (not unary voice) so Turn 1 matches Turn 2+", async () => {
     process.env.GEMINI_API_KEY = "test-edge-live-key";
     const originalWs = (globalThis as any).WebSocket;
     const fakePcm = Buffer.alloc(4800, 12);
@@ -251,7 +251,8 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     }
 
     (globalThis as any).WebSocket = FakeServerWs;
-    globalThis.fetch = vi.fn().mockResolvedValue(new Response("rate limited", { status: 429 })) as any;
+    const fetchSpy = vi.fn().mockResolvedValue(new Response("rate limited", { status: 429 }));
+    globalThis.fetch = fetchSpy as any;
 
     try {
       const edgeTts = await import(pathToFileURL(path.join(repoRoot, "api/edge-tts.js")).href);
@@ -262,7 +263,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
           origin: "https://example.com",
           "x-real-ip": "127.0.0.55",
         },
-        body: JSON.stringify({ text: "Hello Boss, Puck fallback active!" }),
+        body: JSON.stringify({ text: "Hi Boss! What can I do for you?" }),
       });
       const resp = await edgeTts.POST(req);
       const data = await resp.json();
@@ -271,6 +272,8 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       expect(data.voice).toBe("Puck");
       expect(data.pcm_base64).toBeTruthy();
       expect(data.sample_rate).toBe(24000);
+      // Wave 1 must synthesize via Live WebSocket Puck WITHOUT calling unary fetch first
+      expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
       (globalThis as any).WebSocket = originalWs;
     }

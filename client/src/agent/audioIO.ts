@@ -105,7 +105,7 @@ export class Speaker {
       (globalThis as any).webkitAudioContext;
     if (!AC) return null;
     try {
-      this.ctxRef = new AC({ sampleRate: 24000 });
+      this.ctxRef = new AC();
       this.analyser = this.ctxRef.createAnalyser();
       this.analyser.fftSize = 512;
       this.analyser.smoothingTimeConstant = 0.24;
@@ -740,6 +740,7 @@ class AudioEngine {
   private playingUntilPerfMs: number = 0;
   private echoGuardUntilPerfMs: number = 0;
   private ttsSpeakSeq: number = 0;
+  private renderTtsVerifiedOk: boolean = false;
   private renderTtsGeoBlockedUntil: number = (() => {
     try {
       if (typeof sessionStorage !== "undefined") {
@@ -1138,11 +1139,9 @@ class AudioEngine {
         (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioContextClass) return;
       try {
-        // Mobile/tablet hardware fights fixed 24kHz WebAudio clocks once duplex mic capture starts;
-        // let mobile use native OS playback rate (AudioBuffer resamples 24kHz cleanly).
-        this.audioCtx = this.isMobileAudioDevice()
-          ? new AudioContextClass({ latencyHint: "playback" })
-          : new AudioContextClass({ sampleRate: 24000, latencyHint: "playback" });
+        // Use native hardware sample rate on BOTH desktop/laptop and mobile/tablet so playback
+        // never fights duplex 48kHz mic clocks on Windows WASAPI, macOS CoreAudio, or Bluetooth HFP.
+        this.audioCtx = new AudioContextClass({ latencyHint: "playback" });
       } catch {
         try {
           this.audioCtx = new AudioContextClass({ latencyHint: "playback" });
@@ -1636,7 +1635,7 @@ class AudioEngine {
       );
     // Render is not geo-blocked merely because it is the configured backend.
     // Skip it only after an actual geo_blocked response established a cooldown.
-    const prefetchUrl =
+    let prefetchUrl =
       canUseSameOriginEdge && Date.now() < this.renderTtsGeoBlockedUntil
         ? "/api/edge-tts"
         : `${effectiveApiBase}/api/voice/tts`;
@@ -1644,18 +1643,71 @@ class AudioEngine {
     for (const raw of texts) {
       const cleaned = this.normalizePuckTtsText(raw);
       if (!cleaned || this.prefetchedTtsCache.has(cleaned)) continue;
-      if (prefetchUrl.includes("/api/voice/tts") && Date.now() < this.renderTtsGeoBlockedUntil) break;
+      if (prefetchUrl.includes("/api/voice/tts") && Date.now() < this.renderTtsGeoBlockedUntil) {
+        if (!canUseSameOriginEdge) break;
+        prefetchUrl = "/api/edge-tts";
+      }
       try {
-        const resp = await fetch(prefetchUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: cleaned, voice: "Puck" }),
-        });
-        if (!resp.ok) break;
+        const ac = new AbortController();
+        const tid =
+          prefetchUrl.includes("/api/voice/tts") && canUseSameOriginEdge && !this.renderTtsVerifiedOk
+            ? window.setTimeout(() => ac.abort(), 2800)
+            : null;
+        let resp: Response;
+        try {
+          resp = await fetch(prefetchUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: ac.signal,
+            body: JSON.stringify({ text: cleaned, voice: "Puck" }),
+          });
+        } finally {
+          if (tid !== null) window.clearTimeout(tid);
+        }
+        if (!resp.ok) {
+          if (prefetchUrl.includes("/api/voice/tts") && canUseSameOriginEdge) {
+            this.markRenderTtsGeoBlocked(180_000);
+            prefetchUrl = "/api/edge-tts";
+            const edgeResp = await fetch(prefetchUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text: cleaned, voice: "Puck" }),
+            });
+            if (!edgeResp.ok) break;
+            const edgeData = await edgeResp.json();
+            if (edgeData?.status === "ok" && edgeData?.pcm_base64) {
+              this.prefetchedTtsCache.set(cleaned, {
+                pcm_base64: edgeData.pcm_base64,
+                sample_rate: Number(edgeData.sample_rate) || 24000,
+              });
+              continue;
+            }
+          }
+          break;
+        }
         const data = await resp.json();
         if (data?.geo_blocked) {
           this.markRenderTtsGeoBlocked(1_800_000);
+          if (!canUseSameOriginEdge) break;
+          prefetchUrl = "/api/edge-tts";
+          const edgeResp = await fetch(prefetchUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: cleaned, voice: "Puck" }),
+          });
+          if (!edgeResp.ok) break;
+          const edgeData = await edgeResp.json();
+          if (edgeData?.status === "ok" && edgeData?.pcm_base64) {
+            this.prefetchedTtsCache.set(cleaned, {
+              pcm_base64: edgeData.pcm_base64,
+              sample_rate: Number(edgeData.sample_rate) || 24000,
+            });
+            continue;
+          }
           break;
+        }
+        if (prefetchUrl.includes("/api/voice/tts") && data?.status === "ok") {
+          this.renderTtsVerifiedOk = true;
         }
         if (data?.status === "ok" && data?.pcm_base64) {
           this.prefetchedTtsCache.set(cleaned, {
@@ -1771,6 +1823,9 @@ class AudioEngine {
             this.markRenderTtsGeoBlocked(300_000);
           }
           if (data?.status === "ok" && data?.pcm_base64) {
+            if (url.includes("/api/voice/tts")) {
+              this.renderTtsVerifiedOk = true;
+            }
             const sr = Number(data.sample_rate) || 24000;
             this.prefetchedTtsCache.set(cleaned, { pcm_base64: data.pcm_base64, sample_rate: sr });
             if (this.prefetchedTtsCache.size > 24) {
@@ -1875,7 +1930,10 @@ class AudioEngine {
     }
 
     // Tier 1: Hit backend /api/voice/tts FIRST when not on geo-blocked Render SG
-    const liveTtsTimeoutMs = Math.max(9500, Math.min(20000, Math.round(cleaned.length * 16 + 5000)));
+    const liveTtsTimeoutMs =
+      canUseSameOriginEdge && !this.renderTtsVerifiedOk
+        ? 2800
+        : Math.max(9500, Math.min(20000, Math.round(cleaned.length * 16 + 5000)));
     // Only skip Render while it is inside a geo-block cooldown learned from an actual
     // geo_blocked response. Merely using Render as API_BASE is not evidence of a geo-block.
     const skipGeoBlockedRender =
@@ -1883,6 +1941,10 @@ class AudioEngine {
     if (!skipGeoBlockedRender) {
       if (await tryTtsEndpoint(`${effectiveApiBase}/api/voice/tts`, liveTtsTimeoutMs)) {
         return true;
+      }
+      if (canUseSameOriginEdge && !this.renderTtsVerifiedOk) {
+        // Bound sleeping/unreachable Render wait so Turn 1 hits same-origin Edge Live Puck fast
+        this.markRenderTtsGeoBlocked(180_000);
       }
     }
 
@@ -2068,8 +2130,8 @@ class AudioEngine {
       return await this.playFloatPcmViaHtmlAudio(float32Data, rate, onEnded, spokenText, onPlaybackStart);
     }
 
-    // Watchdog: if Bluetooth/OS mic lock froze AudioContext clock, switch seamlessly to <audio> WAV
-    if (typeof window !== "undefined" && buffer.duration > 0.35) {
+    // Watchdog: if Bluetooth/OS mic lock truly froze AudioContext clock, switch cleanly to <audio> WAV
+    if (typeof window !== "undefined" && buffer.duration > 0.72) {
       if (this.ctxStallProbeTimer !== null) {
         window.clearTimeout(this.ctxStallProbeTimer);
       }
@@ -2079,12 +2141,12 @@ class AudioEngine {
         const stalled =
           !this.audioCtx ||
           this.audioCtx.state !== "running" ||
-          this.audioCtx.currentTime <= startCtxTime + 0.01;
+          this.audioCtx.currentTime <= startCtxTime + 0.004;
         if (stalled) {
           this.ctxStalledDetected = true;
           void this.playFloatPcmViaHtmlAudio(float32Data, rate, onEnded, spokenText);
         }
-      }, 280);
+      }, 620);
     }
     return true;
   }
@@ -2209,7 +2271,7 @@ class AudioEngine {
         const stalled =
           !this.audioCtx ||
           this.audioCtx.state !== "running" ||
-          this.audioCtx.currentTime <= probeAtCtx + 0.015;
+          this.audioCtx.currentTime <= probeAtCtx + 0.005;
         if (stalled) {
           this.ctxStalledDetected = true;
           const rescued = this.liveStreamTurnBackup.splice(0);
@@ -2228,7 +2290,7 @@ class AudioEngine {
         } else {
           this.liveStreamTurnBackup = [];
         }
-      }, 340);
+      }, 650);
     }
 
     const nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -2322,7 +2384,7 @@ class AudioEngine {
 
   // Returns 0..1 playback progress of the currently playing whole-clip Puck TTS narration (for live PPT presenter sync)
   public getPlaybackProgressFraction(): number {
-    if (!this.wholePcmSource || this.ttsDurationMs <= 0) return 0;
+    if ((!this.wholePcmSource && !this.htmlAudioPlaying) || this.ttsDurationMs <= 0) return 0;
     const nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (nowPerf <= this.ttsStartPerfMs) return 0.01;
     return Math.max(0.01, Math.min(1, (nowPerf - this.ttsStartPerfMs) / this.ttsDurationMs));
@@ -2522,7 +2584,7 @@ class AudioEngine {
     // If desktop jack / default device has 0.0000 digital flatline for 2.5s, switch to active hardware mic (skip on mobile to avoid mid-turn restarts)
     const isMobileDevice =
       typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-    if (this.zeroSignalMs > 2500 && !this.deviceFallbackAttempted && !isMobileDevice) {
+    if (this.zeroSignalMs > 4500 && !this.deviceFallbackAttempted && !isMobileDevice) {
       this.deviceFallbackAttempted = true;
       options?.onVoiceHealthAlert?.({
         issue: "dead_accessory_mic",

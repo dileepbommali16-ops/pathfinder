@@ -455,60 +455,67 @@ export async function POST(request) {
             }
           }
           if (evt?.code === 1008 || evt?.code === 1011) {
-            markModelKeyRateLimited(apiKey, model, 45000);
+            markModelKeyRateLimited(apiKey, model, evt?.code === 1008 ? 300000 : 45000);
           }
           finish(false, new Error(`${model}:WS_CLOSE_${evt?.code || 0}`));
         };
       });
 
-    // Wave 1: Race up to 2 healthy keys on primary gemini-3.8-flash-tts simultaneously (~1.2-2.5s)
-    const primaryKeys = keys.filter((k) => !isModelKeyCooled(k, ttsModels[0]));
-    const liteKeys = keys.filter((k) => !isModelKeyCooled(k, ttsModels[1]));
-    const wave1Tasks = (primaryKeys.length > 0 ? primaryKeys : keys)
-      .slice(0, 2)
-      .map((k) => synthesizeOnce(k, ttsModels[0], 6000));
-
     let winner = null;
-    if (wave1Tasks.length > 0) {
-      try {
-        winner = await Promise.any(wave1Tasks);
-      } catch {
-        // Proceed to Wave 2 with remaining healthy keys + gemini-3.8-flash-lite-tts
-      }
-    }
 
-    if (!winner) {
-      const wave2Tasks = [];
-      const extraPrimary = primaryKeys.slice(2, 4);
-      for (const k of extraPrimary) {
-        wave2Tasks.push(synthesizeOnce(k, ttsModels[0], 6000));
-      }
-      const litePool = (liteKeys.length > 0 ? liteKeys : keys).slice(0, 2);
-      for (const k of litePool) {
-        wave2Tasks.push(synthesizeOnce(k, ttsModels[1], 6000));
-      }
-      if (wave2Tasks.length > 0) {
-        try {
-          winner = await Promise.any(wave2Tasks);
-        } catch {
-          // Unary TTS waves exhausted; proceed to Wave 3 Live Puck WS
-        }
-      }
-    }
-
-    if (!winner && typeof globalThis.WebSocket === "function") {
-      // Wave 3: Real-time Gemini Live WebSocket Puck synthesis (gemini-4-live -> gemini-3.8-live)
+    // Wave 1: Real-time Gemini Live WebSocket Puck synthesis FIRST (gemini-4-live -> gemini-3.8-live)
+    // Guarantees Turn 1 ("Hi Boss!...") and any REST fallback use the EXACT same native Live Puck voice.
+    if (typeof globalThis.WebSocket === "function") {
       const livePool = keys.slice(0, 3);
       for (const liveModel of liveTtsModels) {
         if (winner) break;
         const liveCandidates = livePool.filter((k) => !isModelKeyCooled(k, liveModel));
-        const liveWaveKeys = liveCandidates.length > 0 ? liveCandidates : livePool;
-        const wave3Tasks = liveWaveKeys.slice(0, 2).map((k) => synthesizeViaLiveWs(k, liveModel, 6500));
+        if (liveCandidates.length === 0) continue;
+        const wsTimeoutMs = liveModel === liveTtsModels[0] ? 3800 : 5200;
+        const racedKeys = liveCandidates.slice(0, 2);
+        const wave1LiveTasks = racedKeys.map((k) => synthesizeViaLiveWs(k, liveModel, wsTimeoutMs));
+        if (wave1LiveTasks.length > 0) {
+          try {
+            winner = await Promise.any(wave1LiveTasks);
+          } catch {
+            // Cool unavailable model on raced keys briefly so subsequent Turn-1 retries fail over in 0ms
+            for (const k of racedKeys) {
+              markModelKeyRateLimited(k, liveModel, 180000);
+            }
+          }
+        }
+      }
+    }
+
+    // Wave 2 (Fallback only if all Live WebSocket attempts fail): unary Gemini TTS
+    if (!winner) {
+      const primaryKeys = keys.filter((k) => !isModelKeyCooled(k, ttsModels[0]));
+      const liteKeys = keys.filter((k) => !isModelKeyCooled(k, ttsModels[1]));
+      const wave2Tasks = (primaryKeys.length > 0 ? primaryKeys : keys)
+        .slice(0, 2)
+        .map((k) => synthesizeOnce(k, ttsModels[0], 5500));
+      if (wave2Tasks.length > 0) {
+        try {
+          winner = await Promise.any(wave2Tasks);
+        } catch {
+          // Proceed to Wave 3 lite fallback
+        }
+      }
+
+      if (!winner) {
+        const wave3Tasks = [];
+        for (const k of primaryKeys.slice(2, 4)) {
+          wave3Tasks.push(synthesizeOnce(k, ttsModels[0], 5500));
+        }
+        const litePool = (liteKeys.length > 0 ? liteKeys : keys).slice(0, 2);
+        for (const k of litePool) {
+          wave3Tasks.push(synthesizeOnce(k, ttsModels[1], 5500));
+        }
         if (wave3Tasks.length > 0) {
           try {
             winner = await Promise.any(wave3Tasks);
           } catch {
-            // Try fallback Live model
+            // All edge synthesis waves exhausted
           }
         }
       }

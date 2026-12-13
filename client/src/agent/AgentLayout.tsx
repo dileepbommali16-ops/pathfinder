@@ -141,9 +141,11 @@ function getExactCapabilitiesReply(roleKey: HonorificKey): string {
           ? "Sir"
           : getRememberedGuestName() || "there";
   return (
-    `I can handle the entire Pathfinder 2.0 platform hands-free for you, ${addr}. ` +
-    `I can present and explain all 6 slides live like a PPT while switching slides, scrolling, and spotlighting each section — from 01 Overview readiness and company radar, 02 ATS Resume Scanner and JD Tailor with Google X-Y-Z bullets, 03 Coding and Viva Arena with Company Mock Interviews and STAR Project Defense, 04 What-If ML Sliders and live GitHub Proof-of-Work audit, 05 6-Week Strategic Roadmap and 972-record dataset benchmarks, to 06 My Progress and Profile Settings. ` +
-    `I can also click any button, scroll, type, update your CGPA or profile live, run our 11-language online compiler to open, write, edit, fix, delete, compile, and explain code in C, C++, Python, Java, JavaScript, TypeScript, SQL, Go, Rust, C#, and PHP, track your live session progress from login to logout, and answer real-world questions honestly without fake answers.`
+    `I'm DAS, your Pathfinder voice assistant, ${addr}. ` +
+    `I can navigate and explain all 6 slides when you ask, audit your resume and target job descriptions, ` +
+    `open our 11-language online compiler to write, fix, edit, and run code, update your CGPA or profile live, ` +
+    `coach you through mock interviews and project defense, and answer real-world questions honestly — ` +
+    `just tell me whichever slide or task you want me to open.`
   );
 }
 
@@ -683,7 +685,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     const deliverSyncedReply = (
       replyText: string,
       shouldContinueFn: () => boolean,
-      options?: { forcePuckTts?: boolean }
+      options?: { forcePuckTts?: boolean; disablePresenterSync?: boolean }
     ) => {
       const cleanText = cleanHudReplyText(replyText) || replyText;
       let textRevealed = false;
@@ -696,7 +698,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         if (textRevealed || !shouldContinueFn()) return;
         textRevealed = true;
         setTranscript(cleanText);
-        presenterEngine.startTimedNarration(cleanText, () => audioEngine.getPlaybackProgressFraction());
+        if (!options?.disablePresenterSync && presenterEngine.getState().active) {
+          presenterEngine.startTimedNarration(cleanText, () => audioEngine.getPlaybackProgressFraction());
+        }
       };
       // Hold HUD text until Puck PCM actually begins playing (onPlaybackStart) so chat & voice start together;
       // fall back to revealing text at 3.2s so UI never stalls while TTS finishes.
@@ -757,16 +761,21 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     if (mode === "chat" && isAgentNameQuery(queryText)) {
       cleanup();
       dasSocket.muteActiveTurn(false);
-      deliverSyncedReply("I'm DAS, your assistant.", () => askCoachNonceRef.current === nonce);
+      presenterEngine.stop();
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("das-cancel-tour"));
+      deliverSyncedReply("I'm DAS, your assistant.", () => askCoachNonceRef.current === nonce, { disablePresenterSync: true });
       return;
     }
 
     if (mode === "chat" && isCapabilitiesQuery(queryText)) {
       cleanup();
       dasSocket.muteActiveTurn(false);
+      presenterEngine.stop();
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("das-cancel-tour"));
       deliverSyncedReply(
         getExactCapabilitiesReply(getHonorificKey()),
-        () => askCoachNonceRef.current === nonce
+        () => askCoachNonceRef.current === nonce,
+        { disablePresenterSync: true }
       );
       return;
     }
@@ -779,6 +788,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       hiGreetCountRef.current += 1;
       cleanup();
       dasSocket.muteActiveTurn(false);
+      presenterEngine.stop();
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("das-cancel-tour"));
       deliverSyncedReply(
         exactHi,
         () => askCoachNonceRef.current === nonce,
