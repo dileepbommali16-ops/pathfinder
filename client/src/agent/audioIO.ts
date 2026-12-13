@@ -2456,6 +2456,8 @@ class AudioEngine {
       globalThis.clearTimeout(this.underrunResetTimer);
       this.underrunResetTimer = null;
     }
+    this.bargeEchoLevel = 0;
+    this.bargeCalibMs = 0;
     this.stopHtmlAudioPlayback(false);
     this.activeTurnMode = null;
     this.workletPlaying = false;
