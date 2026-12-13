@@ -971,6 +971,9 @@ class AudioEngine {
 
     try {
       await el.play();
+      if (this.htmlAudioUrl !== wavUrl) {
+        return false;
+      }
       const startedPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
       this.ttsStartPerfMs = startedPerf + speechSpan.startMs;
       this.playingUntilPerfMs = startedPerf + durationMs;
@@ -980,6 +983,9 @@ class AudioEngine {
       onPlaybackStart?.();
       return true;
     } catch {
+      if (this.htmlAudioUrl !== wavUrl) {
+        return false;
+      }
       this.ttsTimeline = null;
       this.ttsDurationMs = 0;
       this.playingUntilPerfMs = 0;

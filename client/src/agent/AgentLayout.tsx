@@ -221,14 +221,16 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const [userTranscript, setUserTranscript] = useState("");
   const compactTranscriptRef = useRef<HTMLDivElement>(null);
   const dockedTranscriptRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (compactTranscriptRef.current) {
-      compactTranscriptRef.current.scrollTop = compactTranscriptRef.current.scrollHeight;
-    }
-    if (dockedTranscriptRef.current) {
-      dockedTranscriptRef.current.scrollTop = dockedTranscriptRef.current.scrollHeight;
-    }
-  }, [transcript]);
+  const compactStickBottomRef = useRef(true);
+  const dockedStickBottomRef = useRef(true);
+  const prevCompactNodeRef = useRef<HTMLDivElement | null>(null);
+  const prevDockedNodeRef = useRef<HTMLDivElement | null>(null);
+  const handleTranscriptScroll = (
+    el: HTMLDivElement,
+    stickRef: React.MutableRefObject<boolean>
+  ) => {
+    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 28;
+  };
   const [micSilentWarning, setMicSilentWarning] = useState(false);
   const [micHealthHint, setMicHealthHint] = useState("");
   const [activeMicLabel, setActiveMicLabel] = useState("");
@@ -1586,6 +1588,32 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   }, [activeLayout, showAgent, hudCollapsed, focusMode, isSpeaking]);
 
+  useEffect(() => {
+    const compactEl = compactTranscriptRef.current;
+    if (compactEl) {
+      const mountedFresh = prevCompactNodeRef.current !== compactEl;
+      prevCompactNodeRef.current = compactEl;
+      if (mountedFresh) compactStickBottomRef.current = true;
+      if (compactStickBottomRef.current) {
+        compactEl.scrollTop = compactEl.scrollHeight;
+      }
+    } else {
+      prevCompactNodeRef.current = null;
+    }
+
+    const dockedEl = dockedTranscriptRef.current;
+    if (dockedEl) {
+      const mountedFresh = prevDockedNodeRef.current !== dockedEl;
+      prevDockedNodeRef.current = dockedEl;
+      if (mountedFresh) dockedStickBottomRef.current = true;
+      if (dockedStickBottomRef.current) {
+        dockedEl.scrollTop = dockedEl.scrollHeight;
+      }
+    } else {
+      prevDockedNodeRef.current = null;
+    }
+  }, [transcript, showAgent, activeLayout, hudCollapsed, focusMode]);
+
   const bgFaceOpacityClass = focusMode
     ? "opacity-100"
     : hudCollapsed
@@ -1967,6 +1995,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
                   <div
                     ref={compactTranscriptRef}
+                    onScroll={(e) => handleTranscriptScroll(e.currentTarget, compactStickBottomRef)}
                     className={`flex items-start gap-2 rounded-xl px-2.5 py-1 max-h-14 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-snug border border-white/[0.08] bg-[#121216] ${focusMode ? "text-xs sm:text-sm text-[#FAFAFA]" : "text-xs text-[#E4E4E7]"
                       }`}
                   >
@@ -2229,6 +2258,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   {!focusMode && (
                     <div
                       ref={dockedTranscriptRef}
+                      onScroll={(e) => handleTranscriptScroll(e.currentTarget, dockedStickBottomRef)}
                       className="flex items-start gap-2 text-xs text-[#E4E4E7] rounded-xl px-2.5 py-1.5 max-h-24 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-relaxed border border-white/[0.08] bg-[#121216]"
                     >
                       <Volume2 className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#A1A1AA]" />

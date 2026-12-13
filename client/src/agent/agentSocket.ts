@@ -92,6 +92,7 @@ class DasAgentSocket {
   private liveTokenAbort: AbortController | null = null;
   private pendingSpeakStartCb: (() => void) | null = null;
   private pendingSpeakFailCb: (() => void) | null = null;
+  private cancelDeferredSpeechEnd: (() => void) | null = null;
   private verbatimExpectedText: string | null = null;
   private verbatimTurnSeq = 0;
   private edgeUpgradeObservers = new Set<() => void>();
@@ -366,7 +367,48 @@ class DasAgentSocket {
     audioEngine.clearAudioQueue();
   }
 
+  private clearDeferredSpeechEnd() {
+    if (this.cancelDeferredSpeechEnd) {
+      this.cancelDeferredSpeechEnd();
+      this.cancelDeferredSpeechEnd = null;
+    }
+  }
+
+  private notifyPresenterSpeechEndedWhenIdle() {
+    this.clearDeferredSpeechEnd();
+    if (!audioEngine.isSpeaking()) {
+      presenterEngine.onSpeechEnded();
+      return;
+    }
+    let settled = false;
+    let unsub: (() => void) | null = null;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (unsub) {
+        unsub();
+        if (this.cancelDeferredSpeechEnd === unsub) {
+          this.cancelDeferredSpeechEnd = null;
+        }
+        unsub = null;
+      }
+      presenterEngine.onSpeechEnded();
+    };
+    unsub = audioEngine.onSpeakingStateChange((speaking) => {
+      if (!speaking) {
+        finish();
+      }
+    });
+    if (settled) {
+      unsub();
+      unsub = null;
+    } else {
+      this.cancelDeferredSpeechEnd = unsub;
+    }
+  }
+
   private cancelTtsFallback() {
+    this.clearDeferredSpeechEnd();
     if (this.ttsFallbackAbort) {
       this.ttsFallbackAbort.abort();
       this.ttsFallbackAbort = null;
@@ -418,6 +460,11 @@ class DasAgentSocket {
               })
             );
           }
+          if (!ac.signal.aborted) {
+            this.notifyPresenterSpeechEndedWhenIdle();
+          }
+        } else if (!ac.signal.aborted) {
+          this.notifyPresenterSpeechEndedWhenIdle();
         }
       })
       .catch((error) => {
@@ -429,6 +476,7 @@ class DasAgentSocket {
               detail: { message: "Gemini Puck voice failed to play this response. Please retry." },
             })
           );
+          this.notifyPresenterSpeechEndedWhenIdle();
         }
       });
   }
@@ -1227,7 +1275,6 @@ CORE AUTONOMOUS CAPABILITIES:
             return;
           }
           audioEngine.flushAudioPlayer();
-          presenterEngine.onSpeechEnded();
           this.lastTurnCompletedAt = Date.now();
           this.activeAudioTurnId = null;
           this.activeTranscriptTurnId = null;
@@ -1252,14 +1299,17 @@ CORE AUTONOMOUS CAPABILITIES:
             this.pendingTranscriptSync = false;
             this.savedOnTranscript?.(completedText);
             this.triggerTextOnlyTts(completedText);
-          } else if (this.pendingTranscriptSync && completedText) {
-            this.pendingTranscriptSync = false;
-            this.savedOnTranscript?.(completedText);
-          } else if (!completedText && Date.now() - this.lastTextSentAt >= 6000) {
-            this.pendingTranscriptSync = false;
-            this.savedOnTranscript?.(`Ready whenever you are, ${this.roleHonorific}.`);
           } else {
-            this.pendingTranscriptSync = false;
+            this.notifyPresenterSpeechEndedWhenIdle();
+            if (this.pendingTranscriptSync && completedText) {
+              this.pendingTranscriptSync = false;
+              this.savedOnTranscript?.(completedText);
+            } else if (!completedText && Date.now() - this.lastTextSentAt >= 6000) {
+              this.pendingTranscriptSync = false;
+              this.savedOnTranscript?.(`Ready whenever you are, ${this.roleHonorific}.`);
+            } else {
+              this.pendingTranscriptSync = false;
+            }
           }
           return;
         }
@@ -1565,7 +1615,6 @@ CORE AUTONOMOUS CAPABILITIES:
           const completedText = completedVerbatim || this.currentAgentTranscript.trim();
           this.audioChunksInTurn = 0;
           audioEngine.flushAudioPlayer();
-          presenterEngine.onSpeechEnded();
           if (completedVerbatim) {
             this.pendingTranscriptSync = false;
             return;
@@ -1574,11 +1623,14 @@ CORE AUTONOMOUS CAPABILITIES:
             this.pendingTranscriptSync = false;
             this.savedOnTranscript?.(completedText);
             this.triggerTextOnlyTts(completedText);
-          } else if (this.pendingTranscriptSync && completedText) {
-            this.pendingTranscriptSync = false;
-            this.savedOnTranscript?.(completedText);
-          } else if (!this.currentAgentTranscript && Date.now() - this.lastTextSentAt >= 6000) {
-            this.savedOnTranscript?.(`DAS Ready. Speak or type your next command, ${this.roleHonorific}!`);
+          } else {
+            this.notifyPresenterSpeechEndedWhenIdle();
+            if (this.pendingTranscriptSync && completedText) {
+              this.pendingTranscriptSync = false;
+              this.savedOnTranscript?.(completedText);
+            } else if (!this.currentAgentTranscript && Date.now() - this.lastTextSentAt >= 6000) {
+              this.savedOnTranscript?.(`DAS Ready. Speak or type your next command, ${this.roleHonorific}!`);
+            }
           }
           return;
         }

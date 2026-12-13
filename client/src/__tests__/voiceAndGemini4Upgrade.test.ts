@@ -625,8 +625,123 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       const turn2Ok = await audioEngine.playWholePcmBase64(b64, 24000, undefined, "Turn 2");
       expect(turn2Ok).toBe(false);
       expect((audioEngine as any).echoGuardUntilPerfMs).toBe(0);
+
+      // 4) Cancelling/replacing HTMLAudio mid-await play() preserves cancellation & refuses stale state writes
+      let resolvePendingPlay: (() => void) | null = null;
+      (audioEngine as any).htmlAudioEl.play = vi.fn(
+        () => new Promise<void>((res) => { resolvePendingPlay = res; })
+      );
+      const staleStartCb = vi.fn();
+      const stalePlayPromise = audioEngine.playWholePcmBase64(b64, 24000, undefined, "Superseded clip", staleStartCb);
+      await vi.waitFor(() => expect(resolvePendingPlay).toBeTypeOf("function"));
+      audioEngine.clearAudioQueue();
+      resolvePendingPlay!();
+      const staleOk = await stalePlayPromise;
+      expect(staleOk).toBe(false);
+      expect(staleStartCb).not.toHaveBeenCalled();
+      expect((audioEngine as any).echoGuardUntilPerfMs).toBe(0);
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("defers presenterEngine.onSpeechEnded() on Direct Live turnComplete until trailing audio playback ends", async () => {
+    const origStorage = (globalThis as any).sessionStorage;
+    const origWs = (globalThis as any).WebSocket;
+    const origLocation = (globalThis as any).location;
+    const origDocument = (globalThis as any).document;
+    const origWin = (globalThis as any).window;
+    const store: Record<string, string> = {};
+    (globalThis as any).sessionStorage = {
+      getItem: (k: string) => (k in store ? store[k] : null),
+      setItem: (k: string, v: string) => { store[k] = v; },
+      removeItem: (k: string) => { delete store[k]; },
+    };
+    (globalThis as any).location = { hostname: "pathfinder.example.com" };
+    (globalThis as any).document = { visibilityState: "visible", addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    (globalThis as any).window = {
+      location: { hostname: "pathfinder.example.com" },
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      setInterval: globalThis.setInterval.bind(globalThis),
+      clearInterval: globalThis.clearInterval.bind(globalThis),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    };
+
+    const createdSockets: any[] = [];
+    class FakeClientWs {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+      readyState = FakeClientWs.CONNECTING;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: any) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      constructor() { createdSockets.push(this); }
+      send() {}
+      close() { this.readyState = FakeClientWs.CLOSED; }
+    }
+    (globalThis as any).WebSocket = FakeClientWs;
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ token: "tok", next_key_index: 1, ws_url: "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    ) as any;
+
+    try {
+      const { audioEngine } = await import("@/agent/audioIO");
+      const { presenterEngine } = await import("@/agent/presenterEngine");
+      const { dasSocket } = await import("@/agent/agentSocket");
+
+      let speakingNow = true;
+      const speakingListeners = new Set<(s: boolean) => void>();
+      vi.spyOn(audioEngine, "isSpeaking").mockImplementation(() => speakingNow);
+      vi.spyOn(audioEngine, "flushAudioPlayer").mockImplementation(() => {});
+      vi.spyOn(audioEngine, "onSpeakingStateChange").mockImplementation((cb) => {
+        speakingListeners.add(cb);
+        cb(speakingNow);
+        return () => { speakingListeners.delete(cb); };
+      });
+      const onSpeechEndedSpy = vi.spyOn(presenterEngine, "onSpeechEnded");
+
+      (dasSocket as any).canUseSameOriginEdge = () => true;
+      dasSocket.connect("boss");
+      await new Promise((r) => setTimeout(r, 20));
+      createdSockets[0].readyState = FakeClientWs.OPEN;
+      createdSockets[0].onopen?.();
+      createdSockets[0].onmessage?.({ data: JSON.stringify({ setupComplete: {} }) });
+
+      // Direct Live turn completes while 5s of audio is still playing -> must NOT fire onSpeechEnded yet
+      createdSockets[0].onmessage?.({
+        data: JSON.stringify({
+          serverContent: {
+            modelTurn: { parts: [{ inlineData: { data: Buffer.alloc(1200, 5).toString("base64") } }] },
+            turnComplete: true,
+          },
+        }),
+      });
+      expect(onSpeechEndedSpy).not.toHaveBeenCalled();
+
+      // Playback finishes -> now onSpeechEnded fires cleanly once
+      speakingNow = false;
+      speakingListeners.forEach((cb) => cb(false));
+      expect(onSpeechEndedSpy).toHaveBeenCalledTimes(1);
+      dasSocket.disconnect();
+    } finally {
+      (globalThis as any).sessionStorage = origStorage;
+      (globalThis as any).WebSocket = origWs;
+      (globalThis as any).location = origLocation;
+      (globalThis as any).window = origWin;
+      if (origDocument === undefined) {
+        delete (globalThis as any).document;
+      } else {
+        (globalThis as any).document = origDocument;
+      }
     }
   });
 });
