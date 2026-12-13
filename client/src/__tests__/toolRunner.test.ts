@@ -193,6 +193,8 @@ describe("toolRunner & internal DAS automations", () => {
   });
 
   it("keeps active Live WS tours alive across >5.5s gaps between section cues until speech completes", () => {
+    const origWindow = (globalThis as any).window;
+    (globalThis as any).window = globalThis;
     vi.useFakeTimers();
     try {
       presenterEngine.stop();
@@ -220,6 +222,11 @@ describe("toolRunner & internal DAS automations", () => {
       expect(presenterEngine.getState().active).toBe(false);
     } finally {
       vi.useRealTimers();
+      if (origWindow === undefined) {
+        delete (globalThis as any).window;
+      } else {
+        (globalThis as any).window = origWindow;
+      }
     }
   });
 });

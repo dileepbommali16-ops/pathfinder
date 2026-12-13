@@ -423,7 +423,8 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       await vi.advanceTimersByTimeAsync(700);
       const pending = (freshEngine as any).pendingResumeChunks as Array<{ pcm: Float32Array; rate: number }>;
       expect(pending.length).toBe(1);
-      expect(Math.round(pending[0].pcm[0] * 32768)).toBeGreaterThan(2000);
+      // Sample midpoint is beyond the 4ms cosine fade-in and confirms only Turn B (2222) was rescued
+      expect(Math.round(pending[0].pcm[600] * 32768)).toBeGreaterThan(2000);
       freshEngine.clearAudioQueue();
     } finally {
       vi.useRealTimers();
@@ -434,6 +435,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     const origStorage = (globalThis as any).sessionStorage;
     const origWs = (globalThis as any).WebSocket;
     const origLocation = (globalThis as any).location;
+    const origDocument = (globalThis as any).document;
     const store: Record<string, string> = {};
     (globalThis as any).sessionStorage = {
       getItem: (k: string) => (k in store ? store[k] : null),
@@ -445,6 +447,11 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       },
     };
     (globalThis as any).location = { hostname: "pathfinder.example.com" };
+    (globalThis as any).document = {
+      visibilityState: "visible",
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
 
     const sentSetupModels: string[] = [];
     const createdSockets: any[] = [];
@@ -499,6 +506,11 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       (globalThis as any).sessionStorage = origStorage;
       (globalThis as any).WebSocket = origWs;
       (globalThis as any).location = origLocation;
+      if (origDocument === undefined) {
+        delete (globalThis as any).document;
+      } else {
+        (globalThis as any).document = origDocument;
+      }
     }
   });
 });
