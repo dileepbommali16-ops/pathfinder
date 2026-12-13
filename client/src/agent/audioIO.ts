@@ -790,6 +790,7 @@ class AudioEngine {
   private dcPrevY: number = 0;
   private noiseFloor: number = 0.0032;
   private bargeInMs: number = 0;
+  private bargePreRoll: string[] = [];
   private gateHoldMs: number = 0;
   private inUtterance: boolean = false;
   private tailSilenceSentMs: number = 0;
@@ -2673,13 +2674,23 @@ class AudioEngine {
       (options?.shouldSuppressEcho?.() ?? false);
     // Barge-in: sustained LOUD voice while DAS is talking = user said "stop"/"wait"
     if (options?.onBargeIn && this.isSpeaking()) {
+      const bargePcm = downsampleTo16k(filtered, inputSampleRate, Math.max(1.0, this.softGain), true);
+      if (bargePcm.length > 0) {
+        this.bargePreRoll.push(encodeInt16ToBase64(bargePcm));
+        if (this.bargePreRoll.length > 10) this.bargePreRoll.shift();
+      }
       this.bargeInMs = rms >= 0.07 ? this.bargeInMs + frameMs : Math.max(0, this.bargeInMs - frameMs * 2);
       if (this.bargeInMs >= 200) {
         this.bargeInMs = 0;
+        const buffered = this.bargePreRoll;
+        this.bargePreRoll = [];
         options.onBargeIn();
+        // Includes the triggering frame, even though echoActive still blocks it below.
+        for (const chunk of buffered) onPcmChunk(chunk);
       }
     } else {
       this.bargeInMs = 0;
+      this.bargePreRoll = [];
     }
     const typingSuppressed = now < this.typingSuppressUntilMs && !this.inUtterance;
     if (echoActive || typingSuppressed) {
@@ -2774,6 +2785,7 @@ class AudioEngine {
     this.postSpeechSilenceMs = 0;
     this.tailSilenceSentMs = 0;
     this.preRollChunks = [];
+    this.bargePreRoll = [];
     this.lastUiStatusAt = 0;
     this.speechOnsetFrames = 0;
     this.rawFallbackAttempted = Boolean(options?.rawMode);

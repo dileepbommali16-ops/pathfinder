@@ -2034,20 +2034,12 @@ CORE AUTONOMOUS CAPABILITIES:
     this.awaitingNextTurn = true;
   }
 
-  /** User talked over DAS: stop playback now and reopen the mic gate. */
+  /** User talked over DAS: reject the rest of this turn and stop playback now. */
   public interruptByUser() {
-    this.failPendingSpeakStart();
-    this.verbatimExpectedText = null;
-    this.clearTurnWatchdog();
-    this.cancelTtsFallback();
-    this.audioChunksInTurn = 0;
-    this.isSpeakingTurn = false;
-    this.awaitingNextTurn = true;
+    this.muteActiveTurn();
     this.lastUnansweredText = null;
     this.lastUnansweredSetAt = 0;
-    audioEngine.clearAudioQueue();
   }
-
 
 
   public speakVerbatim(
