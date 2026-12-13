@@ -791,6 +791,7 @@ class AudioEngine {
   private noiseFloor: number = 0.0032;
   private bargeInMs: number = 0;
   private bargePreRoll: string[] = [];
+  private bargeEchoLevel: number = 0;
   private gateHoldMs: number = 0;
   private inUtterance: boolean = false;
   private tailSilenceSentMs: number = 0;
@@ -2677,13 +2678,17 @@ class AudioEngine {
       const bargePcm = downsampleTo16k(filtered, inputSampleRate, Math.max(1.0, this.softGain), true);
       if (bargePcm.length > 0) {
         this.bargePreRoll.push(encodeInt16ToBase64(bargePcm));
-        if (this.bargePreRoll.length > 10) this.bargePreRoll.shift();
+        if (this.bargePreRoll.length > 6) this.bargePreRoll.shift();
       }
-      this.bargeInMs = rms >= 0.07 ? this.bargeInMs + frameMs : Math.max(0, this.bargeInMs - frameMs * 2);
-      if (this.bargeInMs >= 200) {
+      if (this.bargeEchoLevel === 0) this.bargeEchoLevel = rms;
+      const loud = rms >= Math.max(0.07, this.bargeEchoLevel * 2.2);
+      if (!loud) this.bargeEchoLevel = this.bargeEchoLevel * 0.97 + rms * 0.03;
+      this.bargeInMs = loud ? this.bargeInMs + frameMs : Math.max(0, this.bargeInMs - frameMs * 2);
+      if (this.bargeInMs >= 240) {
         this.bargeInMs = 0;
         const buffered = this.bargePreRoll;
         this.bargePreRoll = [];
+        this.bargeEchoLevel = 0;
         options.onBargeIn();
         // Includes the triggering frame, even though echoActive still blocks it below.
         for (const chunk of buffered) onPcmChunk(chunk);
