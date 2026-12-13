@@ -1565,6 +1565,7 @@ CORE AUTONOMOUS CAPABILITIES:
           const completedText = completedVerbatim || this.currentAgentTranscript.trim();
           this.audioChunksInTurn = 0;
           audioEngine.flushAudioPlayer();
+          presenterEngine.onSpeechEnded();
           if (completedVerbatim) {
             this.pendingTranscriptSync = false;
             return;

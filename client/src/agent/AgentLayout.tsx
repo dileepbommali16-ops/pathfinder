@@ -219,6 +219,16 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const [inputText, setInputText] = useState("");
   const [transcript, setTranscript] = useState(() => getInitialGreeting(getHonorificKey()));
   const [userTranscript, setUserTranscript] = useState("");
+  const compactTranscriptRef = useRef<HTMLDivElement>(null);
+  const dockedTranscriptRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (compactTranscriptRef.current) {
+      compactTranscriptRef.current.scrollTop = compactTranscriptRef.current.scrollHeight;
+    }
+    if (dockedTranscriptRef.current) {
+      dockedTranscriptRef.current.scrollTop = dockedTranscriptRef.current.scrollHeight;
+    }
+  }, [transcript]);
   const [micSilentWarning, setMicSilentWarning] = useState(false);
   const [micHealthHint, setMicHealthHint] = useState("");
   const [activeMicLabel, setActiveMicLabel] = useState("");
@@ -1956,7 +1966,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   )}
 
                   <div
-                    className={`flex items-start gap-2 rounded-xl px-2.5 py-1 max-h-12 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-snug border border-white/[0.08] bg-[#121216] ${focusMode ? "text-xs sm:text-sm text-[#FAFAFA]" : "text-xs text-[#E4E4E7]"
+                    ref={compactTranscriptRef}
+                    className={`flex items-start gap-2 rounded-xl px-2.5 py-1 max-h-14 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-snug border border-white/[0.08] bg-[#121216] ${focusMode ? "text-xs sm:text-sm text-[#FAFAFA]" : "text-xs text-[#E4E4E7]"
                       }`}
                   >
                     <Volume2 className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#A1A1AA]" />
@@ -2216,7 +2227,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
                   {/* Agent Spoken Response Transcript */}
                   {!focusMode && (
-                    <div className="flex items-start gap-2 text-xs text-[#E4E4E7] rounded-xl px-2.5 py-1.5 max-h-20 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-relaxed border border-white/[0.08] bg-[#121216]">
+                    <div
+                      ref={dockedTranscriptRef}
+                      className="flex items-start gap-2 text-xs text-[#E4E4E7] rounded-xl px-2.5 py-1.5 max-h-24 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-relaxed border border-white/[0.08] bg-[#121216]"
+                    >
                       <Volume2 className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#A1A1AA]" />
                       <span>DAS: {transcript}</span>
                     </div>

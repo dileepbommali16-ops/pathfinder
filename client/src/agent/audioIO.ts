@@ -485,6 +485,15 @@ export interface MicCaptureOptions {
   onSpeechIdle?: () => void;
 }
 
+function encodeInt16ToBase64(pcm: Int16Array): string {
+  const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += 4096) {
+    chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + 4096) as unknown as number[]));
+  }
+  return window.btoa(chunks.join(""));
+}
+
 function downsampleTo16k(
   input: Float32Array,
   inputSampleRate: number,
@@ -826,10 +835,14 @@ class AudioEngine {
   private htmlAudioUrl: string | null = null;
   private htmlAudioPlaying: boolean = false;
   private htmlAudioUnlockPrimed: boolean = false;
-  private ctxStalledDetected: boolean = false;
+  private ctxStalledUntilMs: number = 0;
   private ctxStallProbeTimer: number | null = null;
   private liveStreamTurnBackup: Array<{ source: AudioBufferSourceNode; pcm: Float32Array; rate: number }> = [];
   private liveTurnFlushed: boolean = false;
+
+  private isCtxStalled(): boolean {
+    return Date.now() < this.ctxStalledUntilMs;
+  }
 
   constructor() {
     this.bindGlobalUnlock();
@@ -874,9 +887,9 @@ class AudioEngine {
       this.htmlAudioEl.onended = null;
       this.htmlAudioEl.onerror = null;
       try {
+        // Only pause without removeAttribute("src")/load() so mobile Chrome/iOS Safari preserve
+        // the unlocked media element gesture token across Turn 1 -> Turn 2+ WebSocket replies.
         this.htmlAudioEl.pause();
-        this.htmlAudioEl.removeAttribute("src");
-        this.htmlAudioEl.load();
       } catch {}
     }
     if (this.htmlAudioUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
@@ -939,7 +952,6 @@ class AudioEngine {
     this.ttsStartPerfMs = nowPerf + speechSpan.startMs;
     this.ttsDurationMs = Math.max(120, speechSpan.durationMs || durationMs);
     this.playingUntilPerfMs = nowPerf + durationMs;
-    this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 260);
     this.htmlAudioPlaying = true;
     this.htmlAudioUnlockPrimed = true;
 
@@ -959,6 +971,11 @@ class AudioEngine {
 
     try {
       await el.play();
+      const startedPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
+      this.ttsStartPerfMs = startedPerf + speechSpan.startMs;
+      this.playingUntilPerfMs = startedPerf + durationMs;
+      // Arm echo guard ONLY after play() actually resolves; a rejected play() must never dead-mute the mic!
+      this.echoGuardUntilPerfMs = Math.max(this.echoGuardUntilPerfMs, this.playingUntilPerfMs + 260);
       this.notifySpeakingListeners();
       onPlaybackStart?.();
       return true;
@@ -966,6 +983,7 @@ class AudioEngine {
       this.ttsTimeline = null;
       this.ttsDurationMs = 0;
       this.playingUntilPerfMs = 0;
+      this.echoGuardUntilPerfMs = 0;
       this.stopHtmlAudioPlayback(true);
       if (spokenText) {
         this.pendingUnlockSpeech = { text: spokenText };
@@ -1211,6 +1229,7 @@ class AudioEngine {
   }
 
   public unlockAudio() {
+    this.ctxStalledUntilMs = 0;
     try {
       if (
         !this.htmlAudioPlaying &&
@@ -2076,11 +2095,10 @@ class AudioEngine {
       ]);
     }
 
-    // Use pre-unlocked <audio> WAV fallback whenever WebAudio cannot run cleanly
-    // (mobile/tablet OS mic hardware locks or stalled/interrupted AudioContext).
+    // Use pre-unlocked <audio> WAV fallback ONLY when WebAudio AudioContext is genuinely
+    // unavailable, sleeping/suspended, or temporarily stalled (works uniformly on phone and laptop).
     if (
-      this.isMobileAudioDevice() ||
-      this.ctxStalledDetected ||
+      this.isCtxStalled() ||
       !this.audioCtx ||
       !this.analyser ||
       this.audioCtx.state !== "running"
@@ -2152,7 +2170,7 @@ class AudioEngine {
           this.audioCtx.state !== "running" ||
           this.audioCtx.currentTime <= startCtxTime + 0.004;
         if (stalled && this.wholePcmSource === src) {
-          this.ctxStalledDetected = true;
+          this.ctxStalledUntilMs = Date.now() + 15_000;
           void this.playFloatPcmViaHtmlAudio(float32Data, rate, onEnded, spokenText);
         }
       }, probeDelayMs);
@@ -2164,8 +2182,7 @@ class AudioEngine {
     if (
       !this.audioCtx ||
       this.audioCtx.state !== "running" ||
-      this.isMobileAudioDevice() ||
-      this.ctxStalledDetected ||
+      this.isCtxStalled() ||
       this.pendingResumeChunks.length === 0
     ) {
       return;
@@ -2199,14 +2216,13 @@ class AudioEngine {
     const webAudioReady =
       Boolean(this.audioCtx && this.analyser) &&
       this.audioCtx!.state === "running" &&
-      !this.isMobileAudioDevice() &&
-      !this.ctxStalledDetected;
+      !this.isCtxStalled();
 
     if (!webAudioReady) {
       if (this.pendingResumeChunks.length < 240) {
         this.pendingResumeChunks.push({ pcm: float32Data, rate: sampleRate });
       }
-      if (this.audioCtx && !this.isMobileAudioDevice() && !this.ctxStalledDetected && this.isAudioCtxSleeping()) {
+      if (this.audioCtx && !this.isCtxStalled() && this.isAudioCtxSleeping()) {
         this.audioCtx.resume().then(() => {
           this.flushPendingResumeChunks();
         }).catch(() => {});
@@ -2260,7 +2276,7 @@ class AudioEngine {
     source.connect(this.analyser);
 
     const wasIdleBeforeChunk = this.activeSources.length === 0;
-    const backupCopy = !this.ctxStalledDetected ? new Float32Array(float32Data) : null;
+    const backupCopy = !this.isCtxStalled() ? new Float32Array(float32Data) : null;
     const startAt = this.nextPlayTime;
     source.start(startAt);
     this.nextPlayTime = startAt + audioBuffer.duration;
@@ -2276,13 +2292,13 @@ class AudioEngine {
       }
       this.ctxStallProbeTimer = window.setTimeout(() => {
         this.ctxStallProbeTimer = null;
-        if (this.activeSources.length === 0 || this.ctxStalledDetected) return;
+        if (this.activeSources.length === 0 || this.isCtxStalled()) return;
         const stalled =
           !this.audioCtx ||
           this.audioCtx.state !== "running" ||
           this.audioCtx.currentTime <= probeAtCtx + 0.005;
         if (stalled) {
-          this.ctxStalledDetected = true;
+          this.ctxStalledUntilMs = Date.now() + 15_000;
           const activeSet = new Set(this.activeSources);
           const rescued = this.liveStreamTurnBackup
             .filter((b) => activeSet.has(b.source))
@@ -2316,7 +2332,7 @@ class AudioEngine {
       this.liveStreamTurnBackup = this.liveStreamTurnBackup.filter((b) => b.source !== source);
       if (this.activeSources.length === 0) {
         this.liveStreamTurnBackup = [];
-        if (this.ctxStallProbeTimer !== null && !this.ctxStalledDetected) {
+        if (this.ctxStallProbeTimer !== null && !this.isCtxStalled()) {
           window.clearTimeout(this.ctxStallProbeTimer);
           this.ctxStallProbeTimer = null;
         }
@@ -2347,8 +2363,7 @@ class AudioEngine {
       if (
         this.audioCtx &&
         this.audioCtx.state === "running" &&
-        !this.isMobileAudioDevice() &&
-        !this.ctxStalledDetected
+        !this.isCtxStalled()
       ) {
         this.flushPendingResumeChunks();
       } else {
@@ -2670,12 +2685,7 @@ class AudioEngine {
 
       const livePcm = downsampleTo16k(filtered, inputSampleRate, Math.max(1.0, this.softGain), true);
       if (livePcm.length > 0) {
-        const liveBytes = new Uint8Array(livePcm.buffer);
-        let liveBinary = "";
-        for (let i = 0; i < liveBytes.length; i++) {
-          liveBinary += String.fromCharCode(liveBytes[i]);
-        }
-        onPcmChunk(window.btoa(liveBinary));
+        onPcmChunk(encodeInt16ToBase64(livePcm));
       }
       return;
     }
@@ -2688,12 +2698,7 @@ class AudioEngine {
       this.inUtterance = false;
       const silentPcm = downsampleTo16k(filtered, inputSampleRate, 1.0, false);
       if (silentPcm.length > 0) {
-        const silentU8 = new Uint8Array(silentPcm.buffer);
-        let sBin = "";
-        for (let i = 0; i < silentU8.byteLength; i++) {
-          sBin += String.fromCharCode(silentU8[i]);
-        }
-        onPcmChunk(window.btoa(sBin));
+        onPcmChunk(encodeInt16ToBase64(silentPcm));
       }
       options?.onSpeechIdle?.();
       return;
@@ -2703,12 +2708,7 @@ class AudioEngine {
     const pcm16 = downsampleTo16k(filtered, inputSampleRate, Math.max(1.1, this.softGain), true);
     if (pcm16.length === 0) return;
 
-    const uint8 = new Uint8Array(pcm16.buffer);
-    let binary = "";
-    for (let i = 0; i < uint8.byteLength; i++) {
-      binary += String.fromCharCode(uint8[i]);
-    }
-    const b64 = window.btoa(binary);
+    const b64 = encodeInt16ToBase64(pcm16);
 
     if (!this.inUtterance && !gateOpen) {
       this.preRollChunks.push(b64);

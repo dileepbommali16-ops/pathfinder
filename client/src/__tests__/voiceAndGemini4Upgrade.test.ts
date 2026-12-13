@@ -526,4 +526,107 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       }
     }
   });
+
+  it("streams Live PCM via running AudioContext on Android/mobile, preserves HTMLAudio unlock, and resets echo guard on failed play()", async () => {
+    vi.stubGlobal("navigator", {
+      userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36",
+    });
+
+    const createdSources: any[] = [];
+    const removeAttrSpy = vi.fn();
+    const loadSpy = vi.fn();
+    let shouldRejectHtmlPlay = false;
+
+    class FakeHtmlAudio {
+      preload = "";
+      volume = 1;
+      src = "";
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play = vi.fn(async () => {
+        if (shouldRejectHtmlPlay) {
+          throw new DOMException("play() failed because user didn't interact", "NotAllowedError");
+        }
+      });
+      pause = vi.fn();
+      removeAttribute = removeAttrSpy;
+      load = loadSpy;
+    }
+
+    const runningMobileCtx = {
+      state: "running",
+      sampleRate: 48000,
+      currentTime: 0.1,
+      resume: vi.fn().mockResolvedValue(undefined),
+      createAnalyser: () => ({
+        fftSize: 1024,
+        smoothingTimeConstant: 0.18,
+        frequencyBinCount: 512,
+        connect: vi.fn(),
+        getByteTimeDomainData: vi.fn(),
+        getByteFrequencyData: vi.fn(),
+      }),
+      createGain: () => ({ gain: { value: 1 }, connect: vi.fn() }),
+      createBuffer: vi.fn((_c: number, len: number, rate: number) => ({
+        duration: len / rate,
+        getChannelData: () => new Float32Array(len),
+      })),
+      createBufferSource: vi.fn(() => {
+        const s = {
+          buffer: null,
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+          disconnect: vi.fn(),
+          onended: null as (() => void) | null,
+        };
+        createdSources.push(s);
+        return s;
+      }),
+      destination: {},
+    };
+
+    (globalThis as any).Audio = FakeHtmlAudio;
+    (globalThis as any).AudioContext = function () {
+      return runningMobileCtx;
+    };
+    URL.createObjectURL = vi.fn(() => "blob:mobile-stream");
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      const { audioEngine } = await import("@/agent/audioIO");
+      const samples = new Int16Array(1200).fill(1500);
+      const b64 = Buffer.from(samples.buffer).toString("base64");
+
+      // 1) Running AudioContext on mobile MUST stream chunk immediately (not queue silently until turnComplete)
+      audioEngine.clearAudioQueue();
+      audioEngine.playPcmChunk(b64, 24000);
+      expect(createdSources.length).toBe(1);
+      expect(createdSources[0].start).toHaveBeenCalledTimes(1);
+      expect(audioEngine.isSpeaking()).toBe(true);
+
+      // 2) Temporary stall cooldown resets cleanly on unlockAudio() so WebAudio recovers
+      (audioEngine as any).ctxStalledUntilMs = Date.now() + 15_000;
+      expect((audioEngine as any).isCtxStalled()).toBe(true);
+      audioEngine.unlockAudio();
+      expect((audioEngine as any).isCtxStalled()).toBe(false);
+
+      // 3) Stopping HTMLAudio preserves element unlock token (never calls removeAttribute("src") / load())
+      // and rejected HTMLAudio.play() resets echoGuardUntilPerfMs to 0 instead of dead-muting mic
+      runningMobileCtx.state = "suspended";
+      shouldRejectHtmlPlay = false;
+      const turn1Ok = await audioEngine.playWholePcmBase64(b64, 24000, undefined, "Turn 1");
+      expect(turn1Ok).toBe(true);
+      audioEngine.stopWholePcmPlayback();
+      expect(removeAttrSpy).not.toHaveBeenCalled();
+      expect(loadSpy).not.toHaveBeenCalled();
+
+      shouldRejectHtmlPlay = true;
+      const turn2Ok = await audioEngine.playWholePcmBase64(b64, 24000, undefined, "Turn 2");
+      expect(turn2Ok).toBe(false);
+      expect((audioEngine as any).echoGuardUntilPerfMs).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
