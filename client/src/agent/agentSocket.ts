@@ -1595,7 +1595,6 @@ CORE AUTONOMOUS CAPABILITIES:
           const completedVerbatim = this.verbatimExpectedText;
           // If turn completed without any audio chunk ever confirming playback, fail the pending start
           // so callers (e.g. speakTextPuckOrLocal) immediately fall back to HTTP Puck TTS instead of assuming audio played.
-          // NEW
           const pendingStartFailed = Boolean(this.pendingSpeakStartCb || this.pendingSpeakFailCb);
           if (pendingStartFailed) {
             this.failPendingSpeakStart();

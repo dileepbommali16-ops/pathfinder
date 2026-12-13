@@ -732,12 +732,16 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           forcePuckTts: options?.forcePuckTts,
         })
         .then((played) => {
+          const stillOwner =
+            !ttsAc.signal.aborted && !audioEngine.wasLastSpeakSuperseded && shouldContinueFn();
           if (!played) {
             revealTextOnce();
-            presenterEngine.onSpeechEnded();
-            if (!ttsAc.signal.aborted && !audioEngine.wasLastSpeakSuperseded && shouldContinueFn()) {
+            if (stillOwner) {
+              presenterEngine.onSpeechEnded();
               toast.error("DAS Puck voice is unavailable. Check Gemini quota or audio permissions, then retry.");
             }
+          } else if (stillOwner && options?.disablePresenterSync) {
+            presenterEngine.onSpeechEnded();
           }
         })
         .catch((error) => {
