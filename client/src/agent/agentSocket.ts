@@ -321,6 +321,12 @@ class DasAgentSocket {
   private hasConversationActivity = false;
   private muteUntilNextSend = false;
   private bargeMuteTimer: number | null = null;
+  private clearBargeMuteTimer() {
+    if (this.bargeMuteTimer !== null) {
+      window.clearTimeout(this.bargeMuteTimer);
+      this.bargeMuteTimer = null;
+    }
+  }
   private clientTurnSeq = 0;
   private activeClientTurnId = 0;
   private lastWarmupAt = 0;
@@ -345,6 +351,7 @@ class DasAgentSocket {
 
 
   public muteActiveTurn(cancelTour = true) {
+    this.clearBargeMuteTimer();
     this.muteUntilNextSend = true;
     if (cancelTour && typeof window !== "undefined") {
       presenterEngine.stop();
@@ -2027,6 +2034,7 @@ CORE AUTONOMOUS CAPABILITIES:
     if (expectedSeq !== undefined && expectedSeq !== this.verbatimTurnSeq) {
       return;
     }
+    this.clearBargeMuteTimer();
     this.muteUntilNextSend = true;
     this.verbatimExpectedText = null;
     this.pendingSpeakStartCb = null;
@@ -2040,7 +2048,7 @@ CORE AUTONOMOUS CAPABILITIES:
     this.lastUnansweredText = null;
     this.lastUnansweredSetAt = 0;
     // Failsafe: if the barge-in speech is never transcribed, don't drop the next reply.
-    if (this.bargeMuteTimer !== null) window.clearTimeout(this.bargeMuteTimer);
+    this.clearBargeMuteTimer();
     this.bargeMuteTimer = window.setTimeout(() => {
       this.bargeMuteTimer = null;
       this.muteUntilNextSend = false;
