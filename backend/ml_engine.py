@@ -43,7 +43,7 @@ def get_trained_model() -> Tuple[Any, List[str]]:
         except Exception:
             pass
 
-    # 2. Train dynamically on verified cohort records if pkl not present
+    # 2. Train dynamically on the synthetic demonstration dataset if pkl is not present.
     df = get_placement_df().copy()
     if df.empty:
         raise RuntimeError("No placement records available in data service.")
