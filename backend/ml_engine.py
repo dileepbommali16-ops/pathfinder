@@ -43,7 +43,7 @@ def get_trained_model() -> Tuple[Any, List[str]]:
         except Exception:
             pass
 
-    # 2. Train dynamically on the synthetic demonstration dataset if pkl is not present.
+        # 2. Train on the 972-record SYNTHETIC demo dataset if pkl not present
     df = get_placement_df().copy()
     if df.empty:
         raise RuntimeError("No placement records available in data service.")
@@ -353,7 +353,7 @@ def fallback_score(profile: StudentProfile) -> float:
         leetcode_url=getattr(profile, "leetcode_url", ""),
         certifications=getattr(profile, "certifications", []),
     )
-    return float(max(15.0, min(91.5, round(evidence_score, 1))))
+    return float(max(0.0, min(100.0, round(evidence_score, 1))))
 
 
 def predict_placement(
@@ -453,7 +453,7 @@ def predict_placement(
     elif not has_github and not has_leetcode:
         blended = min(blended, 74.0)
 
-    chance = round(float(max(15.0, min(91.5, blended))), 1)
+    chance = round(float(max(0.0, min(100.0, blended))), 1)
 
     # Determine classification label and tone
     if chance >= 76.0:
@@ -474,7 +474,7 @@ def predict_placement(
         priorities=priorities,
         breakdown=breakdown,
         is_estimated=is_estimated,
-        data_source="Hybrid Score readiness estimate: serving Random Forest probability (35%) blended with evidence rubric (65%); subject to eligibility caps"
+        data_source="Readiness score: 35% Random Forest (trained on synthetic demo data) + 65% evidence rubric; subject to eligibility caps"
         if not is_estimated
         else "Evidence Rubric Calibration (Estimated)",
     )
