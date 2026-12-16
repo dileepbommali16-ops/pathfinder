@@ -1,7 +1,4 @@
-"""
-APIs & ML: Prediction & Readiness Assessment Router
-Exposes machine learning placement probability calculations and skill gap evaluations.
-"""
+"""Computes placement readiness score via the Random Forest ML Engine + Senior Hiring calibration."""
 
 from typing import Dict, Any, List
 from fastapi import APIRouter, HTTPException, Body
@@ -15,14 +12,22 @@ predictions_router = APIRouter(tags=["ML Readiness & Predictions"])
 
 @predictions_router.post("/api/predict", response_model=PredictionResult)
 def predict_endpoint(payload: Dict[str, Any] = Body(...)):
-    """Computes placement readiness probability via trained Random Forest ML Engine + Senior Hiring calibration."""
+    """Computes placement readiness score via the Random Forest ML Engine + Senior Hiring calibration."""
     try:
-        cgpa = max(0.0, min(10.0, float(payload.get("cgpa", 7.5))))
-        coding = max(0.0, min(10.0, float(payload.get("coding", 7))))
-        communication = max(0.0, min(10.0, float(payload.get("communication", 7))))
-        internships = max(0.0, min(20.0, float(payload.get("internships", 0))))
-        backlogs = max(0.0, min(50.0, float(payload.get("backlogs", payload.get("active_backlogs", 0)))))
-        projects_count = max(0, min(25, int(payload.get("projects_count", payload.get("projectsCount", 2)) or 0)))
+        missing = [k for k in ("cgpa", "coding", "communication", "internships") if payload.get(k) is None]
+        if payload.get("backlogs", payload.get("active_backlogs")) is None:
+            missing.append("backlogs")
+        if missing:
+            raise HTTPException(status_code=422, detail=f"Missing required fields: {', '.join(missing)}")
+
+        cgpa = max(0.0, min(10.0, float(payload["cgpa"])))
+        coding = max(0.0, min(10.0, float(payload["coding"])))
+        communication = max(0.0, min(10.0, float(payload["communication"])))
+        internships = max(0.0, min(20.0, float(payload["internships"])))
+        backlogs = max(0.0, min(50.0, float(payload.get("backlogs", payload.get("active_backlogs")))))
+        projects_count = max(0, min(25, int(payload.get("projects_count", payload.get("projectsCount", 0)) or 0)))
+        if cgpa <= 0:
+            raise HTTPException(status_code=422, detail="CGPA is required and must be greater than 0.")
     except (ValueError, TypeError):
         raise HTTPException(status_code=400, detail="Invalid numeric metrics provided for prediction.")
 

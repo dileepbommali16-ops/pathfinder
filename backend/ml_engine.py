@@ -43,7 +43,7 @@ def get_trained_model() -> Tuple[Any, List[str]]:
         except Exception:
             pass
 
-        # 2. Train on the 972-record SYNTHETIC demo dataset if pkl not present
+    # 2. Train on the 972-record SYNTHETIC demo dataset if pkl not present
     df = get_placement_df().copy()
     if df.empty:
         raise RuntimeError("No placement records available in data service.")
@@ -148,7 +148,7 @@ def _evaluate_senior_hiring_calibration(
     internships: float,
     communication: float,
     coding: float,
-    projects_count: int = 2,
+    projects_count: int = 0,
     skills: Optional[List[str]] = None,
     github_url: str = "",
     leetcode_url: str = "",
@@ -293,6 +293,8 @@ def _evaluate_senior_hiring_calibration(
         )
     elif coding >= 7 and has_leetcode:
         strengths.append(f"Coding Confidence Backed by Profile Link ({coding:.1f}/10)")
+    elif coding >= 7 and not has_leetcode:
+        priorities.append(f"Coding self-rating {coding:.1f}/10 has no proof yet: link a LeetCode/CodeChef profile.")    
     elif coding < 7:
         priorities.append("Strengthen core DSA patterns (Sliding Window, Trees, Graphs, DP) toward >= 150 solved problems.")
 
@@ -347,7 +349,7 @@ def fallback_score(profile: StudentProfile) -> float:
         internships=profile.internships,
         communication=profile.communication,
         coding=profile.coding,
-        projects_count=getattr(profile, "projects_count", 2),
+        projects_count=getattr(profile, "projects_count", 0),
         skills=getattr(profile, "skills", []),
         github_url=getattr(profile, "github_url", ""),
         leetcode_url=getattr(profile, "leetcode_url", ""),
@@ -371,14 +373,24 @@ def predict_placement(
     extracted.update(kwargs)
 
     if profile is None or not isinstance(profile, StudentProfile):
-        p_cgpa = cgpa if cgpa is not None else extracted.get("cgpa", 7.5)
-        p_coding = coding if coding is not None else extracted.get("coding", 7.0)
-        p_comm = communication if communication is not None else extracted.get("communication", 7.0)
-        p_intern = internships if internships is not None else extracted.get("internships", 1)
-        p_back = backlogs if backlogs is not None else extracted.get("backlogs", extracted.get("active_backlogs", 0))
+        required = {
+            "cgpa": cgpa if cgpa is not None else extracted.get("cgpa"),
+            "coding": coding if coding is not None else extracted.get("coding"),
+            "communication": communication if communication is not None else extracted.get("communication"),
+            "internships": internships if internships is not None else extracted.get("internships"),
+            "backlogs": backlogs if backlogs is not None else extracted.get("backlogs", extracted.get("active_backlogs")),
+        }
+        missing = [name for name, value in required.items() if value is None]
+        if missing:
+            raise ValueError(f"Missing required fields: {', '.join(missing)}")
+        p_cgpa = required["cgpa"]
+        p_coding = required["coding"]
+        p_comm = required["communication"]
+        p_intern = required["internships"]
+        p_back = required["backlogs"]
         p_skills = extracted.get("skills") or extracted.get("technical_skills") or []
         p_certs = extracted.get("certifications") or []
-        p_proj = int(extracted.get("projects_count", extracted.get("projectsCount", 2)) or 0)
+        p_proj = int(extracted.get("projects_count", extracted.get("projectsCount", 0)) or 0)
         p_gh = str(extracted.get("github_url", extracted.get("githubUrl", "")) or "")
         p_lc = str(extracted.get("leetcode_url", extracted.get("leetcodeUrl", "")) or "")
         p_role = str(extracted.get("target_role", extracted.get("targetRole", "Software Development Engineer (SDE)")) or "Software Development Engineer (SDE)")
@@ -417,7 +429,7 @@ def predict_placement(
         internships=float(profile.internships),
         communication=float(profile.communication),
         coding=float(profile.coding),
-        projects_count=int(getattr(profile, "projects_count", 2) or 0),
+        projects_count=int(getattr(profile, "projects_count", 0) or 0),
         skills=list(getattr(profile, "skills", []) or []),
         github_url=getattr(profile, "github_url", "") or "",
         leetcode_url=getattr(profile, "leetcode_url", "") or "",
