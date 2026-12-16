@@ -69,17 +69,17 @@ class StudentProfile(BaseModel):
     # Step 1: Basic Details
     email: Optional[str] = Field(default=None, max_length=128)
     full_name: Optional[str] = Field(default="Student Candidate", max_length=100)
-    college: Optional[str] = Field(default="Engineering Institute", max_length=120)
-    branch: Optional[str] = Field(default="CSE", max_length=50)
+    college: Optional[str] = Field(default=None, max_length=120)
+    branch: Optional[str] = Field(default=None, max_length=50)
     course: Optional[str] = Field(default="B.Tech", max_length=50)
-    current_year: Optional[Union[int, str]] = 4
-    current_semester: Optional[Union[int, str]] = 7
+    current_year: Optional[Union[int, str]] = None
+    current_semester: Optional[Union[int, str]] = None
 
     # Step 2: Academic Details
-    tenth_percentage: Optional[float] = Field(default=85.0, ge=0.0, le=100.0)
-    twelfth_percentage: Optional[float] = Field(default=82.0, ge=0.0, le=100.0)
-    cgpa: float = Field(default=7.8, ge=0.0, le=10.0)
-    percentage: Optional[float] = Field(default=74.1, ge=0.0, le=100.0)
+    tenth_percentage: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    twelfth_percentage: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    cgpa: float = Field(default=0.0, ge=0.0, le=10.0)
+    percentage: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     cgpa_formula_multiplier: Optional[float] = Field(default=9.5, ge=5.0, le=15.0)
     semester_cgpas: Optional[List[float]] = Field(default_factory=list)
     active_backlogs: Union[float, int] = Field(default=0, ge=0, le=50)
@@ -87,15 +87,15 @@ class StudentProfile(BaseModel):
     backlogs: Union[float, int] = Field(default=0, ge=0, le=50)  # alias for active_backlogs
 
     # Step 3: Skills & Experience
-    technical_skills: Optional[List[str]] = Field(default_factory=lambda: ["Python", "SQL", "Data Structures"])
-    tools: Optional[List[str]] = Field(default_factory=lambda: ["Git", "Docker", "VS Code"])
-    programming_languages: Optional[List[str]] = Field(default_factory=lambda: ["Python", "Java", "SQL"])
-    projects_count: Union[float, int] = Field(default=2, ge=0, le=100)
-    internships: Union[float, int] = Field(default=1, ge=0, le=50)
+    technical_skills: Optional[List[str]] = Field(default_factory=list)
+    tools: Optional[List[str]] = Field(default_factory=list)
+    programming_languages: Optional[List[str]] = Field(default_factory=list)
+    projects_count: Union[float, int] = Field(default=0, ge=0, le=100)
+    internships: Union[float, int] = Field(default=0, ge=0, le=50)
     certifications: Optional[List[str]] = Field(default_factory=list)
     coding_profiles: Optional[Dict[str, str]] = Field(default_factory=dict)
-    coding: Union[float, int] = Field(default=7, ge=0, le=10)
-    communication: Union[float, int] = Field(default=7, ge=0, le=10)
+    coding: Union[float, int] = Field(default=0, ge=0, le=10)
+    communication: Union[float, int] = Field(default=0, ge=0, le=10)
 
     # Step 4: Career Goals
     target_role: Optional[str] = Field(default="Software Development Engineer (SDE)", max_length=120)
@@ -104,7 +104,7 @@ class StudentProfile(BaseModel):
     expected_package: Optional[str] = Field(default="10 - 15 LPA", max_length=60)
     preferred_company_type: Optional[str] = Field(default="Product Companies / Tier-1 MNCs", max_length=120)
     target_tier: Optional[str] = Field(default="Product Companies / Tier-1 MNCs", max_length=120)
-    graduation_year: Optional[int] = Field(default=2026, ge=2000, le=2100)
+    graduation_year: Optional[int] = Field(default=None, ge=2000, le=2100)
 
     # Onboarding Status & Saved Progress
     onboarding_completed: bool = False

@@ -353,12 +353,12 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
         self.assertIsNone(re.search(r"[\u0c00-\u0c7f]", telugu_reply))
         self.assertIn("hybrid score", telugu_reply.lower())
 
-        # 3. ML prediction cites Slide 02 (not Tab 5) and reports Hybrid Score data_source
+        # 3. ML prediction cites Slide 02 (not Tab 5) and reports Readiness score data_source
         pred = predict_placement(StudentProfile(cgpa=7.8, backlogs=0, internships=1, coding=7.0, communication=7.0))
         joined_priorities = " ".join(pred.priorities)
         self.assertIn("Slide 02 (JD & Resume Lab", joined_priorities)
         self.assertNotIn("Tab 5", joined_priorities)
-        self.assertIn("Hybrid Score", pred.data_source)
+        self.assertIn("Readiness score", pred.data_source)
 
         # 4. Cohort insight offline fallback uses real filtered dataset stats (never hardcoded 'over 85%')
         dummy_req = Request({"type": "http", "method": "GET", "path": "/api/ai/cohort-insight", "headers": []})
