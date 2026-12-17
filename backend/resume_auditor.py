@@ -390,6 +390,16 @@ def _build_bullet_rewrites(detected_projects: List[str], toy_only: bool, low: st
     return items
 
 
+def _drop_invented_numbers(items: Optional[List[Any]]) -> List[Any]:
+    """Keep only AI rewrites whose numbers already appear in the original line."""
+    kept: List[Any] = []
+    for rw in items or []:
+        before = (rw.get("before") if isinstance(rw, dict) else getattr(rw, "before", "")) or ""
+        after = (rw.get("after") if isinstance(rw, dict) else getattr(rw, "after", "")) or ""
+        new_numbers = set(re.findall(r"\d+(?:\.\d+)?", after)) - set(re.findall(r"\d+(?:\.\d+)?", before))
+        if not new_numbers:
+            kept.append(rw)
+    return kept
 
 def analyze_resume_deterministically(
     
@@ -700,7 +710,7 @@ def merge_with_deterministic_audit(
         ats_keywords=_pick_list(getattr(ai_feedback, "ats_keywords", None), deterministic.ats_keywords),
         missing_keywords=_pick_list(getattr(ai_feedback, "missing_keywords", None), deterministic.missing_keywords),
         formatting_tips=_pick_list(getattr(ai_feedback, "formatting_tips", None), deterministic.formatting_tips),
-        rewritten_bullets=ai_feedback.rewritten_bullets if getattr(ai_feedback, "rewritten_bullets", None) else deterministic.rewritten_bullets,
+        rewritten_bullets=_drop_invented_numbers(getattr(ai_feedback, "rewritten_bullets", None)) or deterministic.rewritten_bullets,
         action_plan=_pick_list(getattr(ai_feedback, "action_plan", None), deterministic.action_plan),
         project_suggestions=_pick_list(getattr(ai_feedback, "project_suggestions", None), deterministic.project_suggestions),
         company_matches=ai_feedback.company_matches if getattr(ai_feedback, "company_matches", None) and len(ai_feedback.company_matches) >= 4 else deterministic.company_matches,

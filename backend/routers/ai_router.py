@@ -394,7 +394,7 @@ async def resume_endpoint(
             "strengths, improvements (blunt hiring manager blockers), missing_skills "
             "(specific Backend, Cloud, DB, Testing, DSA skills missing), recommended_certifications (AWS, Azure AZ-900, GCP, Databricks), "
             "project_upgrade_plan (how to graduate basic Streamlit demos into deployed production systems), ats_keywords, "
-            "formatting_tips, rewritten_bullets (Google X-Y-Z before/after examples for their projects), and "
+            "formatting_tips, rewritten_bullets (Google X-Y-Z before/after for their real project lines; NEVER invent numbers, metrics, tools or cloud services; write every number as a [placeholder] like [X%] or [N users]), and "
             "company_matches (exact objects for Deloitte, Amazon, Google, Microsoft, TCS Digital / Infosys, Fast-Growth AI Startup)."
         )
 
