@@ -390,22 +390,58 @@ def _build_bullet_rewrites(detected_projects: List[str], toy_only: bool, low: st
     return items
 
 
-_TECH_WORDS = (
-    "fastapi", "flask", "django", "docker", "kubernetes", "aws", "azure", "gcp",
-    "scikit-learn", "sklearn", "tensorflow", "pytorch", "react", "node", "postgresql",
-    "mongodb", "redis", "kafka", "spark", "ecs", "lambda", "ec2", "s3",
-)
+# Each technology maps to one canonical name, so aliases (sklearn / scikit-learn)
+# count as the same tool. Ambiguous words (spark, lambda, react, s3) only count
+# when the text around them shows they are the technology.
+_TECH_PATTERNS = {
+    "fastapi": r"\bfastapi\b",
+    "flask": r"\bflask\b",
+    "django": r"\bdjango\b",
+    "docker": r"\bdocker\b",
+    "kubernetes": r"\b(?:kubernetes|k8s)\b",
+    "aws": r"\b(?:aws|amazon web services)\b",
+    "azure": r"\bazure\b",
+    "gcp": r"\b(?:gcp|google cloud)\b",
+    "scikit-learn": r"\b(?:scikit[- ]learn|sklearn)\b",
+    "tensorflow": r"\btensorflow\b",
+    "pytorch": r"\bpytorch\b",
+    "react": r"\b(?:react\.?js|react\s+(?:native|app|frontend|ui|components?|hooks|router))\b",
+    "node.js": r"\b(?:node\.?js|express\.?js)\b",
+    "postgresql": r"\bpostgres(?:ql)?\b",
+    "mongodb": r"\bmongo(?:db)?\b",
+    "redis": r"\bredis\b",
+    "kafka": r"\bkafka\b",
+    "spark": r"\b(?:apache\s+spark|pyspark|spark\s+(?:sql|streaming|mllib|cluster|jobs?|dataframes?))\b",
+    "ecs": r"\b(?:aws\s+)?ecs\b",
+    "lambda": r"\b(?:aws\s+lambda|lambda\s+functions?)\b",
+    "ec2": r"\bec2\b",
+    "s3": r"\b(?:aws\s+s3|amazon\s+s3|s3\s+buckets?)\b",
+}
+
+
+def _tech_in(text: str) -> set:
+    low = (text or "").lower()
+    return {name for name, pattern in _TECH_PATTERNS.items() if re.search(pattern, low)}
+
+
+def _norm_words(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", (text or "").lower()))
+
 
 def _drop_invented_numbers(items: Optional[List[Any]], resume_text: str = "") -> List[Any]:
-    """Keep only AI rewrites that add no new numbers and no tools missing from the resume."""
-    known = (resume_text or "").lower()
+    """Keep only AI rewrites whose 'before' is really in the resume and whose
+    'after' adds no new numbers and no tools the resume does not mention."""
+    resume_norm = _norm_words(resume_text)
+    resume_tools = _tech_in(resume_text)
     kept: List[Any] = []
     for rw in items or []:
         before = (rw.get("before") if isinstance(rw, dict) else getattr(rw, "before", "")) or ""
         after = (rw.get("after") if isinstance(rw, dict) else getattr(rw, "after", "")) or ""
+        before_norm = _norm_words(before)
+        if not before_norm or not resume_norm or before_norm not in resume_norm:
+            continue  # 'before' is not grounded in the resume, so it is not evidence
         new_numbers = set(re.findall(r"\d+(?:\.\d+)?", after)) - set(re.findall(r"\d+(?:\.\d+)?", before))
-        source = known + " " + before.lower()
-        new_tools = [w for w in _TECH_WORDS if re.search(rf"\b{re.escape(w)}\b", after.lower()) and not re.search(rf"\b{re.escape(w)}\b", source)]
+        new_tools = _tech_in(after) - resume_tools - _tech_in(before)
         if not new_numbers and not new_tools:
             kept.append(rw)
     return kept
@@ -719,7 +755,7 @@ def merge_with_deterministic_audit(
         ats_keywords=_pick_list(getattr(ai_feedback, "ats_keywords", None), deterministic.ats_keywords),
         missing_keywords=_pick_list(getattr(ai_feedback, "missing_keywords", None), deterministic.missing_keywords),
         formatting_tips=_pick_list(getattr(ai_feedback, "formatting_tips", None), deterministic.formatting_tips),
-        rewritten_bullets=_drop_invented_numbers(getattr(ai_feedback, "rewritten_bullets", None)) or deterministic.rewritten_bullets,
+        rewritten_bullets=_drop_invented_numbers(getattr(ai_feedback, "rewritten_bullets", None), resume_text),
         action_plan=_pick_list(getattr(ai_feedback, "action_plan", None), deterministic.action_plan),
         project_suggestions=_pick_list(getattr(ai_feedback, "project_suggestions", None), deterministic.project_suggestions),
         company_matches=ai_feedback.company_matches if getattr(ai_feedback, "company_matches", None) and len(ai_feedback.company_matches) >= 4 else deterministic.company_matches,
