@@ -628,7 +628,7 @@ class DasAgentSocket {
                 connectModelList[this.directLiveModelIndex % Math.max(1, connectModelList.length)] ||
                 "models/gemini-4-live";
               this.activeDirectLiveAttempt = { seq: mySeq, model: selectedModel };
-              const directWs = new WebSocket(`${wsBase} ? access_token = ${encodeURIComponent(tok)}`);
+              const directWs = new WebSocket(`${wsBase}?access_token=${encodeURIComponent(tok)}`);
               this.ws = directWs;
               this.attachSocketHandlers(directWs, mySeq);
               if (this.connectTimeoutTimer) window.clearTimeout(this.connectTimeoutTimer);
@@ -664,7 +664,7 @@ class DasAgentSocket {
     this.isDirectGoogle = false;
     const safeRole: UserHonorificRole = ALLOWED_SOCKET_ROLES.has(role) ? role : "guest";
     const safeWsBase = resolveValidatedRenderWsBase();
-    const renderWs = new WebSocket(`${safeWsBase} ? role = ${safeRole}`);
+    const renderWs = new WebSocket(`${safeWsBase}?role=${safeRole}`);
     this.ws = renderWs;
     this.attachSocketHandlers(renderWs, mySeq);
 
@@ -675,7 +675,7 @@ class DasAgentSocket {
       if (mySeq !== this.connSeq || this.manualClose) return;
       if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
         if (typeof fetch !== "undefined") {
-          fetch(`${API_BASE} / api / health`, { cache: "no-store" }).catch(() => { });
+          fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
         }
         this.forceReconnectNow();
       }
