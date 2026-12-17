@@ -236,6 +236,13 @@ def _extract_skills(text: str) -> Tuple[List[str], Dict[str, int]]:
     return detected, counts
 
 
+def _short(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0]
+    return cut.rstrip(" ,.;:-") + "…"
+
+
 def _extract_project_lines(text: str) -> List[str]:
     lines = [re.sub(r"\s+", " ", ln).strip("•-* \t") for ln in text.splitlines()]
     proj_hits: List[str] = []
@@ -259,9 +266,8 @@ def _extract_project_lines(text: str) -> List[str]:
             or any(tag in low for tag in ("streamlit", "app", "system", "platform", "prediction", "detector", "clone"))
         )
         if is_numbered_or_app and len(ln) >= 8 and ln not in proj_hits:
-            proj_hits.append(ln[:110])
+            proj_hits.append(_short(ln, 110))
     return proj_hits[:6]
-
 
 def _build_company_matches(
     text: str,
@@ -359,49 +365,36 @@ def _build_project_upgrades(toy_count: int, detected_projects: List[str], low: s
 
 
 def _build_bullet_rewrites(detected_projects: List[str], toy_only: bool, low: str) -> List[BulletRewriteItem]:
+    """Rewrite only lines that are really in the resume.
+
+    Numbers stay as [placeholders] so the student fills in their own measured
+    results. No invented metrics.
+    """
+    lines = detected_projects[:2] or ["[Paste one project line from your resume]"]
     items: List[BulletRewriteItem] = []
-    if "streamlit" in low or toy_only:
-        sample_name = next(
-            iter(detected_projects),
-            "Movie Recommendation / ML App using Streamlit",
-        )
+    for line in lines:
+        name = line.rstrip(" .…")
         items.append(
             BulletRewriteItem(
-                before=f"Built {sample_name}",
-                after="Engineered an end-to-end ML recommendation service using FastAPI, PostgreSQL, and Redis caching behind a responsive UI, cutting p95 inference latency by 48% across 10k+ records and deploying via Docker on AWS.",
-                reason="Replaces a single-line Streamlit demo claim with production architecture, caching, quantified latency metric (48%), dataset scale (10k+), and cloud deployment (Google X-Y-Z formula).",
-            )
-        )
-        sample_two = next(
-            iter(detected_projects[1:]),
-            "Prediction / Academic Mini-Project in Python",
-        )
-        items.append(
-            BulletRewriteItem(
-                before=f"Created {sample_two}",
-                after="Developed a validated REST prediction pipeline with Scikit-learn, Pydantic schema guards, and automated PyTest CI checks, improving F1 validation accuracy from 74% to 89% with zero unhandled runtime failures.",
-                reason="Shows Deloitte & product managers you understand testing, schema validation, and iterative accuracy measurement rather than running a static notebook.",
-            )
-        )
-    else:
-        items.append(
-            BulletRewriteItem(
-                before="Worked on web application backend and database integration.",
-                after="Architected RESTful API endpoints using FastAPI and PostgreSQL with composite B-tree indexing, reducing average query response time by 42% under 500 concurrent requests.",
-                reason="Quantifies scale (500 concurrent requests) and measurable speedup (42%) using specific indexing technology.",
-            )
-        )
-        items.append(
-            BulletRewriteItem(
-                before="Deployed project online and collaborated with team using Git.",
-                after="Containerized multi-service backend with Docker and automated PyTest + GitHub Actions CI/CD pipelines, cutting manual deployment time from 25 minutes to under 3 minutes.",
-                reason="Demonstrates DevOps reliability and concrete developer productivity impact.",
+                before=line,
+                after=(
+                    f"{name}: built with [tech stack], achieved [your real measured result, "
+                    "e.g. X% faster, N users or N records] by [how: caching, indexing, tests, deployment]."
+                ),
+                reason=(
+                    "Google X-Y-Z formula: what you did, a real number that proves it, and how you did it. "
+                    "Fill the brackets with your own true numbers."
+                ),
             )
         )
     return items
 
 
+
 def analyze_resume_deterministically(
+    
+
+
     resume_text: str,
     profile: Optional[StudentProfile] = None,
     target_role: Optional[str] = None,
