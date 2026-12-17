@@ -268,7 +268,7 @@ class TestAPIEndpoints(unittest.TestCase):
         self.assertIn("das neural", body)
 
     def test_skill_gap_returns_named_skills(self):
-        resp = self.client.post("/api/skill-gap", json={"cgpa": 7.8, "skills": ["Python"], "target_role": "SDE"})
+        resp = self.client.post("/api/skill-gap", json={"cgpa": 7.8, "coding": 7, "communication": 7, "internships": 1, "backlogs": 0, "skills": ["Python"], "target_role": "SDE"})
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         gaps = data.get("gap_analysis") or []
