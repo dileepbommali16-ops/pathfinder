@@ -556,3 +556,23 @@ code {
     min-width: 0;
   }
 }
+
+
+/* ── Clean look: no pill badges, no boxes inside boxes ── */
+/* Small badge chips become plain small text */
+span[class*="border"][class*="px-"][class*="py-"]:is([class~="rounded"], [class*="rounded-md"], [class*="rounded-lg"], [class*="rounded-full"]) {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* A box inside a card loses its own frame and keeps only a thin top line */
+:is(.pf-titanium-card, .pf-subpanel) :is(.pf-subpanel, div[class*="rounded-xl"][class*="border"], div[class*="rounded-2xl"][class*="border"], div[class*="rounded-lg"][class*="border"]):not(.fixed):not([class*="border-dashed"]) {
+  background: transparent !important;
+  border-color: transparent !important;
+  border-top-color: rgba(255, 255, 255, 0.07) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}

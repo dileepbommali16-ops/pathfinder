@@ -153,7 +153,22 @@ export const CompanyPlacementRadar: React.FC<CompanyPlacementRadarProps> = ({
 
     score += ((predictionChance ?? 0) / 100) * 10;
 
-    return Math.max(15, Math.min(91, Math.round(score)));
+    const studentSkills = (profile.technicalSkills || profile.skills || [])
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const matchedSkills = comp.requiredSkills.filter((req) => {
+      const r = req.toLowerCase();
+      return studentSkills.some((s) => r.includes(s) || s.includes(r));
+    }).length;
+    score += (matchedSkills / comp.requiredSkills.length) * 8 - 4;
+
+    const tierCap: Record<CompanyBenchmark["category"], number> = {
+      "Tier-1 MAANG": 85,
+      "Fintech Unicorn": 88,
+      "Enterprise Cloud": 91,
+      "Premier Campus Drive": 94,
+    };
+    return Math.max(15, Math.min(tierCap[comp.category], Math.round(score)));
   };
 
   const getStatusLabel = (score: number | null, comp: CompanyBenchmark) => {

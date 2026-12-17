@@ -310,22 +310,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
         {/* Studio Hardware Video Stage */}
         <section id="walkthrough" className="pb-24 sm:pb-32">
           <div className="pf-titanium-card group relative rounded-2xl p-2 sm:p-3">
-            {/* Machined window titlebar */}
-            <div className="flex items-center justify-between gap-4 px-3 py-2.5 sm:px-4">
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-white/[0.16]" />
-                <span className="h-2.5 w-2.5 rounded-full bg-white/[0.12]" />
-                <span className="h-2.5 w-2.5 rounded-full bg-white/[0.08]" />
-              </div>
 
-              <div className="hidden rounded-md border border-white/[0.08] bg-[#070709] px-3 py-1 font-mono text-[11px] text-[#A1A1AA] sm:block">
-                pathfinder-client-fzom.vercel.app
-              </div>
-
-              <span className="font-mono text-[11px] text-[#8A8A92] tabular-nums">
-                00:55 · 1080p · Puck Voice
-              </span>
-            </div>
 
             <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-black">
               <button
@@ -401,42 +386,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                   </p>
                 </div>
 
-                {/* Model Output Preview Micro-Widget */}
-                <div className="pf-subpanel rounded-xl p-5 sm:p-6">
-                  <div className="flex items-baseline justify-between gap-4 border-b border-white/[0.06] pb-4">
-                    <div>
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#8A8A92]">
-                        Model Preview · Hybrid Score (RF + Rubric)
-                      </span>
-                      <div className="mt-1 font-mono text-3xl font-semibold text-[#FAFAFA] tabular-nums">
-                        84.5%
-                      </div>
-                    </div>
-                    <span className="rounded-md border border-white/[0.1] bg-[#16161C] px-2.5 py-1 font-mono text-[11px] text-[#E4E4E7]">
-                      Example Output
-                    </span>
-                  </div>
-                  <div className="mt-4 space-y-3">
-                    {[
-                      { name: "Academics & Cutoff", pct: 78 },
-                      { name: "DSA & Problem Solving", pct: 84 },
-                      { name: "Production Projects", pct: 90 },
-                    ].map((axis) => (
-                      <div key={axis.name} className="space-y-1.5">
-                        <div className="flex justify-between font-mono text-[11px] text-[#A1A1AA]">
-                          <span>{axis.name}</span>
-                          <span className="text-[#FAFAFA] tabular-nums">{axis.pct}%</span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
-                          <div
-                            className="h-full rounded-full bg-[#FAFAFA]"
-                            style={{ width: `${axis.pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+
               </div>
             </SpotlightSurface>
 
@@ -499,35 +449,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                   </p>
                 </div>
 
-                {/* ATS Before / After Preview */}
-                <div className="pf-subpanel space-y-3 rounded-xl p-5 sm:p-6">
-                  <span className="block font-mono text-[10px] uppercase tracking-wider text-[#8A8A92]">
-                    ATS Diff Preview
-                  </span>
-                  <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-black/40 px-3.5 py-2.5">
-                    <span className="font-mono text-xs text-[#8A8A92]">Baseline resume</span>
-                    <span className="font-mono text-sm font-semibold text-[#A1A1AA] tabular-nums">
-                      54%
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between rounded-lg border border-white/[0.14] bg-[#16161C] px-3.5 py-2.5">
-                    <span className="font-mono text-xs text-[#FAFAFA]">After X-Y-Z sync</span>
-                    <span className="font-mono text-sm font-semibold text-[#FAFAFA] tabular-nums">
-                      89%
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 pt-1 font-mono text-[10px] text-[#D4D4D8]">
-                    <span className="rounded border border-white/[0.08] bg-black/50 px-2 py-1">
-                      FastAPI
-                    </span>
-                    <span className="rounded border border-white/[0.08] bg-black/50 px-2 py-1">
-                      Redis TTL
-                    </span>
-                    <span className="rounded border border-white/[0.08] bg-black/50 px-2 py-1">
-                      Docker
-                    </span>
-                  </div>
-                </div>
+
               </div>
             </SpotlightSurface>
 
@@ -548,23 +470,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                   </p>
                 </div>
 
-                {/* Clean Monospace Terminal Preview */}
-                <div className="pf-subpanel overflow-hidden rounded-xl">
-                  <div className="flex items-center justify-between border-b border-white/[0.06] bg-black/50 px-4 py-2.5 font-mono text-[11px] text-[#A1A1AA]">
-                    <span>solution.py · Python 3.11</span>
-                    <span className="text-[#FAFAFA]">PASSED</span>
-                  </div>
-                  <pre className="overflow-x-auto p-5 font-mono text-xs leading-[1.65] text-[#D4D4D8]">
-                    {`def first_occurrence(arr, target):
-  lo, hi, ans = 0, len(arr) - 1, -1
-  while lo <= hi:
-    mid = (lo + hi) // 2
-    if arr[mid] == target: ans, hi = mid, mid - 1
-    elif arr[mid] < target: lo = mid + 1
-    else: hi = mid - 1
-  return ans`}
-                  </pre>
-                </div>
+
               </div>
             </SpotlightSurface>
           </div>

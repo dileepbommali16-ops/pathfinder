@@ -36,6 +36,13 @@ export const RoadmapVisualizer: React.FC<RoadmapVisualizerProps> = ({
   onRegenerate,
 }) => {
   const currentRoadmap = roadmap || DEFAULT_ROADMAP;
+  const autoRequested = React.useRef(false);
+  React.useEffect(() => {
+    if (!roadmap && !isLoading && !autoRequested.current) {
+      autoRequested.current = true;
+      onRegenerate();
+    }
+  }, [roadmap, isLoading, onRegenerate]);
   const getRoadmapStorageKey = () => {
     if (typeof window === "undefined") return "pathfinder_roadmap_completed_v1_guest";
     const email = (localStorage.getItem("userEmail") || "guest").trim().toLowerCase() || "guest";
@@ -108,7 +115,7 @@ export const RoadmapVisualizer: React.FC<RoadmapVisualizerProps> = ({
               Sprint Tracker
             </span>
             <span className="rounded-md border border-white/[0.08] bg-[#0D0D11] px-2.5 py-0.5 font-mono text-[10px] text-[#8A8A92]">
-              {roadmap ? "AI-Personalized Plan" : "Starter Template · Click Regenerate for AI Plan"}
+              {roadmap ? "AI-Personalized Plan" : isLoading ? "Building your personal plan..." : "General plan (not personalized yet)"}
             </span>
           </div>
           <p className="mt-2 text-xs text-[#A1A1AA] sm:text-sm">{currentRoadmap.headline}</p>

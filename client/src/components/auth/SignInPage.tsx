@@ -160,7 +160,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onLogin, initialError, o
       </header>
 
       {/* Spacious Two-Column Titanium Studio Auth Layout */}
-      <main className="relative z-10 mx-auto my-auto grid w-full max-w-[1640px] items-center gap-10 py-8 lg:grid-cols-12 lg:gap-14 xl:gap-20">
+      <main className="relative z-10 mx-auto mt-8 mb-auto grid w-full max-w-[1640px] items-center gap-10 py-8 lg:grid-cols-12 lg:gap-14 xl:gap-20">
         {/* Left Pitch Column (Desktop) */}
         <div className="hidden flex-col space-y-8 lg:col-span-7 lg:flex">
           <div className="flex items-center gap-3.5">

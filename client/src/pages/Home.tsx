@@ -1279,7 +1279,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
     let immediateProfile: StudentProfileState;
     let immediateIsDemo = false;
-    if (user.bypassOnboarding) {
+    if (user.bypassOnboarding && !matchedLocalDraft) {
       immediateProfile = {
         ...DEMO_GUEST_PROFILE,
         email: user.email,
@@ -2529,7 +2529,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
       {/* Main Container (reserves right stage width only in docked mode on xl: 1280px+) */}
       <main
-        className={`relative z-10 mx-auto w-full px-4 pt-7 pb-16 sm:px-6 lg:px-8 lg:pt-9 transition-[padding] duration-200 ${dasLayoutMode === "docked" && isStageDockedOpen && !focusOnDas
+        className={`relative z-10 mx-auto w-full px-4 pt-7 pb-64 sm:px-6 lg:px-8 lg:pt-9 transition-[padding] duration-200 ${dasLayoutMode === "docked" && isStageDockedOpen && !focusOnDas
           ? "max-w-[1920px] xl:pr-[396px] 2xl:pr-[436px]"
           : "max-w-[1760px]"
           }`}
@@ -2995,7 +2995,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                   onGitHubVerified={(gh) => {
                     const merged = {
                       ...profile,
-                      githubUrl: gh.repoUrl || (gh.username ? `https://github.com/${gh.username}` : profile.githubUrl),
+                      githubUrl: profile.githubUrl || gh.repoUrl || (gh.username ? `https://github.com/${gh.username}` : ""),
                       githubVerifiedScore: gh.authenticityScore,
                     };
                     setProfile(merged);

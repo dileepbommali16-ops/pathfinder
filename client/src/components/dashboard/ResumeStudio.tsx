@@ -163,11 +163,10 @@ export const ResumeStudio: React.FC<ResumeStudioProps> = ({
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            className={`pf-subpanel flex min-h-[210px] flex-col items-center justify-center rounded-2xl border border-dashed p-8 text-center transition-colors ${
-              isDragging
-                ? "border-white/50 bg-white/[0.04]"
-                : "border-white/[0.18] hover:border-white/[0.34]"
-            }`}
+            className={`pf-subpanel flex min-h-[210px] flex-col items-center justify-center rounded-2xl border border-dashed p-8 text-center transition-colors ${isDragging
+              ? "border-white/50 bg-white/[0.04]"
+              : "border-white/[0.18] hover:border-white/[0.34]"
+              }`}
           >
             <label className="flex w-full cursor-pointer flex-col items-center">
               <span className="text-sm font-medium text-[#FAFAFA]">
@@ -235,7 +234,7 @@ export const ResumeStudio: React.FC<ResumeStudioProps> = ({
             disabled={isLoading || (!selectedFile && !rawText.trim())}
             className="pf-btn-primary inline-flex h-11 items-center justify-center rounded-xl px-6 text-xs font-medium active:scale-[0.98] disabled:opacity-45 cursor-pointer"
           >
-            {isLoading ? "Running Hiring Manager Audit..." : "Generate Tailored ATS Feedback"}
+            {isLoading ? "Checking your resume... about 30 seconds" : "Generate Tailored ATS Feedback"}
           </button>
         </div>
       </SpotlightSurface>

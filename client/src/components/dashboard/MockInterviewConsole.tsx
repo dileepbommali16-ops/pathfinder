@@ -664,20 +664,8 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
             />
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-              <span className="text-[11px] text-[#8A8A92]">
-                Tip: Use{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserAnswer(currentQ.benchmarkAnswer);
-                    if (!timerActive) setTimerActive(true);
-                  }}
-                  className="font-medium text-[#D4D4D8] underline decoration-white/30 underline-offset-2 hover:text-[#FAFAFA] cursor-pointer"
-                >
-                  Fill benchmark answer
-                </button>{" "}
-                for instant demo evaluation.
-              </span>
+
+              <span />
 
               <button
                 type="button"
