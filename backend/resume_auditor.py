@@ -405,8 +405,9 @@ _TECH_PATTERNS = {
     "scikit-learn": r"\b(?:scikit[- ]learn|sklearn)\b",
     "tensorflow": r"\btensorflow\b",
     "pytorch": r"\bpytorch\b",
-    "react": r"\b(?:react\.?js|react\s+(?:native|app|frontend|ui|components?|hooks|router))\b",
-    "node.js": r"\b(?:node\.?js|express\.?js)\b",
+    "react": r"\b(?:react\.?js|react\s+(?:native|app|frontend|ui|components?|hooks|router)\b|(?:with|using|in|on)\s+react(?=\s*(?:[,.;:)/]|$)|\s+and\b))",
+    "node.js": r"\bnode\.?js\b",
+    "express.js": r"\b(?:express\.?js|express\s+(?:api|server|backend|framework|routes?))\b",
     "postgresql": r"\bpostgres(?:ql)?\b",
     "mongodb": r"\bmongo(?:db)?\b",
     "redis": r"\bredis\b",
@@ -438,7 +439,7 @@ def _drop_invented_numbers(items: Optional[List[Any]], resume_text: str = "") ->
         before = (rw.get("before") if isinstance(rw, dict) else getattr(rw, "before", "")) or ""
         after = (rw.get("after") if isinstance(rw, dict) else getattr(rw, "after", "")) or ""
         before_norm = _norm_words(before)
-        if not before_norm or not resume_norm or before_norm not in resume_norm:
+        if not before_norm or not resume_norm or f" {before_norm} " not in f" {resume_norm} ":
             continue  # 'before' is not grounded in the resume, so it is not evidence
         new_numbers = set(re.findall(r"\d+(?:\.\d+)?", after)) - set(re.findall(r"\d+(?:\.\d+)?", before))
         new_tools = _tech_in(after) - resume_tools - _tech_in(before)
@@ -755,7 +756,7 @@ def merge_with_deterministic_audit(
         ats_keywords=_pick_list(getattr(ai_feedback, "ats_keywords", None), deterministic.ats_keywords),
         missing_keywords=_pick_list(getattr(ai_feedback, "missing_keywords", None), deterministic.missing_keywords),
         formatting_tips=_pick_list(getattr(ai_feedback, "formatting_tips", None), deterministic.formatting_tips),
-        rewritten_bullets=_drop_invented_numbers(getattr(ai_feedback, "rewritten_bullets", None), resume_text),
+        rewritten_bullets=_drop_invented_numbers(getattr(ai_feedback, "rewritten_bullets", None), resume_text) or deterministic.rewritten_bullets,
         action_plan=_pick_list(getattr(ai_feedback, "action_plan", None), deterministic.action_plan),
         project_suggestions=_pick_list(getattr(ai_feedback, "project_suggestions", None), deterministic.project_suggestions),
         company_matches=ai_feedback.company_matches if getattr(ai_feedback, "company_matches", None) and len(ai_feedback.company_matches) >= 4 else deterministic.company_matches,
