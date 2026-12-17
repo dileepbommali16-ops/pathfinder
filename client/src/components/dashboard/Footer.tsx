@@ -23,7 +23,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigateTab }) => {
 
   return (
     <footer className="relative z-10 mt-12 border-t border-white/[0.08] bg-black/90 text-[#A1A1AA]">
-      <div className="mx-auto w-full max-w-[1760px] px-4 py-14 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-[1760px] px-4 pt-14 pb-28 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-3">
           {/* Column 1: Brand & Honest Attribution */}
           <div className="space-y-4" data-dataset-credit="synthetic-972">

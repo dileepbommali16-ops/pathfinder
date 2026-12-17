@@ -390,14 +390,23 @@ def _build_bullet_rewrites(detected_projects: List[str], toy_only: bool, low: st
     return items
 
 
-def _drop_invented_numbers(items: Optional[List[Any]]) -> List[Any]:
-    """Keep only AI rewrites whose numbers already appear in the original line."""
+_TECH_WORDS = (
+    "fastapi", "flask", "django", "docker", "kubernetes", "aws", "azure", "gcp",
+    "scikit-learn", "sklearn", "tensorflow", "pytorch", "react", "node", "postgresql",
+    "mongodb", "redis", "kafka", "spark", "ecs", "lambda", "ec2", "s3",
+)
+
+def _drop_invented_numbers(items: Optional[List[Any]], resume_text: str = "") -> List[Any]:
+    """Keep only AI rewrites that add no new numbers and no tools missing from the resume."""
+    known = (resume_text or "").lower()
     kept: List[Any] = []
     for rw in items or []:
         before = (rw.get("before") if isinstance(rw, dict) else getattr(rw, "before", "")) or ""
         after = (rw.get("after") if isinstance(rw, dict) else getattr(rw, "after", "")) or ""
         new_numbers = set(re.findall(r"\d+(?:\.\d+)?", after)) - set(re.findall(r"\d+(?:\.\d+)?", before))
-        if not new_numbers:
+        source = known + " " + before.lower()
+        new_tools = [w for w in _TECH_WORDS if re.search(rf"\b{re.escape(w)}\b", after.lower()) and not re.search(rf"\b{re.escape(w)}\b", source)]
+        if not new_numbers and not new_tools:
             kept.append(rw)
     return kept
 
