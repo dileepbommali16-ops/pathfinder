@@ -195,11 +195,16 @@ def delete_profile(
 
 @profile_router.post("/api/profile/calculate", response_model=ReadinessAuditResult)
 def calculate_readiness_audit(profile: StudentProfile):
-    """Computes placement readiness probability, strengths, gaps, and benchmarks."""
+    """Computes placement readiness score, strengths, gaps, and benchmarks."""
+    if profile.cgpa <= 0:
+        raise HTTPException(status_code=422, detail="CGPA is required to compute readiness.")
+    if not (profile.branch or "").strip():
+        raise HTTPException(status_code=422, detail="Branch is required to compute the cohort benchmark.")
+
     pred = predict_placement(profile)
 
     benchmark = compute_cohort_benchmark(
-        branch=profile.branch or "CSE",
+        branch=profile.branch.strip(),
         cgpa=profile.cgpa
     )
 
@@ -221,7 +226,7 @@ def calculate_readiness_audit(profile: StudentProfile):
         next_steps=[
             "Complete 2 LeetCode Medium problems daily focusing on sliding windows and trees.",
             "Deploy your full-stack project live on Vercel/Render with Docker containerization.",
-            "Schedule a behavioral STAR method mock interview with Pathfinder AI Coach."
+            "Schedule a behavioral STAR method mock interview with Pathfinder AI Coach.",
         ],
         is_estimated=pred.is_estimated,
         data_source=pred.data_source
