@@ -169,6 +169,26 @@ describe("DAS agent control fixes (guest QA)", () => {
     expect(projectNavs()).toBe(before);
   });
 
+  it("'improve my chances' skips explicit non-placement subjects but keeps placement requests", () => {
+    const projectNavs = () =>
+      eventsOf("pathfinder:agent-action").filter((e) => e.detail?.args?.canonicalTab === "projects").length;
+    const start = projectNavs();
+    for (const query of [
+      "Show me how to improve my chances at poker",
+      "show me how to improve my odds of winning the lottery",
+      "show me how you would improve my chances in this game",
+    ]) {
+      expect(tryExecuteClientAutomationIntent(query)).toBe(false);
+    }
+    expect(projectNavs()).toBe(start);
+
+    expect(tryExecuteClientAutomationIntent("Show me how to improve my chances")).toBe(true);
+    expect(tryExecuteClientAutomationIntent("show me how to improve my placement chances at Google")).toBe(true);
+    expect(tryExecuteClientAutomationIntent("show me how to improve my chances of getting a job at a gaming company")).toBe(true);
+    expect(projectNavs()).toBe(start + 3);
+    expect(getRecentClientActionReply()).toContain("What-If");
+  });
+
   it("analyze my resume asks for a paste when empty and clicks Generate when text exists", () => {
     const textArea = new FakeTextArea();
     const button = new FakeButton();

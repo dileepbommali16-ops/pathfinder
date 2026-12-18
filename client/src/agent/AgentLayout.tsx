@@ -658,7 +658,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const deliverSyncedReply = (
     replyText: string,
     shouldContinueFn: () => boolean,
-    options?: { forcePuckTts?: boolean; disablePresenterSync?: boolean }
+    options?: { forcePuckTts?: boolean; disablePresenterSync?: boolean; localTourNarration?: boolean }
   ) => {
     const cleanText = cleanHudReplyText(replyText) || replyText;
     let textRevealed = false;
@@ -672,7 +672,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       textRevealed = true;
       setTranscript(cleanText);
       if (!options?.disablePresenterSync && presenterEngine.getState().active) {
-        presenterEngine.startTimedNarration(cleanText, () => audioEngine.getPlaybackProgressFraction());
+        presenterEngine.startTimedNarration(cleanText, () => audioEngine.getPlaybackProgressFraction(), {
+          allowSlideSwitch: !options?.localTourNarration,
+        });
       }
     };
     // Hold HUD text until Puck PCM actually begins playing (onPlaybackStart) so chat & voice start together;
@@ -723,7 +725,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     presenterNarrationTokenRef.current = tourToken;
     deliverSyncedReply(
       getOfflineSlideExplanation(slideId),
-      () => askCoachNonceRef.current === nonce && presenterEngine.isTourCurrent(tourToken)
+      () => askCoachNonceRef.current === nonce && presenterEngine.isTourCurrent(tourToken),
+      // Section spotlights stay in sync; slide changes come only from advanceOrEnd, so a cue in
+      // this slide's text (e.g. "roadmap" on Slide 06) cannot skip ahead to the next planned slide.
+      { localTourNarration: true }
     );
   };
   narratePresenterSlideRef.current = narratePresenterSlide;
@@ -1217,11 +1222,24 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           const alreadyTriggered =
             lastVoiceIntentRef.current.key === spokenKey &&
             spokenAt - lastVoiceIntentRef.current.at < 1500;
-          if (!alreadyTriggered && tryExecuteClientAutomationIntent(cleanSpoken, navigate)) {
+          const ranLocally =
+            !alreadyTriggered && tryExecuteClientAutomationIntent(cleanSpoken, navigate);
+          if (ranLocally) {
             lastVoiceIntentRef.current = { key: spokenKey, at: spokenAt };
           }
-          const curCtx =
+          const offlineTour = presenterEngine.getState();
+          if (ranLocally && offlineTour.active) {
+            // A spoken tour request already started the tour: narrate slide 01 locally instead of
+            // dispatching a model turn, which would cancel the tour (das-cancel-tour) and then
+            // skip the same intent as a recent duplicate.
+            narratePresenterSlideRef.current(offlineTour.slideId, presenterEngine.getTourToken());
+            return;
+          }
+          const pageCtx =
             (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__) || {};
+          const curCtx = ranLocally
+            ? { ...pageCtx, clientActionExecuted: true, clientActionResult: getRecentClientActionReply() }
+            : pageCtx;
           const nonceBefore = askCoachNonceRef.current;
           const delayMs = isPureHiGreeting(cleanSpoken) ? 0 : 250;
           window.setTimeout(() => {

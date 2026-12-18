@@ -1,6 +1,6 @@
 /**
  * Judge / project FAQ for the client-side Gemini Live prompts (Direct Live + local Live client).
- * Mirrors backend/prompts/judge_faq.txt, which feeds every backend prompt; keep the two in sync.
+ * Mirrors JUDGE_FAQ_TEMPLATE in backend/agent/judge_faq.py, which feeds every backend prompt; keep the two in sync.
  * 87.8% is the measured 5-fold stratified CV accuracy reported by /health (ml_service).
  */
 export const JUDGE_FAQ_PROMPT = `JUDGE / PROJECT FAQ (verified facts: answer judges and visitors from these in 1-2 spoken sentences; never invent other numbers, sources, or safeguards):

@@ -16,6 +16,15 @@ class JudgeFaqPromptTests(unittest.TestCase):
         self.assertIn("at most 74% without a GitHub or LeetCode link", faq)
         self.assertNotIn("{ml_accuracy}", faq)
 
+    def test_faq_comes_from_the_code_constant_not_a_runtime_file(self):
+        self.assertFalse(hasattr(judge_faq, "JUDGE_FAQ_PATH"))
+        self.assertIn("{ml_accuracy}", judge_faq.JUDGE_FAQ_TEMPLATE)
+        with patch.object(judge_faq, "get_cross_validation_status", return_value={"status": "pending"}), patch(
+            "pathlib.Path.read_text", side_effect=AssertionError("judge FAQ must not be read from a file")
+        ), patch("builtins.open", side_effect=AssertionError("judge FAQ must not be read from a file")):
+            faq = judge_faq.build_judge_faq_prompt()
+        self.assertEqual(faq, judge_faq.JUDGE_FAQ_TEMPLATE.replace("{ml_accuracy}", "87.8%"))
+
     def test_faq_uses_live_cross_validation_accuracy_when_ready(self):
         with patch.object(
             judge_faq, "get_cross_validation_status", return_value={"status": "ready", "accuracy": 0.8812}

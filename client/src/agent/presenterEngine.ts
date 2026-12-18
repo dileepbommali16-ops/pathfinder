@@ -367,7 +367,7 @@ class LivePresenterEngine {
    * Feeds progressive live spoken transcript (from Gemini Live WS or REST timed narration cursor)
    * so slides, sub-tabs, scroll position, and section spotlights execute IN SYNC while DAS talks.
    */
-  public syncFromSpokenText(fullSpokenSoFar: string) {
+  public syncFromSpokenText(fullSpokenSoFar: string, options?: { allowSlideSwitch?: boolean }) {
     const clean = (fullSpokenSoFar || "").replace(/\s+/g, " ").trim();
     if (!clean) return;
 
@@ -414,11 +414,15 @@ class LivePresenterEngine {
     const currentPlanIndex = this.plannedSlides.indexOf(this.state.slideId);
     const nextPlannedSlide =
       currentPlanIndex >= 0 ? this.plannedSlides[currentPlanIndex + 1] : undefined;
-    const slideCue = SLIDE_SPEECH_CUES.find(
-      (cue) =>
-        (this.plannedSlides.length === 0 || cue.id === nextPlannedSlide) &&
-        cue.pattern.test(recentWindow)
-    );
+    // Local per-slide tour narration owns slide changes (advanceOrEnd), so its words never switch slides.
+    const allowSlideSwitch = options?.allowSlideSwitch !== false;
+    const slideCue = allowSlideSwitch
+      ? SLIDE_SPEECH_CUES.find(
+          (cue) =>
+            (this.plannedSlides.length === 0 || cue.id === nextPlannedSlide) &&
+            cue.pattern.test(recentWindow)
+        )
+      : undefined;
     if (slideCue && slideCue.id !== activeSlide) {
       this.switchPresenterSlide(slideCue.id, true);
       activeSlide = slideCue.id;
@@ -455,7 +459,11 @@ class LivePresenterEngine {
   /**
    * Drives progressive speech-synced execution during REST Puck TTS playback using real audio progress (0..1).
    */
-  public startTimedNarration(fullReplyText: string, getProgressFraction: () => number) {
+  public startTimedNarration(
+    fullReplyText: string,
+    getProgressFraction: () => number,
+    options?: { allowSlideSwitch?: boolean }
+  ) {
     this.clearNarrationTimer();
     const clean = (fullReplyText || "").split("|||")[0].replace(/<!--[\s\S]*?-->/g, " ").trim();
     if (!clean || typeof window === "undefined") return;
@@ -469,7 +477,7 @@ class LivePresenterEngine {
       const timeFrac = Math.min(1, (Date.now() - startedAt) / estDurationMs);
       const frac = audioFrac > 0 ? audioFrac : timeFrac;
       const revealChars = Math.max(24, Math.floor(clean.length * Math.min(1, frac + 0.04)));
-      this.syncFromSpokenText(clean.slice(0, revealChars));
+      this.syncFromSpokenText(clean.slice(0, revealChars), options);
       if (frac >= 0.99) {
         this.clearNarrationTimer();
         this.scheduleAutoEnd(2400);

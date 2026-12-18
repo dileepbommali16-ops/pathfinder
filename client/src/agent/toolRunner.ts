@@ -507,6 +507,17 @@ function tryProfileNumberIntent(clean: string, navigateFn?: (path: string) => vo
 
 const IMPROVE_CHANCES_RX =
   /\bshow\s+me\s+how\b[^.?!]{0,40}?\bimprove\s+my\s+(?:placement\s+)?(?:chances?|odds|probability|readiness)\b/;
+// "Improve my chances at poker / of winning the lottery" is not placement advice; an explicit
+// placement word ("placement", "job", "internship", "company", ...) still keeps the intent.
+const NON_PLACEMENT_CHANCES_RX =
+  /\b(?:poker|blackjack|roulette|casino|lottery|lotto|jackpot|raffle|gambl\w*|bet|bets|betting|wager\w*|games?|gaming|match|tournament|chess|cricket|football|sports?|fantasy|dating|date|tinder)\b/;
+const PLACEMENT_SUBJECT_RX =
+  /\b(?:placements?|placed|jobs?|intern\w*|interviews?|hired|hiring|offers?|company|companies|campus|careers?|roles?|recruit\w*)\b/;
+
+function isPlacementImproveChancesRequest(clean: string): boolean {
+  if (!IMPROVE_CHANCES_RX.test(clean)) return false;
+  return !NON_PLACEMENT_CHANCES_RX.test(clean) || PLACEMENT_SUBJECT_RX.test(clean);
+}
 
 const CLIENT_TAB_INTENTS: Array<{ route: string; patterns: RegExp[] }> = [
   { route: "focus_on_das", patterns: [/\bfocus\s+on\s+das\b/, /\bhide\s+dashboard\b/] },
@@ -792,7 +803,7 @@ function runClientAutomationIntent(
 
   // "Show me how you would improve my chances (for Amazon)" -> open the What-If simulator, which
   // shows which profile change raises the placement probability most; the model then gives the advice.
-  if (IMPROVE_CHANCES_RX.test(clean)) {
+  if (isPlacementImproveChancesRequest(clean)) {
     executeWebsiteControl({ action: "navigate", route: "projects" }, navigateFn);
     noteClientAction(
       "Opened Slide 04 What-If & GitHub Proof: move the sliders to see which change raises your placement probability most."
