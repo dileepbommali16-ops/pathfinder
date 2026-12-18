@@ -47,7 +47,7 @@
 - **Result they get**: An ATS score out of 100 with line-by-line rewrite suggestions that highlight business and engineering impact.
 
 ### 8. Branches and Courses (Branch Intelligence)
-- **What it does**: A comparative intelligence module benchmarking placement rates, core hiring companies, and top technical roles across 9 engineering branches (CSE, IT, AIML, CSD, ECE, EEE, Mech, Civil, Cyber Security).
+- **What it does**: A comparative intelligence module benchmarking placement rates, core hiring companies, and top technical roles across 9 engineering branches (CSE, IT, AIML, CSD, CSM, ECE, EEE, Mech, Civil).
 - **How a student uses it**: Students switch between branch tabs to compare average packages, placed percentages, and industry recruiting sectors.
 - **Result they get**: Contextual clarity on how their specific discipline compares across dataset benchmarks.
 
@@ -116,7 +116,7 @@
 ---
 
 ## 5. Honest Data Disclosure
-- **Synthetic Placement Dataset**: 972-record synthetic placement dataset, generated to demonstrate the pipeline (`data/placement_records.csv`), mapped across 9 engineering disciplines (CSE, IT, AIML, CSD, ECE, EEE, Mech, Civil, Cyber Security) for 2024–2026 (324 rows per year, 108 per branch) — not real placement records.
+- **Synthetic Placement Dataset**: 972-record synthetic placement dataset, generated to demonstrate the pipeline (`data/placement_records.csv`), mapped across 9 engineering disciplines (CSE, IT, AIML, CSD, CSM, ECE, EEE, Mech, Civil) for 2024–2026 (324 rows per year, 108 per branch) — not real placement records.
 - **Estimate Disclaimer**: All predictions, readiness percentages, and salary tier forecasts are statistical estimations for self-improvement and preparation, not guarantees of employment.
 
 ---
@@ -133,7 +133,7 @@
 ## 7. 10 Frequently Asked Questions (FAQs)
 
 ### Q1: Is a high readiness score a guarantee of getting placed?
-**Answer**: No. The readiness score is a statistical probability based on historical criteria. Real placement depends on your live coding performance, company test cutoffs, interview performance, and current job market demand.
+**Answer**: No. The readiness score is a demo estimate from a model trained on a 972-record synthetic dataset (5-fold cross-validation accuracy 87.8%, a dataset-level baseline), not on historical placement records. Real placement depends on your live coding performance, company test cutoffs, interview performance, and current job market demand.
 
 ### Q2: How is the placement probability score calculated?
 **Answer**: It computes a hybrid score blending a cross-validated Random Forest score on the 972-record synthetic placement dataset (5 numeric features: `cgpa`, `backlogs`, `internships`, `communication_score`, `coding_score` — 35% weight) with an evidence rubric (65% weight checking projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, and target role).

@@ -158,6 +158,17 @@ describe("DAS agent control fixes (guest QA)", () => {
     expect(eventsOf("pathfinder:agent-action").at(-1)?.detail?.args?.canonicalTab).toBe("profile");
   });
 
+  it("'show me how you would improve my chances' opens the What-If simulator", () => {
+    expect(tryExecuteClientAutomationIntent("Show me how you would improve my chances for Amazon")).toBe(true);
+    expect(eventsOf("pathfinder:agent-action").at(-1)?.detail?.args?.canonicalTab).toBe("projects");
+    expect(getRecentClientActionReply()).toContain("What-If");
+    const projectNavs = () =>
+      eventsOf("pathfinder:agent-action").filter((e) => e.detail?.args?.canonicalTab === "projects").length;
+    const before = projectNavs();
+    tryExecuteClientAutomationIntent("show me how to improve my resume");
+    expect(projectNavs()).toBe(before);
+  });
+
   it("analyze my resume asks for a paste when empty and clicks Generate when text exists", () => {
     const textArea = new FakeTextArea();
     const button = new FakeButton();

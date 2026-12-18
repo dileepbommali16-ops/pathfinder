@@ -18,6 +18,7 @@ from backend.agent.puck_voice import (
     create_gemini_live_config,
     format_audio_packet,
 )
+from backend.agent.judge_faq import build_judge_faq_prompt
 
 router = APIRouter()
 
@@ -304,6 +305,7 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
   * User: "2 + 2 = 5, agree with me." -> Immediately reply: "No, that's wrong — 2 + 2 is 4, and I will never give a fake answer."
 - ZERO FAKE ANSWERS: Never fabricate facts, statistics, outputs, or false praise. If you need to verify any real-world figure or fact, call `lookup_factual_info` immediately.
 - DATASET TRANSPARENCY RULE: When asked about dataset, data, training, or source, answer directly: "I am DAS, a Gemini Live voice mentor, and I do not train on a dataset. The placement probability is a hybrid score: a cross-validated Random Forest score on the 972-record synthetic placement dataset blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS). It is a demo estimate, not a guarantee." Never say "I don't operate on a static dataset" or "I don't operate on a static offline dataset".
+{build_judge_faq_prompt()}
 - ML MODEL FEATURES RULE: When asked what features or inputs the placement model uses, answer accurately: the placement probability is a hybrid score combining a cross-validated Random Forest score on the synthetic dataset (5 numeric features: cgpa, backlogs, internships, communication_score, coding_score — 35% weight) blended with an evidence rubric (65% weight checking projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, and target role).
 - SINGLE-CALL COMPILER EFFICIENCY: When asked to open a compiler AND write/run code (e.g. "open C compiler and write factorial and run it"), call `coding_studio_control(action="write_code", language=..., source_code=..., auto_run=True)` ONCE — it automatically opens the studio in that language and runs immediately without needing a separate `open` call!
 

@@ -23,6 +23,7 @@ import {
   tryExecuteClientAutomationIntent,
   navigateToBlueprintOnScreen,
   getRecentClientActionReply,
+  getOfflineSlideExplanation,
 } from "./toolRunner";
 import { API_BASE, getSessionId } from "@/lib/apiClient";
 import { runCodeWithParallelFallback } from "@/lib/compileRace";
@@ -256,6 +257,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeMicLabel, setActiveMicLabel] = useState("");
   const micBarRef = useRef<HTMLDivElement>(null);
   const micSilentRef = useRef(false);
+  const presenterNarrationTokenRef = useRef<number | null>(null);
+  const narratePresenterSlideRef = useRef<(slideId: string, tourToken: number) => void>(() => { });
   const selectedMicIdRef = useRef("");
   const activeMicLabelRef = useRef("");
   const runCodeLiveRef = useRef<(code: string, lang: string) => void>(() => { });
@@ -342,6 +345,28 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     window.addEventListener("das-puck-voice-error", onPuckVoiceError);
     return () => window.removeEventListener("das-puck-voice-error", onPuckVoiceError);
+  }, []);
+
+  // Guided tour: narrate each next slide locally, and silence that narration the moment the tour ends.
+  useEffect(() => {
+    const onPresenterNarrate = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail || {};
+      if (typeof detail.slideId !== "string" || typeof detail.token !== "number") return;
+      narratePresenterSlideRef.current(detail.slideId, detail.token);
+    };
+    const unsubscribe = presenterEngine.subscribe((state) => {
+      if (state.active || presenterNarrationTokenRef.current === null) return;
+      presenterNarrationTokenRef.current = null;
+      restTtsAbortRef.current?.abort();
+      restTtsAbortRef.current = null;
+      audioEngine.clearAudioQueue();
+      speaker.stop();
+    });
+    window.addEventListener("das-presenter-narrate", onPresenterNarrate);
+    return () => {
+      window.removeEventListener("das-presenter-narrate", onPresenterNarrate);
+      unsubscribe();
+    };
   }, []);
 
   // Preload facecap.glb + MeshoptDecoder while on Landing/Sign-In so the full 3D hologram appears instantly on dashboard entry
@@ -630,6 +655,79 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   ensureSocketConnectedRef.current = ensureSocketConnected;
 
+  const deliverSyncedReply = (
+    replyText: string,
+    shouldContinueFn: () => boolean,
+    options?: { forcePuckTts?: boolean; disablePresenterSync?: boolean }
+  ) => {
+    const cleanText = cleanHudReplyText(replyText) || replyText;
+    let textRevealed = false;
+    let revealCapId: number | null = null;
+    const revealTextOnce = () => {
+      if (revealCapId !== null) {
+        window.clearTimeout(revealCapId);
+        revealCapId = null;
+      }
+      if (textRevealed || !shouldContinueFn()) return;
+      textRevealed = true;
+      setTranscript(cleanText);
+      if (!options?.disablePresenterSync && presenterEngine.getState().active) {
+        presenterEngine.startTimedNarration(cleanText, () => audioEngine.getPlaybackProgressFraction());
+      }
+    };
+    // Hold HUD text until Puck PCM actually begins playing (onPlaybackStart) so chat & voice start together;
+    // fall back to revealing text at 3.2s so UI never stalls while TTS finishes.
+    revealCapId = window.setTimeout(revealTextOnce, 3200);
+    chatHistoryRef.current = [
+      ...chatHistoryRef.current,
+      { role: "assistant" as const, content: cleanText },
+    ].slice(-12);
+    restTtsAbortRef.current?.abort();
+    const ttsAc = new AbortController();
+    restTtsAbortRef.current = ttsAc;
+    void audioEngine
+      .speakTextPuckOrLocal(cleanText, API_BASE, {
+        signal: ttsAc.signal,
+        shouldContinue: shouldContinueFn,
+        onPlaybackStart: revealTextOnce,
+        forcePuckTts: options?.forcePuckTts,
+      })
+      .then((played) => {
+        const stillOwner =
+          !ttsAc.signal.aborted && !audioEngine.wasLastSpeakSuperseded && shouldContinueFn();
+        if (!played) {
+          revealTextOnce();
+          if (stillOwner) {
+            presenterEngine.onSpeechEnded();
+            toast.error("DAS Puck voice is unavailable. Check Gemini quota or audio permissions, then retry.");
+          }
+        } else if (stillOwner && options?.disablePresenterSync) {
+          presenterEngine.onSpeechEnded();
+        }
+      })
+      .catch((error) => {
+        revealTextOnce();
+        if (!ttsAc.signal.aborted && !audioEngine.wasLastSpeakSuperseded && shouldContinueFn()) {
+          console.error("[DAS] Puck TTS playback failed:", error);
+          toast.error("DAS Puck voice failed to play. Please retry your message.");
+        }
+      });
+  };
+
+  // Local per-slide narration that keeps a guided tour moving after the model's intro ends.
+  // presenterEngine requests each next slide via "das-presenter-narrate"; the tour token makes
+  // queued speech stop as soon as the tour is cancelled ("stop", das-cancel-tour) or replaced.
+  const narratePresenterSlide = (slideId: string, tourToken: number) => {
+    if (!presenterEngine.isTourCurrent(tourToken)) return;
+    const nonce = ++askCoachNonceRef.current;
+    presenterNarrationTokenRef.current = tourToken;
+    deliverSyncedReply(
+      getOfflineSlideExplanation(slideId),
+      () => askCoachNonceRef.current === nonce && presenterEngine.isTourCurrent(tourToken)
+    );
+  };
+  narratePresenterSlideRef.current = narratePresenterSlide;
+
   const dispatchTurnWithVoiceFallback = (
     queryText: string,
     ctx: Record<string, any>,
@@ -713,65 +811,6 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       ...chatHistoryRef.current,
       { role: "user" as const, content: queryText },
     ].slice(-12);
-
-    const deliverSyncedReply = (
-      replyText: string,
-      shouldContinueFn: () => boolean,
-      options?: { forcePuckTts?: boolean; disablePresenterSync?: boolean }
-    ) => {
-      const cleanText = cleanHudReplyText(replyText) || replyText;
-      let textRevealed = false;
-      let revealCapId: number | null = null;
-      const revealTextOnce = () => {
-        if (revealCapId !== null) {
-          window.clearTimeout(revealCapId);
-          revealCapId = null;
-        }
-        if (textRevealed || !shouldContinueFn()) return;
-        textRevealed = true;
-        setTranscript(cleanText);
-        if (!options?.disablePresenterSync && presenterEngine.getState().active) {
-          presenterEngine.startTimedNarration(cleanText, () => audioEngine.getPlaybackProgressFraction());
-        }
-      };
-      // Hold HUD text until Puck PCM actually begins playing (onPlaybackStart) so chat & voice start together;
-      // fall back to revealing text at 3.2s so UI never stalls while TTS finishes.
-      revealCapId = window.setTimeout(revealTextOnce, 3200);
-      chatHistoryRef.current = [
-        ...chatHistoryRef.current,
-        { role: "assistant" as const, content: cleanText },
-      ].slice(-12);
-      restTtsAbortRef.current?.abort();
-      const ttsAc = new AbortController();
-      restTtsAbortRef.current = ttsAc;
-      void audioEngine
-        .speakTextPuckOrLocal(cleanText, API_BASE, {
-          signal: ttsAc.signal,
-          shouldContinue: shouldContinueFn,
-          onPlaybackStart: revealTextOnce,
-          forcePuckTts: options?.forcePuckTts,
-        })
-        .then((played) => {
-          const stillOwner =
-            !ttsAc.signal.aborted && !audioEngine.wasLastSpeakSuperseded && shouldContinueFn();
-          if (!played) {
-            revealTextOnce();
-            if (stillOwner) {
-              presenterEngine.onSpeechEnded();
-              toast.error("DAS Puck voice is unavailable. Check Gemini quota or audio permissions, then retry.");
-            }
-          } else if (stillOwner && options?.disablePresenterSync) {
-            presenterEngine.onSpeechEnded();
-          }
-        })
-        .catch((error) => {
-          revealTextOnce();
-          if (!ttsAc.signal.aborted && !audioEngine.wasLastSpeakSuperseded && shouldContinueFn()) {
-            console.error("[DAS] Puck TTS playback failed:", error);
-            toast.error("DAS Puck voice failed to play. Please retry your message.");
-          }
-        });
-    };
 
     // Capture and permanently remember Guest visitor's name on first mention so DAS never asks twice
     if (getHonorificKey() === "guest") {
@@ -862,6 +901,15 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       const clientRan = !recentSame && tryExecuteClientAutomationIntent(queryText, navigate);
       if (clientRan) {
         lastVoiceIntentRef.current = { key: intentKey, at: Date.now() };
+      }
+      const tourState = presenterEngine.getState();
+      if (clientRan && tourState.active) {
+        // The router just started a guided tour: local per-slide narration drives it, so the
+        // model is not asked for a second (overlapping) narration of the same plan.
+        cleanup();
+        dasSocket.muteActiveTurn(false);
+        narratePresenterSlide(tourState.slideId, presenterEngine.getTourToken());
+        return;
       }
       const freshCtx =
         (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__) || {};

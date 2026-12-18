@@ -199,6 +199,7 @@ class LivePresenterEngine {
   private autoEndTimer: number | null = null;
   private fallbackTimers: number[] = [];
   private narrationTimer: number | null = null;
+  private tourToken = 0;
 
   public getState(): PresenterState {
     return { ...this.state };
@@ -311,9 +312,11 @@ class LivePresenterEngine {
 
     this.clearFallbackTimers();
     this.clearNarrationTimer();
+    this.clearAutoEndTimer();
     this.clearSpotlight();
 
     this.plannedSlides = cleanSlides;
+    this.tourToken += 1;
     this.speechDrivenSlideCount = 0;
     this.lastProcessedLen = 0;
     this.lastHighlightedKey = "";
@@ -474,11 +477,16 @@ class LivePresenterEngine {
     }, 180);
   }
 
+  private clearAutoEndTimer() {
+    if (this.autoEndTimer !== null && typeof window !== "undefined") {
+      window.clearTimeout(this.autoEndTimer);
+      this.autoEndTimer = null;
+    }
+  }
+
   private scheduleAutoEnd(delayMs = 1800) {
     if (typeof window === "undefined") return;
-    if (this.autoEndTimer !== null) {
-      window.clearTimeout(this.autoEndTimer);
-    }
+    this.clearAutoEndTimer();
     this.autoEndTimer = window.setTimeout(() => {
       this.autoEndTimer = null;
       if (this.narrationTimer !== null || audioEngine.isSpeaking()) {
@@ -486,8 +494,39 @@ class LivePresenterEngine {
         this.scheduleAutoEnd(1200);
         return;
       }
-      this.stop();
+      this.advanceOrEnd();
     }, delayMs);
+  }
+
+  /** Identifies the running tour so queued narration can detect that it was cancelled or replaced. */
+  public getTourToken(): number {
+    return this.tourToken;
+  }
+
+  public isTourCurrent(token: number): boolean {
+    return this.state.active && token === this.tourToken;
+  }
+
+  private getNextPlannedSlide(): string | undefined {
+    const idx = this.plannedSlides.indexOf(this.state.slideId);
+    return idx >= 0 ? this.plannedSlides[idx + 1] : undefined;
+  }
+
+  /**
+   * Called once the current narration has fully drained. While planned slides remain, open the
+   * next one and ask the HUD to narrate it (das-presenter-narrate); after the last slide, end.
+   * Each step strictly moves forward through a finite plan, so the tour cannot loop.
+   */
+  private advanceOrEnd() {
+    const next = this.state.active ? this.getNextPlannedSlide() : undefined;
+    if (!next || typeof window === "undefined") {
+      this.stop();
+      return;
+    }
+    this.switchPresenterSlide(next, false);
+    window.dispatchEvent(
+      new CustomEvent("das-presenter-narrate", { detail: { slideId: next, token: this.tourToken } })
+    );
   }
 
   public onSpeechEnded() {
@@ -499,11 +538,9 @@ class LivePresenterEngine {
     this.clearFallbackTimers();
     this.clearNarrationTimer();
     this.clearSpotlight();
-    if (this.autoEndTimer !== null && typeof window !== "undefined") {
-      window.clearTimeout(this.autoEndTimer);
-      this.autoEndTimer = null;
-    }
+    this.clearAutoEndTimer();
     this.plannedSlides = [];
+    this.tourToken += 1;
     this.speechDrivenSlideCount = 0;
     this.lastProcessedLen = 0;
     this.lastHighlightedKey = "";

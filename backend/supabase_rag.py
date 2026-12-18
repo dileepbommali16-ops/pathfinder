@@ -19,6 +19,8 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+from backend.agent.judge_faq import build_judge_faq_prompt
+
 logger = logging.getLogger("pathfinder.supabase_rag")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -340,19 +342,22 @@ async def build_rag_system_prompt(
         else "You are DAS. Top 3 RAG Context:\n{rag_top_3}"
     )
 
-    prompt = template.format(
-        branch=branch,
-        cgpa=prof.get("cgpa", 7.8),
-        backlogs=prof.get("backlogs", 0),
-        coding=prof.get("coding", 7),
-        target_role=prof.get("target_role", "Software Development Engineer (SDE)"),
-        readiness=prof.get("readiness", "78%"),
-        active_tab=active_tab,
-        rag_top_3=rag_block,
-    )
+    fields = {
+        "branch": branch,
+        "cgpa": prof.get("cgpa", 7.8),
+        "backlogs": prof.get("backlogs", 0),
+        "coding": prof.get("coding", 7),
+        "target_role": prof.get("target_role", "Software Development Engineer (SDE)"),
+        "readiness": prof.get("readiness", "78%"),
+        "active_tab": active_tab,
+        "judge_faq": build_judge_faq_prompt(),
+    }
 
-    # Enforce strict < 2000 tokens cap (~7600 chars max)
+    # Enforce strict < 2000 tokens cap (~7600 chars max). RAG matches absorb the trimming so the
+    # fixed instructions (judge FAQ, slide map, website action tags) are never cut off.
     max_chars = (MAX_SYSTEM_PROMPT_TOKENS - 100) * 4
+    rag_budget = max(0, max_chars - len(template.format(rag_top_3="", **fields)))
+    prompt = template.format(rag_top_3=rag_block[:rag_budget], **fields)
     if len(prompt) > max_chars:
         prompt = prompt[:max_chars]
 

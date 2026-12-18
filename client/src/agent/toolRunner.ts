@@ -505,6 +505,9 @@ function tryProfileNumberIntent(clean: string, navigateFn?: (path: string) => vo
   return true;
 }
 
+const IMPROVE_CHANCES_RX =
+  /\bshow\s+me\s+how\b[^.?!]{0,40}?\bimprove\s+my\s+(?:placement\s+)?(?:chances?|odds|probability|readiness)\b/;
+
 const CLIENT_TAB_INTENTS: Array<{ route: string; patterns: RegExp[] }> = [
   { route: "focus_on_das", patterns: [/\bfocus\s+on\s+das\b/, /\bhide\s+dashboard\b/] },
   { route: "show_dashboard", patterns: [/\bshow\s+(?:the\s+)?dashboard\b/, /\bexit\s+focus\b/, /\bdashboard\s+ki\s+vellu\b/] },
@@ -784,6 +787,16 @@ function runClientAutomationIntent(
   }
   if (requestedSlides.length === 1) {
     executeWebsiteControl({ action: "navigate", route: requestedSlides[0] }, navigateFn);
+    return true;
+  }
+
+  // "Show me how you would improve my chances (for Amazon)" -> open the What-If simulator, which
+  // shows which profile change raises the placement probability most; the model then gives the advice.
+  if (IMPROVE_CHANCES_RX.test(clean)) {
+    executeWebsiteControl({ action: "navigate", route: "projects" }, navigateFn);
+    noteClientAction(
+      "Opened Slide 04 What-If & GitHub Proof: move the sliders to see which change raises your placement probability most."
+    );
     return true;
   }
 

@@ -33,6 +33,7 @@ from backend.data_service import (
     execute_data_tool,
     get_projects
 )
+from backend.agent.judge_faq import build_judge_faq_prompt
 
 logger = logging.getLogger("pathfinder.gemini")
 
@@ -412,13 +413,18 @@ def load_system_instruction() -> str:
     prompt_file = BACKEND_DIR / "prompts" / "career_coach_system.txt"
     guide = load_pathfinder_guide()
     catalog = get_compact_project_catalog()
+    judge_faq = build_judge_faq_prompt()
     if prompt_file.exists():
         try:
             raw = prompt_file.read_text(encoding="utf-8").strip()
-            return raw.replace("{{PATHFINDER_KNOWLEDGE}}", guide).replace("{{PROJECT_CATALOG}}", catalog)
+            return (
+                raw.replace("{{PATHFINDER_KNOWLEDGE}}", guide)
+                .replace("{{PROJECT_CATALOG}}", catalog)
+                .replace("{{JUDGE_FAQ}}", judge_faq)
+            )
         except Exception as e:
             logger.warning(f"Error loading system prompt file: {e}")
-    return f"{SYSTEM_INSTRUCTION}\n\n=== PATHFINDER PLATFORM KNOWLEDGE ===\n{guide}\n\n{catalog}"
+    return f"{SYSTEM_INSTRUCTION}\n\n{judge_faq}\n\n=== PATHFINDER PLATFORM KNOWLEDGE ===\n{guide}\n\n{catalog}"
 
 
 def get_compact_project_catalog() -> str:
@@ -1254,7 +1260,7 @@ SAVED CANDIDATE PROFILE:
             sys_instruction += f"\n\n{site_ctx}"
     else:
         sys_instruction = (
-            f"{SYSTEM_INSTRUCTION}\n\n"
+            f"{SYSTEM_INSTRUCTION}\n\n{build_judge_faq_prompt()}\n\n"
             "PLATFORM CONTEXT: Pathfinder 2.0 by Bommali Dileep (B.Tech CSE Data Science, DR RVR NRI DEEMED TO BE UNIVERSITY, Pothavarappadu, Agiripalli). "
             "If the question asks about real-world facts, science, geography, history, math, or logic, answer truthfully and concisely, and immediately correct any wrong user assumption."
         )

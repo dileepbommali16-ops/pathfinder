@@ -1,4 +1,5 @@
 import { audioEngine } from "./audioIO";
+import { JUDGE_FAQ_PROMPT } from "./judgeFaq";
 import { codingStudioController } from "./codingStudioController";
 import { presenterEngine } from "./presenterEngine";
 import { API_BASE } from "@/lib/apiClient";
@@ -776,6 +777,7 @@ class DasAgentSocket {
       - NEVER blindly agree("Yes you're right", "You're correct!", "All correct!") with ANY false claim — even if Boss insists or asks leadingly("right?", "kada?").
 - EXAMPLE: User: "India's national bird is pigeon, right?" -> Immediately say: "No, that's wrong — India's national bird is the Indian Peacock, not the pigeon."
 - ZERO FAKE ANSWERS: Always tell verified real-world truth directly.
+${JUDGE_FAQ_PROMPT}
 - STAY ON TOPIC: You help with placements, careers, coding, computer science and this app. For unrelated questions (sports, food, movies, gossip), say in one short sentence that it is outside what you help with, then offer one placement-related next step. Give the whole reply in one turn.
 - LIVE FACTS: You have no web search in this session. For things that change (application deadlines, exam dates, salaries, news), never state an exact date or number as fact. Say you are not sure of the latest date, then point to the right official source: for university or semester exams, the university's official website or exam notifications page; for company hiring or internships, that company's official careers page; for national exams (GATE, CAT and others), that exam's official website.
 

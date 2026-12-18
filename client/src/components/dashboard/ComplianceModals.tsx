@@ -64,7 +64,7 @@ export const ComplianceModal: React.FC<ComplianceModalProps> = ({ isOpen, onClos
                 </h3>
                 <p>
                   This platform uses a 972-record synthetic placement dataset, generated to demonstrate
-                  the pipeline, across 9 engineering departments with anonymized records.
+                  the pipeline, across 9 engineering departments; it contains no real student records.
                 </p>
               </section>
 
