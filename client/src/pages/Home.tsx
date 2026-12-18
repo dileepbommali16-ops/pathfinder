@@ -815,18 +815,19 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     if (typeof window !== "undefined") {
       try {
         const url = new URL(window.location.href);
-        const currentTab = url.searchParams.get("tab");
-        // Keep interview aliases so a reload reopens the same workspace.
-        const keepsInterviewAlias =
-          activeTab === "interview" &&
-          (currentTab === "mock-interview" || currentTab === "defense" || currentTab === "viva");
-        if (currentTab !== activeTab && !keepsInterviewAlias) {
-          url.searchParams.set("tab", activeTab);
+        // The interview tab writes its open workspace, so a reload reopens it.
+        let urlTab: string = activeTab;
+        if (activeTab === "interview" && interviewWorkspace === "mock") {
+          urlTab = interviewMode === "defense" ? "defense" : "mock-interview";
+        }
+        if (url.searchParams.get("tab") !== urlTab) {
+          url.searchParams.set("tab", urlTab);
           window.history.replaceState({}, "", `${url.pathname}?${url.searchParams.toString()}`);
         }
       } catch { }
     }
-  }, [activeTab, isAuthenticated, authView]);
+  }, [activeTab, isAuthenticated, authView, interviewWorkspace, interviewMode]);
+
 
   // Authentication session expiration listener (401 token revocation)
   useEffect(() => {
@@ -1322,7 +1323,9 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         email: user.email,
         onboardingCompleted: true,
       };
-      immediateIsDemo = false;
+      // Keep a sample draft marked as demo; a personal draft stays non-demo.
+      immediateIsDemo =
+        localStorage.getItem(DEMO_FLAG_KEY) === "1" || isDemoSampleProfile(matchedLocalDraft as StudentProfileState);
     } else {
       immediateProfile = {
         ...DEFAULT_STUDENT_PROFILE,
