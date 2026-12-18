@@ -8,6 +8,7 @@ import {
   extractGuestIntroducedName,
 } from "@/lib/auth";
 import {
+  getRecentClientActionReply,
   executeWebsiteControl,
   WebsiteControlArgs,
   navigateToBlueprintOnScreen,
@@ -1804,7 +1805,11 @@ CORE AUTONOMOUS CAPABILITIES:
         this.connectTimeoutTimer = null;
       }
       if (e.reason && e.code !== 1012 && !/refreshing live session/i.test(e.reason)) {
-        this.savedOnTranscript?.(`Connection: ${e.reason}`);
+        // Never surface raw upstream close reasons; prefer the confirmation of an on-screen action that already ran.
+        console.warn("[DAS] Live socket closed:", e.code, e.reason);
+        this.savedOnTranscript?.(
+          getRecentClientActionReply() || `Reconnecting live voice, ${this.roleHonorific}. You can keep typing.`
+        );
       }
 
       // Only cool down Direct Google Live if initial handshake failed or protocol/auth rejected (1008/1007/1002).

@@ -202,7 +202,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
   // Central DAS + Gemini Live Agent Automation Listeners
   useEffect(() => {
-    const mapToValidTab = (rawTab: string): { tab: TabId; scrollId?: string } => {
+    const mapToValidTab = (rawTab: string, fallbackTab?: string): { tab: TabId; scrollId?: string } => {
       const normalized = rawTab.toLowerCase().trim();
       const tabMap: Record<string, { tab: TabId; scrollId?: string }> = {
         overview: { tab: "overview" },
@@ -245,7 +245,8 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         "progress-journey": { tab: "progress" },
         "skill-gap": { tab: "overview", scrollId: "career-skill-gap" },
       };
-      return tabMap[normalized] || { tab: "overview" };
+      const fallback = String(fallbackTab || "").toLowerCase().trim();
+      return tabMap[normalized] || tabMap[fallback] || { tab: "overview" };
     };
 
     const scrollToElement = (target?: string) => {
@@ -416,7 +417,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         } else if (rawNormalized === "interview" || rawNormalized === "coding-arena" || rawNormalized === "live-coding") {
           setInterviewWorkspace("coding");
         }
-        const mapped = mapToValidTab(String(args.tabName));
+        const mapped = mapToValidTab(String(args.tabName), args.canonicalTab);
         setActiveTab(mapped.tab);
         setFocusOnDas(false);
         scrollToElement(mapped.scrollId);

@@ -22,6 +22,7 @@ import {
   CodeTaskPayload,
   tryExecuteClientAutomationIntent,
   navigateToBlueprintOnScreen,
+  getRecentClientActionReply,
 } from "./toolRunner";
 import { API_BASE, getSessionId } from "@/lib/apiClient";
 import { runCodeWithParallelFallback } from "@/lib/compileRace";
@@ -38,6 +39,7 @@ import {
   normalizeQueryForMatch,
   HonorificKey,
 } from "@/lib/auth";
+import { isPlaceholderCandidateName } from "@/types/profile";
 import { toast } from "sonner";
 import {
   AudioLines,
@@ -149,13 +151,31 @@ function getExactCapabilitiesReply(roleKey: HonorificKey): string {
   );
 }
 
+/** Name on the guest's stored profile/session ("Guest Student" for a plain guest login). */
+function getStoredGuestProfileName(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const draft = JSON.parse(localStorage.getItem("pathfinder_profile_draft") || "{}");
+    return String(draft?.fullName || localStorage.getItem("userName") || "").trim();
+  } catch {
+    // Blocked storage or a corrupt draft simply means no stored name is known.
+    return "";
+  }
+}
+
 function getExactHiReply(roleKey: HonorificKey, greetCount: number): string {
   if (roleKey === "guest") {
-    const savedName = getRememberedGuestName();
+    const storedName = getStoredGuestProfileName();
+    const savedName =
+      getRememberedGuestName() || (isPlaceholderCandidateName(storedName) ? "" : storedName);
     if (savedName) {
       return greetCount <= 0
         ? `Hi ${savedName}! What can I do for you?`
         : `Hi ${savedName}, I'm right here!`;
+    }
+    if (storedName) {
+      // Known guest session ("Guest Student"): greet without asking for a name.
+      return greetCount <= 0 ? "Hi! What can I do for you?" : "Hi there, I'm right here!";
     }
     return greetCount <= 0
       ? "Hi! What can I do for you? May I know your name?"
@@ -845,7 +865,13 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       const freshCtx =
         (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__) || {};
-      ctx = { ...ctx, ...freshCtx, ...(clientRan ? { clientActionExecuted: true } : {}) };
+      ctx = {
+        ...ctx,
+        ...freshCtx,
+        ...(clientRan
+          ? { clientActionExecuted: true, clientActionResult: getRecentClientActionReply() }
+          : {}),
+      };
       if (dasSocket.isSocketConnected) {
         dasSocket.sendPageContext(ctx);
       }
@@ -1920,7 +1946,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   id="das-bottom-hud"
                   data-das-ignore="true"
                   data-state={agentStage}
-                  className={`fixed bottom-3 left-1/2 -translate-x-1/2 z-50 w-[94%] sm:w-[84%] max-w-lg rounded-2xl border bg-[#09090B]/95 backdrop-blur-md px-3 py-1.5 shadow-2xl flex flex-col gap-1 transition-colors duration-200 ${isSpeaking ? "border-white/[0.24]" : "border-white/[0.12]"
+                  className={`fixed bottom-3 left-1/2 -translate-x-1/2 z-[130] w-[94%] sm:w-[84%] max-w-lg rounded-2xl border bg-[#09090B]/95 backdrop-blur-md px-3 py-1.5 shadow-2xl flex flex-col gap-1 transition-colors duration-200 ${isSpeaking ? "border-white/[0.24]" : "border-white/[0.12]"
                     }`}
                 >
                   <div className="flex items-center justify-between text-[11px] px-0.5">

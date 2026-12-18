@@ -40,23 +40,23 @@ const SLIDE_SPEECH_CUES: Array<{ id: string; pattern: RegExp }> = [
   },
   {
     id: "resume",
-    pattern: /\b(?:slide\s*(?:0?2|two|second)\b|jd\s*(?:and|&)\s*resume\s+lab|ats\s+resume\s+studio)\b/i,
+    pattern: /\b(?:slide\s*(?:0?2|two|second)\b|jd\s*(?:and|&)\s*resume\s+lab|ats\s+resume\s+studio|resume\s+lab)\b/i,
   },
   {
     id: "interview",
-    pattern: /\b(?:slide\s*(?:0?3|three|third)\b|coding\s*(?:and|&)\s*viva\s+arena|live\s+coding\s*(?:and|&)\s*viva)\b/i,
+    pattern: /\b(?:slide\s*(?:0?3|three|third)\b|coding\s*(?:and|&)\s*viva\s+arena|live\s+coding\s*(?:and|&)\s*viva|(?:coding|viva)\s+arena)\b/i,
   },
   {
     id: "projects",
-    pattern: /\b(?:slide\s*(?:0?4|four|fourth)\b|what[\s-]*if\s*(?:and|&)\s*github\s+proof|counterfactual\s+ml\s+sliders)\b/i,
+    pattern: /\b(?:slide\s*(?:0?4|four|fourth)\b|what[\s-]*if|github\s+proof|counterfactual\s+ml\s+sliders)\b/i,
   },
   {
     id: "analytics",
-    pattern: /\b(?:slide\s*(?:0?5|five|fifth)\b|dataset\s*(?:and|&)\s*roadmap|972[\s-]*record\s+synthetic)\b/i,
+    pattern: /\b(?:slide\s*(?:0?5|five|fifth)\b|dataset|roadmap|972[\s-]*record\s+synthetic)\b/i,
   },
   {
     id: "progress",
-    pattern: /\b(?:slide\s*(?:0?6|six|sixth)\b|my\s+progress\s+journey|slide\s+six)\b/i,
+    pattern: /\b(?:slide\s*(?:0?6|six|sixth)\b|my\s+progress|slide\s+six)\b/i,
   },
   {
     id: "profile",
@@ -407,18 +407,18 @@ class LivePresenterEngine {
     }
 
     // 1. Detect explicit slide transitions in the newly spoken phrase (only inside active Presenter Mode)
-    for (const cue of SLIDE_SPEECH_CUES) {
-      if (cue.pattern.test(recentWindow)) {
-        const currentPlanIndex = this.plannedSlides.indexOf(this.state.slideId);
-        const nextPlannedSlide =
-          currentPlanIndex >= 0 ? this.plannedSlides[currentPlanIndex + 1] : undefined;
-        const allowSwitch = this.plannedSlides.length === 0 || cue.id === nextPlannedSlide;
-        if (allowSwitch && cue.id !== activeSlide) {
-          this.switchPresenterSlide(cue.id, true);
-          activeSlide = cue.id;
-        }
-        break;
-      }
+    // Short slide names ("Resume Lab", "What-If") also count, but only the NEXT planned slide may open.
+    const currentPlanIndex = this.plannedSlides.indexOf(this.state.slideId);
+    const nextPlannedSlide =
+      currentPlanIndex >= 0 ? this.plannedSlides[currentPlanIndex + 1] : undefined;
+    const slideCue = SLIDE_SPEECH_CUES.find(
+      (cue) =>
+        (this.plannedSlides.length === 0 || cue.id === nextPlannedSlide) &&
+        cue.pattern.test(recentWindow)
+    );
+    if (slideCue && slideCue.id !== activeSlide) {
+      this.switchPresenterSlide(slideCue.id, true);
+      activeSlide = slideCue.id;
     }
 
     // 2. Detect live section / card spotlights on the active slide (or open compiler)

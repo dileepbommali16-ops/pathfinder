@@ -40,6 +40,40 @@ if (typeof window !== "undefined" && !(window as any).__THREE_CLOCK_WARN_FILTERE
   };
 }
 
+/**
+ * Lightweight 2D hologram face shown when WebGL is unavailable (headless browsers, blocked GPU),
+ * so DAS still has a visible, state-aware face instead of a bare dot.
+ */
+const Avatar2DFallback: React.FC<{ state: AvatarState; isListening: boolean }> = ({ state, isListening }) => {
+  const speaking = state === "speaking";
+  const active = speaking || isListening || state === "thinking";
+  return (
+    <div
+      role="img"
+      aria-label="DAS AI avatar"
+      data-das-avatar-fallback="2d"
+      data-state={state}
+      className="flex h-full w-full items-center justify-center"
+    >
+      <svg
+        viewBox="0 0 200 240"
+        className={`h-[min(46vh,46vw)] w-auto drop-shadow-[0_0_24px_rgba(91,192,222,0.35)] ${active ? "animate-pulse" : ""}`}
+        fill="none"
+        stroke="#5BC0DE"
+        strokeWidth={2}
+      >
+        <path d="M100 18c-42 0-68 32-68 78 0 52 30 96 68 96s68-44 68-96c0-46-26-78-68-78Z" fill="rgba(91,192,222,0.08)" />
+        <path d="M58 92q14-10 28 0M114 92q14-10 28 0" strokeLinecap="round" />
+        <ellipse cx="72" cy="104" rx="9" ry={state === "thinking" ? 3 : 6} fill="#5BC0DE" />
+        <ellipse cx="128" cy="104" rx="9" ry={state === "thinking" ? 3 : 6} fill="#5BC0DE" />
+        <path d="M100 112v26l-8 6" strokeLinecap="round" strokeLinejoin="round" />
+        <ellipse cx="100" cy="160" rx="18" ry={speaking ? 9 : 2.5} fill="rgba(91,192,222,0.25)" />
+        <path d="M60 196c10 14 24 22 40 22s30-8 40-22M30 240c6-22 26-34 50-38M170 240c-6-22-26-34-50-38" strokeLinecap="round" />
+      </svg>
+    </div>
+  );
+};
+
 export const Avatar3D: React.FC<Avatar3DProps> = React.memo(({
   state = "idle",
   isListening = false,
@@ -72,16 +106,7 @@ export const Avatar3D: React.FC<Avatar3DProps> = React.memo(({
       className={`fixed inset-0 pointer-events-none z-[1] flex items-center justify-center opacity-100 select-none ${className}`}
       style={style}
     >
-      <SafeWebGLGuard
-        fallback={
-          <div
-            aria-label="AI Avatar"
-            className="flex h-full w-full items-center justify-center rounded-full border border-[#5BC0DE]/30 bg-gradient-to-br from-[#5BC0DE]/15 to-slate-950"
-          >
-            <span className="h-3 w-3 animate-pulse rounded-full bg-[#5BC0DE]" />
-          </div>
-        }
-      >
+      <SafeWebGLGuard fallback={<Avatar2DFallback state={state} isListening={isListening} />}>
         <Canvas
           camera={{ position: [0, 0.04, 4.15], fov: 42 }}
           dpr={isCompactDevice ? [1, 1.25] : [1, 1.5]}

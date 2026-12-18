@@ -179,6 +179,10 @@ const CANONICAL_TAB_MAP: Record<string, string> = {
   journey: "progress",
   profile: "profile",
   settings: "profile",
+  "profile-settings": "profile",
+  "profile-and-settings": "profile",
+  "profile-&-settings": "profile",
+  "project-defense": "interview",
   branches: "branches",
 };
 
@@ -257,6 +261,12 @@ const FULL_TOUR_PATTERNS = [
   /\banni\s+slid\w*\b/,
   /\bprathi\s+slid\w*\b/,
   /\b(?:explain|walk through|show|go through|present) all (?:the )?(?:(?:6|six) )?slides?\b/,
+  /\b(?:whole|entire|full) (?:website|site|app|dashboard)\b/,
+  /\bslide by slide\b/,
+  /\bgive (?:me )?(?:a )?tour\b/,
+  /\btour of (?:the |this )?(?:website|site|app|dashboard)\b/,
+  /\bwalk me through (?:the |this )?(?:website|site|app|dashboard|pathfinder|everything)\b/,
+  /\bexplain (?:the |this )?(?:website|site|app|pathfinder)\b/,
 ];
 
 export function extractRequestedSlides(rawText: string): string[] {
@@ -336,7 +346,7 @@ function goToTab(tabRaw: string, navigate?: (path: string) => void) {
   });
   emitCustomEvent("pathfinder:agent-action", {
     toolName: "navigate_dashboard_tab",
-    args: { tabName: rawSlug },
+    args: { tabName: rawSlug, canonicalTab: tab },
   });
 
   if (navigate) navigate(`/?tab=${encodeURIComponent(tab)}`);
@@ -349,6 +359,150 @@ function goToTab(tabRaw: string, navigate?: (path: string) => void) {
     }
   }
   return { status: "navigated", ok: true, navigated: true, explain: `Switched to ${aliasLabel}` };
+}
+
+/* ------------------------------------------------------------------ */
+/* Client action confirmations & delayed DOM helpers                  */
+/* ------------------------------------------------------------------ */
+const DEFAULT_CLIENT_ACTION_REPLY = "Done on screen. What would you like next?";
+let lastClientAction: { reply: string; at: number } | null = null;
+
+function noteClientAction(reply: string) {
+  lastClientAction = { reply, at: Date.now() };
+}
+
+/** Short local confirmation for the latest client-side action (empty when none ran recently). */
+export function getRecentClientActionReply(maxAgeMs = 15000): string {
+  if (!lastClientAction || Date.now() - lastClientAction.at > maxAgeMs) return "";
+  return lastClientAction.reply;
+}
+
+function currentActiveTab(): string {
+  return (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__?.activeTab) || "overview";
+}
+
+/** Runs `act` once `selector` is rendered (a tab mounts asynchronously after navigation). */
+function whenElement<T extends HTMLElement>(selector: string, act: (el: T) => void, attempts = 12) {
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+  const el = document.querySelector<T>(selector);
+  if (el) {
+    act(el);
+  } else if (attempts > 0) {
+    window.setTimeout(() => whenElement(selector, act, attempts - 1), 150);
+  }
+}
+
+const WHAT_IF_SLIDER_IDS: Record<string, string> = {
+  cgpa: "whatif-slider-cgpa",
+  coding: "whatif-slider-coding-index-dsa-",
+  communication: "whatif-slider-communication-viva",
+  internships: "whatif-slider-internships",
+  backlogs: "whatif-slider-active-backlogs",
+};
+
+function isWhatIfSimulatorVisible(): boolean {
+  return typeof document !== "undefined" && Boolean(document.getElementById(WHAT_IF_SLIDER_IDS.cgpa));
+}
+
+/** Moves a What-If simulator slider (never the saved profile) so the simulated probability recomputes. */
+function setWhatIfSlider(field: string, value: number) {
+  const id = WHAT_IF_SLIDER_IDS[field];
+  if (!id) return null;
+  whenElement<HTMLInputElement>(`#${id}`, (el) => {
+    flash(el);
+    setNativeValue(el, String(value));
+  });
+  const explain = `Set the What-If ${field} slider to ${value}. Your saved profile is unchanged.`;
+  noteClientAction(explain);
+  return { status: "simulated", ok: true, field, value, savedProfileChanged: false, explain };
+}
+
+const RESUME_TEXT_SELECTOR = "#resume-raw-text-input";
+const RESUME_ANALYZE_SELECTOR = '[data-agent-id="analyze-resume-btn"]';
+
+function resumeHasInput(): boolean {
+  if (typeof document === "undefined") return false;
+  const text = document.querySelector<HTMLTextAreaElement>(RESUME_TEXT_SELECTOR)?.value.trim();
+  const files = document.querySelector<HTMLInputElement>("#resume-pdf-upload")?.files;
+  return Boolean(text) || Boolean(files && files.length > 0);
+}
+
+function analyzeResumeOnScreen(navigateFn?: (path: string) => void) {
+  const ready = resumeHasInput();
+  executeWebsiteControl({ action: "navigate", route: "resume" }, navigateFn);
+  whenElement<HTMLTextAreaElement>(RESUME_TEXT_SELECTOR, (textArea) => {
+    const btn = document.querySelector<HTMLButtonElement>(RESUME_ANALYZE_SELECTOR);
+    if (btn && !btn.disabled) {
+      realClick(btn);
+    } else {
+      textArea.scrollIntoView({ block: "center", behavior: "smooth" });
+      flash(textArea);
+      textArea.focus();
+    }
+  });
+  noteClientAction(
+    ready
+      ? "Running the ATS resume analysis now. Results appear in the Resume Lab in about 30 seconds."
+      : "I opened the Resume Lab. Please paste your resume text in the box or upload a PDF, then say analyze my resume."
+  );
+}
+
+function verifyGitHubOnScreen(username: string, navigateFn?: (path: string) => void) {
+  executeWebsiteControl({ action: "navigate", route: "projects" }, navigateFn);
+  whenElement<HTMLInputElement>("#github-proof-username", (input) => {
+    setNativeValue(input, username);
+    // Let React commit the new value before the form submit handler reads it.
+    window.setTimeout(() => {
+      const submit = input.form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (submit) realClick(submit);
+    }, 80);
+  });
+  noteClientAction(`Verifying GitHub user ${username} in the GitHub Proof audit now.`);
+}
+
+const INTERVIEW_WORKSPACE_INTENTS: Array<{ tab: "defense" | "mock-interview"; pattern: RegExp }> = [
+  { tab: "mock-interview", pattern: /\bcompany\s*(?:and|&)\s*project\s+defen[cs]e\b/ },
+  { tab: "defense", pattern: /\b(?:project|viva|star)\s+defen[cs]e\b/ },
+  { tab: "mock-interview", pattern: /\b(?:company\s+)?mock\s+interviews?(?:\s+workspace)?\b/ },
+];
+const OPEN_VERB_RX = /\b(?:open|go\s+to|show|start|launch|switch\s+to|take\s+me\s+to)\b/;
+const GITHUB_VERIFY_RX =
+  /\b(?:verify|check|audit)\s+(?:my\s+)?github\s+(?:(?:user(?:name)?|account|profile)\s+)?(?!(?:proof|audit|repos?|profile|account|username)\b)([a-z\d][a-z\d-]{0,38})\b/i;
+
+function tryInterviewWorkspaceIntent(clean: string): boolean {
+  if (!OPEN_VERB_RX.test(clean)) return false;
+  const hit = INTERVIEW_WORKSPACE_INTENTS.find((intent) => intent.pattern.test(clean));
+  if (!hit) return false;
+  emitCustomEvent("das-navigate", { tab: hit.tab });
+  syncLivePageContext({ activeTab: "interview", tabTitle: "03 Coding & Viva Arena" });
+  noteClientAction(
+    hit.tab === "defense"
+      ? "Opened Company & Project Defense in project-defense mode."
+      : "Opened the Company & Project Defense mock interview workspace."
+  );
+  return true;
+}
+
+const PROFILE_NUMBER_RX =
+  /\b(?:set|change|update|make)(?: my)? (cgpa|backlogs?|internships?)(?: (?:to|as) | *= *| )(\d+(?:\.\d+)?)\b/;
+
+function tryProfileNumberIntent(clean: string, navigateFn?: (path: string) => void): boolean {
+  const match = clean.match(PROFILE_NUMBER_RX);
+  if (!match) return false;
+  const rawField = match[1];
+  const field = rawField === "cgpa" || rawField.endsWith("s") ? rawField : `${rawField}s`;
+  const parsed = Number.parseFloat(match[2]);
+  const value = field === "cgpa" ? Math.min(10, Math.max(0, parsed)) : Math.trunc(parsed);
+  const wantsWhatIf = /\b(?:what[\s-]?if|simulat\w*)\b/.test(clean);
+  if (wantsWhatIf || isWhatIfSimulatorVisible()) {
+    if (currentActiveTab() !== "projects") {
+      executeWebsiteControl({ action: "navigate", route: "projects" }, navigateFn);
+    }
+    setWhatIfSlider(field, value);
+  } else {
+    emitCustomEvent("das-update-profile", { field, value });
+  }
+  return true;
 }
 
 const CLIENT_TAB_INTENTS: Array<{ route: string; patterns: RegExp[] }> = [
@@ -474,30 +628,29 @@ export function tryExecuteClientAutomationIntent(
   rawQuery: string,
   navigateFn?: (path: string) => void
 ): boolean {
+  const before = lastClientAction;
+  const handled = runClientAutomationIntent(rawQuery, navigateFn);
+  if (handled && lastClientAction === before) noteClientAction(DEFAULT_CLIENT_ACTION_REPLY);
+  return handled;
+}
+
+function runClientAutomationIntent(
+  rawQuery: string,
+  navigateFn?: (path: string) => void
+): boolean {
   const clean = norm(rawQuery);
   if (!clean) return false;
-  const cgpaMatch = clean.match(
-    /\b(?:set|change|update|make)(?: my)? cgpa(?: (?:to|as) | *= *| )(\d+(?:\.\d+)?)\b/
-  );
-  if (cgpaMatch) {
-    const val = Math.min(10, Math.max(0, Number.parseFloat(cgpaMatch[1])));
-    emitCustomEvent("das-update-profile", { field: "cgpa", value: val });
+  if (tryProfileNumberIntent(clean, navigateFn)) return true;
+  if (/\b(?:analy[sz]e|scan|check|review|audit)\s+(?:my\s+|the\s+)?(?:resume|cv)\b/.test(clean)) {
+    analyzeResumeOnScreen(navigateFn);
     return true;
   }
-  const backlogsMatch = clean.match(
-    /\b(?:set|change|update|make)(?: my)? backlogs?(?: (?:to|as) | *= *| )(\d+)\b/
-  );
-  if (backlogsMatch) {
-    emitCustomEvent("das-update-profile", { field: "backlogs", value: Number.parseInt(backlogsMatch[1], 10) });
+  const githubMatch = rawQuery.match(GITHUB_VERIFY_RX);
+  if (githubMatch) {
+    verifyGitHubOnScreen(githubMatch[1], navigateFn);
     return true;
   }
-  const internshipsMatch = clean.match(
-    /\b(?:set|change|update|make)(?: my)? internships?(?: (?:to|as) | *= *| )(\d+)\b/
-  );
-  if (internshipsMatch) {
-    emitCustomEvent("das-update-profile", { field: "internships", value: Number.parseInt(internshipsMatch[1], 10) });
-    return true;
-  }
+  if (tryInterviewWorkspaceIntent(clean)) return true;
   const branchMatch = clean.match(
     /\b(?:set|change|update|switch)\s+(?:my\s+)?branch\s+(?:to\s+)?(cse|ece|eee|mech|mechanical|civil|it|aiml|csm|csd|iot|other)\b/
   );
@@ -517,6 +670,7 @@ export function tryExecuteClientAutomationIntent(
   }
   if (/\b(?:open|show|export)\s+(?:one[\s-]?page|1[\s-]?page)\s+resume\b/.test(clean)) {
     emitCustomEvent("das-open-resume-builder");
+    noteClientAction("Opened your one-page ATS resume. Press Back or Esc to return to the dashboard.");
     return true;
   }
   if (/\b(?:scroll\s+down|kindaki\s+scroll|kindiki\s+vellu)\b/.test(clean)) {
@@ -834,6 +988,10 @@ export function runTool(
       case "update_student_profile": {
         const field = String(args.field || "").trim();
         const value = args.value;
+        const numeric = Number(value);
+        if (isWhatIfSimulatorVisible() && WHAT_IF_SLIDER_IDS[field] && Number.isFinite(numeric)) {
+          return setWhatIfSlider(field, numeric)!;
+        }
         if (typeof window !== "undefined" && field && value !== undefined) {
           window.dispatchEvent(
             new CustomEvent("das-update-profile", { detail: { field, value } })
@@ -962,8 +1120,7 @@ export function executeWebsiteControl(
     act === "first_slide" ||
     act === "last_slide"
   ) {
-    const currentTab =
-      (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__?.activeTab) || "overview";
+    const currentTab = currentActiveTab();
     const curIdx = Math.max(
       0,
       WORKSPACE_SLIDE_ORDER.indexOf(currentTab as (typeof WORKSPACE_SLIDE_ORDER)[number])
