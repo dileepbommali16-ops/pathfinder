@@ -598,11 +598,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     try {
       const saved = localStorage.getItem("pathfinder_profile_draft");
       if (saved) {
-        const parsed = JSON.parse(saved);
-        return (
-          (parsed?.email || "").toLowerCase() === "guest@pathfinder.ai" &&
-          !isProfileUnconfigured(parsed)
-        );
+        return isDemoSampleProfile(JSON.parse(saved));
       }
       const userRaw = localStorage.getItem("pathfinder_user");
       if (!userRaw) return true;
