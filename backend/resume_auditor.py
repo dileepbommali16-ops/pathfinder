@@ -390,62 +390,106 @@ def _build_bullet_rewrites(detected_projects: List[str], toy_only: bool, low: st
     return items
 
 
+
 # Each technology maps to one canonical name, so aliases (sklearn / scikit-learn)
-# count as the same tool. Ambiguous words (spark, lambda, react, s3) only count
-# when the text around them shows they are the technology.
-_TECH_PATTERNS = {
-    "fastapi": r"\bfastapi\b",
-    "flask": r"\bflask\b",
-    "django": r"\bdjango\b",
-    "docker": r"\bdocker\b",
-    "kubernetes": r"\b(?:kubernetes|k8s)\b",
-    "aws": r"\b(?:aws|amazon web services)\b",
-    "azure": r"\bazure\b",
-    "gcp": r"\b(?:gcp|google cloud)\b",
-    "scikit-learn": r"\b(?:scikit[- ]learn|sklearn)\b",
-    "tensorflow": r"\btensorflow\b",
-    "pytorch": r"\bpytorch\b",
-    "react": r"\b(?:react\.?js|react\s+(?:native|app|frontend|ui|components?|hooks|router)\b|(?:with|using|in|on)\s+react(?=\s*(?:[,.;:)/]|$)|\s+and\b))",
-    "node.js": r"\bnode\.?js\b",
-    "express.js": r"\b(?:express\.?js|express\s+(?:api|server|backend|framework|routes?))\b",
-    "postgresql": r"\bpostgres(?:ql)?\b",
-    "mongodb": r"\bmongo(?:db)?\b",
-    "redis": r"\bredis\b",
-    "kafka": r"\bkafka\b",
-    "spark": r"\b(?:apache\s+spark|pyspark|spark\s+(?:sql|streaming|mllib|cluster|jobs?|dataframes?))\b",
-    "ecs": r"\b(?:aws\s+)?ecs\b",
-    "lambda": r"\b(?:aws\s+lambda|lambda\s+functions?)\b",
-    "ec2": r"\bec2\b",
-    "s3": r"\b(?:aws\s+s3|amazon\s+s3|s3\s+buckets?)\b",
+# count as the same tool. Ambiguous words (react, express, spark, lambda, s3) only
+# count when the text shows they are the technology: a framework form (react.js),
+# a tech phrase (react app), a "with/using X" mention, or an item in a skills list.
+_LIST_SEP = r"[,/|:;•·]"
+
+
+def _listed(word: str) -> str:
+    """A bare tool name written as one item of a list: 'Python, React, Express'."""
+    return rf"(?:^|{_LIST_SEP}|\band\b)\s*{word}\s*(?={_LIST_SEP}|$|\s+and\b)"
+
+
+def _used_with(word: str) -> str:
+    """A bare tool name after 'with/using/in/on' that ends the phrase: 'built with React,'."""
+    return rf"\b(?:with|using|in|on)\s+{word}(?=\s*(?:[,.;:)/]|$)|\s+and\b)"
+
+
+_TECH_PATTERNS: dict[str, tuple[str, ...]] = {
+    "fastapi": (r"\bfastapi\b",),
+    "flask": (r"\bflask\b",),
+    "django": (r"\bdjango\b",),
+    "docker": (r"\bdocker\b",),
+    "kubernetes": (r"\b(?:kubernetes|k8s)\b",),
+    "aws": (r"\b(?:aws|amazon web services)\b",),
+    "azure": (r"\bazure\b",),
+    "gcp": (r"\b(?:gcp|google cloud)\b",),
+    "scikit-learn": (r"\b(?:scikit[- ]learn|sklearn)\b",),
+    "tensorflow": (r"\btensorflow\b",),
+    "pytorch": (r"\bpytorch\b",),
+    "react": (
+        r"\breact(?:\.js|js)\b",
+        r"\breact\s+(?:native|app|frontend|ui|components?|hooks|router)\b",
+        _used_with("react"),
+        _listed("react"),
+    ),
+    "node.js": (r"\bnode(?:\.js|js)\b",),
+    "express.js": (
+        r"\bexpress(?:\.js|js)\b",
+        r"\bexpress\s+(?:api|server|backend|framework|routes?)\b",
+        _used_with("express"),
+        _listed("express"),
+    ),
+    "postgresql": (r"\bpostgres(?:ql)?\b",),
+    "mongodb": (r"\bmongo(?:db)?\b",),
+    "redis": (r"\bredis\b",),
+    "kafka": (r"\bkafka\b",),
+    "spark": (
+        r"\b(?:apache\s+spark|pyspark)\b",
+        r"\bspark\s+(?:sql|streaming|mllib|cluster|jobs?|dataframes?)\b",
+        _listed("spark"),
+    ),
+    "ecs": (r"\becs\b",),
+    "lambda": (r"\b(?:aws\s+lambda|lambda\s+functions?)\b", _listed("lambda")),
+    "ec2": (r"\bec2\b",),
+    "s3": (r"\b(?:aws\s+s3|amazon\s+s3|s3\s+buckets?)\b", _listed("s3")),
 }
 
+_TECH_REGEXES: dict[str, tuple[re.Pattern[str], ...]] = {
+    name: tuple(re.compile(p, re.IGNORECASE | re.MULTILINE) for p in patterns)
+    for name, patterns in _TECH_PATTERNS.items()
+}
+_NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+_WORD_RE = re.compile(r"[a-z0-9]+")
 
-def _tech_in(text: str) -> set:
-    low = (text or "").lower()
-    return {name for name, pattern in _TECH_PATTERNS.items() if re.search(pattern, low)}
+
+def _tech_in(text: str) -> set[str]:
+    """Canonical names of the technologies the text clearly mentions."""
+    body = text or ""
+    return {name for name, regexes in _TECH_REGEXES.items() if any(r.search(body) for r in regexes)}
 
 
 def _norm_words(text: str) -> str:
-    return " ".join(re.findall(r"[a-z0-9]+", (text or "").lower()))
+    return " ".join(_WORD_RE.findall((text or "").lower()))
 
 
-def _drop_invented_numbers(items: Optional[List[Any]], resume_text: str = "") -> List[Any]:
+def _rewrite_field(rw: Any, field: str) -> str:
+    value = rw.get(field) if isinstance(rw, dict) else getattr(rw, field, "")
+    return value or ""
+
+
+def _drop_invented_numbers(items: list[Any] | None, resume_text: str = "") -> list[Any]:
     """Keep only AI rewrites whose 'before' is really in the resume and whose
     'after' adds no new numbers and no tools the resume does not mention."""
-    resume_norm = _norm_words(resume_text)
+    resume_norm = f" {_norm_words(resume_text)} "
     resume_tools = _tech_in(resume_text)
-    kept: List[Any] = []
+    kept: list[Any] = []
     for rw in items or []:
-        before = (rw.get("before") if isinstance(rw, dict) else getattr(rw, "before", "")) or ""
-        after = (rw.get("after") if isinstance(rw, dict) else getattr(rw, "after", "")) or ""
+        before = _rewrite_field(rw, "before")
+        after = _rewrite_field(rw, "after")
         before_norm = _norm_words(before)
-        if not before_norm or not resume_norm or f" {before_norm} " not in f" {resume_norm} ":
+        if not before_norm or f" {before_norm} " not in resume_norm:
             continue  # 'before' is not grounded in the resume, so it is not evidence
-        new_numbers = set(re.findall(r"\d+(?:\.\d+)?", after)) - set(re.findall(r"\d+(?:\.\d+)?", before))
+        new_numbers = set(_NUMBER_RE.findall(after)) - set(_NUMBER_RE.findall(before))
         new_tools = _tech_in(after) - resume_tools - _tech_in(before)
         if not new_numbers and not new_tools:
             kept.append(rw)
     return kept
+
+
 
 def analyze_resume_deterministically(
     
