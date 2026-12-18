@@ -160,7 +160,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       ) {
         return t as TabId;
       }
-      if (t === "defense" || t === "viva") return "interview";
+      if (t === "defense" || t === "viva" || t === "mock-interview") return "interview";
       if (t === "missions") return "skills";
       if (t === "action") return "overview";
     }
@@ -815,7 +815,12 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     if (typeof window !== "undefined") {
       try {
         const url = new URL(window.location.href);
-        if (url.searchParams.get("tab") !== activeTab) {
+        const currentTab = url.searchParams.get("tab");
+        // Keep interview aliases so a reload reopens the same workspace.
+        const keepsInterviewAlias =
+          activeTab === "interview" &&
+          (currentTab === "mock-interview" || currentTab === "defense" || currentTab === "viva");
+        if (currentTab !== activeTab && !keepsInterviewAlias) {
           url.searchParams.set("tab", activeTab);
           window.history.replaceState({}, "", `${url.pathname}?${url.searchParams.toString()}`);
         }
@@ -1328,11 +1333,11 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         codingProfiles: { github: "", leetcode: "", linkedin: "" },
         onboardingCompleted: true,
       };
-      setIsDemoProfile(immediateIsDemo);
+      immediateIsDemo = true;
     }
 
     setProfile(immediateProfile);
-    setIsDemoProfile(immediateIsDemo);
+    setDemoProfile(immediateIsDemo);
     setActiveTab("overview");
     if (typeof window !== "undefined") {
       try {
@@ -1453,7 +1458,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
             };
             setProfile(mapped);
             localStorage.setItem("pathfinder_profile_draft", JSON.stringify(mapped));
-            setIsDemoProfile(false);
+            setDemoProfile(false);
             void fetchPrediction(mapped);
           }
         }
@@ -1489,7 +1494,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     const profileToSave = { ...updated, email: updated.email || email };
     profileRef.current = profileToSave;
     setProfile(profileToSave);
-    setIsDemoProfile(false);
+    setDemoProfile(false);
     localStorage.setItem("pathfinder_profile_draft", JSON.stringify(profileToSave));
     markStoredUserOnboardingComplete();
 
@@ -2439,7 +2444,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     try {
       localStorage.setItem("pathfinder_profile_draft", JSON.stringify(cleanGuest));
     } catch { }
-    setIsDemoProfile(false);
+    setDemoProfile(false);
     setPrediction(UNCONFIGURED_PREDICTION);
     setActiveTab("profile");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2457,7 +2462,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     try {
       localStorage.setItem("pathfinder_profile_draft", JSON.stringify(sampleGuest));
     } catch { }
-    setIsDemoProfile(true);
+    setDemoProfile(true);
     setPrediction(DEMO_SAMPLE_PREDICTION);
     void fetchPrediction(sampleGuest);
     toast.success("Loaded Demo Profile (Sample).");
