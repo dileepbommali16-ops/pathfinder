@@ -111,6 +111,11 @@ const DEMO_SAMPLE_PREDICTION: {
   },
 };
 
+
+// Remembers that the saved profile started as the demo sample, so the banner
+// survives a reload even after the student edits a few sample fields.
+const DEMO_FLAG_KEY = "pathfinder_profile_is_sample";
+
 function isDemoSampleProfile(p: StudentProfileState | null | undefined): boolean {
   if (!p) return false;
   return (
@@ -596,6 +601,8 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   const [isDemoProfile, setIsDemoProfile] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     try {
+      const flag = localStorage.getItem(DEMO_FLAG_KEY);
+      if (flag === "1" || flag === "0") return flag === "1";
       const saved = localStorage.getItem("pathfinder_profile_draft");
       if (saved) {
         return isDemoSampleProfile(JSON.parse(saved));
@@ -608,6 +615,15 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       return true;
     }
   });
+
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DEMO_FLAG_KEY, isDemoProfile ? "1" : "0");
+    } catch {
+      // Storage can be blocked (private mode); the banner then follows the profile only.
+    }
+  }, [isDemoProfile]);
 
   const [showOnePageResume, setShowOnePageResume] = useState<boolean>(false);
   const [arenaCustomChallenge, setArenaCustomChallenge] = useState<{
@@ -629,7 +645,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   const [interviewWorkspace, setInterviewWorkspace] = useState<"coding" | "mock">(() => {
     if (typeof window !== "undefined") {
       const t = new URLSearchParams(window.location.search).get("tab")?.toLowerCase();
-      if (t === "defense" || t === "viva" || t === "mock-interview") return "mock";
+      if (window.location.pathname.startsWith("/mock-interview")) return "mock";
     }
     return "coding";
   });
@@ -813,6 +829,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       localStorage.removeItem("pathfinder_token");
       localStorage.removeItem("pathfinder_profile");
       localStorage.removeItem("pathfinder_profile_draft");
+      localStorage.removeItem(DEMO_FLAG_KEY);
       localStorage.removeItem("pathfinder_onboarding_draft");
       localStorage.removeItem("pathfinder_backend_profile");
       localStorage.removeItem("pathfinder_session_email");
@@ -1209,10 +1226,12 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         if (prevDraft?.branch) matchedLocalDraft = prevDraft;
       } else {
         localStorage.removeItem("pathfinder_profile_draft");
+        localStorage.removeItem(DEMO_FLAG_KEY);
         localStorage.removeItem("pathfinder_onboarding_draft");
       }
     } catch {
       localStorage.removeItem("pathfinder_profile_draft");
+      localStorage.removeItem(DEMO_FLAG_KEY);
       localStorage.removeItem("pathfinder_onboarding_draft");
     }
     const prevSidEmail = localStorage.getItem("pathfinder_session_email");
