@@ -440,19 +440,20 @@ _TECH_PATTERNS: dict[str, tuple[str, ...]] = {
     "spark": (
         r"\b(?:apache\s+spark|pyspark)\b",
         r"\bspark\s+(?:sql|streaming|mllib|cluster|jobs?|dataframes?)\b",
+        _used_with("spark"),
         _listed("spark"),
     ),
     "ecs": (r"\becs\b",),
-    "lambda": (r"\b(?:aws\s+lambda|lambda\s+functions?)\b", _listed("lambda")),
+    "lambda": (r"\b(?:aws\s+lambda|lambda\s+functions?)\b", _used_with("lambda"), _listed("lambda")),
     "ec2": (r"\bec2\b",),
-    "s3": (r"\b(?:aws\s+s3|amazon\s+s3|s3\s+buckets?)\b", _listed("s3")),
+    "s3": (r"\b(?:aws\s+s3|amazon\s+s3|s3\s+buckets?)\b", _used_with("s3"), _listed("s3")),
 }
 
 _TECH_REGEXES: dict[str, tuple[re.Pattern[str], ...]] = {
     name: tuple(re.compile(p, re.IGNORECASE | re.MULTILINE) for p in patterns)
     for name, patterns in _TECH_PATTERNS.items()
 }
-_NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+_NUMBER_RE = re.compile(r"\b\d+(?:\.\d+)?")  # skips digits inside names like S3, EC2, K8s
 _WORD_RE = re.compile(r"[a-z0-9]+")
 
 
@@ -484,7 +485,7 @@ def _drop_invented_numbers(items: list[Any] | None, resume_text: str = "") -> li
         if not before_norm or f" {before_norm} " not in resume_norm:
             continue  # 'before' is not grounded in the resume, so it is not evidence
         new_numbers = set(_NUMBER_RE.findall(after)) - set(_NUMBER_RE.findall(before))
-        new_tools = _tech_in(after) - resume_tools - _tech_in(before)
+        new_tools = _tech_in(after) - resume_tools
         if not new_numbers and not new_tools:
             kept.append(rw)
     return kept

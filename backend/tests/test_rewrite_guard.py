@@ -38,6 +38,12 @@ class TechDetectionTests(unittest.TestCase):
         self.assertNotIn("spark", _tech_in("The talk sparked interest"))
         self.assertIn("spark", _tech_in("ETL on PySpark"))
 
+    def test_used_with_spark_lambda_s3(self):
+        self.assertIn("spark", _tech_in("Cleaned logs using Spark."))
+        self.assertIn("lambda", _tech_in("Jobs run using Lambda and SQS"))
+        self.assertIn("s3", _tech_in("Reports, 3, stored in S3."))
+        self.assertNotIn("s3", _tech_in("Section 3, page 4"))
+
 
 class RewriteGuardTests(unittest.TestCase):
     def test_keeps_grounded_rewrite_with_placeholders(self):
@@ -56,6 +62,14 @@ class RewriteGuardTests(unittest.TestCase):
         self.assertFalse(_keeps("Built a chat app", "Built a chat app for [N] users"))
         self.assertFalse(_keeps("Processed 100", "Processed 100"))
         self.assertTrue(_keeps("Processed 1000 transactions daily.", "Processed 1000 transactions daily for [N] clients"))
+
+    def test_tool_names_with_digits_are_not_new_numbers(self):
+        resume = "Skills: Python, S3\nStored daily reports for the team"
+        self.assertTrue(_keeps("Stored daily reports for the team", "Stored daily reports in S3 for the team", resume))
+
+    def test_before_fragment_cannot_vouch_for_a_tool(self):
+        resume = "Built a dashboard with react app screens"
+        self.assertFalse(_keeps("dashboard", "dashboard served via FastAPI", resume))
 
     def test_empty_resume_keeps_nothing(self):
         self.assertFalse(_keeps("Iris classifier", "Iris classifier", resume=""))
