@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, startTransition } from "react";
+import React, { useState, useEffect, useRef, useCallback, startTransition } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { DashboardHeader, TabId } from "@/components/dashboard/DashboardHeader";
 import { HeroMetrics } from "@/components/dashboard/HeroMetrics";
@@ -617,13 +617,16 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   });
 
 
-  useEffect(() => {
+  // Logged-in flows set the demo state through this, so the marker is written
+  // even when the state value does not change. Logout only clears it.
+  const setDemoProfile = useCallback((value: boolean) => {
+    setIsDemoProfile(value);
     try {
-      localStorage.setItem(DEMO_FLAG_KEY, isDemoProfile ? "1" : "0");
+      localStorage.setItem(DEMO_FLAG_KEY, value ? "1" : "0");
     } catch {
       // Storage can be blocked (private mode); the banner then follows the profile only.
     }
-  }, [isDemoProfile]);
+  }, []);
 
   const [showOnePageResume, setShowOnePageResume] = useState<boolean>(false);
   const [arenaCustomChallenge, setArenaCustomChallenge] = useState<{
@@ -645,6 +648,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   const [interviewWorkspace, setInterviewWorkspace] = useState<"coding" | "mock">(() => {
     if (typeof window !== "undefined") {
       const t = new URLSearchParams(window.location.search).get("tab")?.toLowerCase();
+      if (t === "defense" || t === "viva" || t === "mock-interview") return "mock";
       if (window.location.pathname.startsWith("/mock-interview")) return "mock";
     }
     return "coding";
@@ -1324,7 +1328,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         codingProfiles: { github: "", leetcode: "", linkedin: "" },
         onboardingCompleted: true,
       };
-      immediateIsDemo = true;
+      setIsDemoProfile(immediateIsDemo);
     }
 
     setProfile(immediateProfile);
@@ -2374,6 +2378,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     localStorage.removeItem("pathfinder_token");
     localStorage.removeItem("pathfinder_profile");
     localStorage.removeItem("pathfinder_profile_draft");
+    localStorage.removeItem(DEMO_FLAG_KEY);
     localStorage.removeItem("pathfinder_onboarding_draft");
     localStorage.removeItem("pathfinder_backend_profile");
     localStorage.removeItem("pathfinder_session_id");
