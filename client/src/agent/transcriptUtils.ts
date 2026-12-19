@@ -121,8 +121,22 @@ export function getEarlierHudTurns(
   currentAgent: string,
   max = 6
 ): HudTurn[] {
-  const shown = new Set([currentUser.trim(), currentAgent.trim()].filter(Boolean));
+  // The live boxes below already show the newest pair; the live text may be longer than the
+  // stored copy while streaming, so match on equal OR prefix instead of exact equality.
+  const same = (a: string, b: string) => {
+    const x = a.trim();
+    const y = b.trim();
+    return Boolean(x && y) && (x === y || x.startsWith(y) || y.startsWith(x));
+  };
   let end = history.length;
-  while (end > 0 && history.length - end < 2 && shown.has(history[end - 1].content.trim())) end--;
+  let hidUser = false;
+  let hidAgent = false;
+  while (end > 0 && (!hidUser || !hidAgent)) {
+    const turn = history[end - 1];
+    if (turn.role === "assistant" && !hidAgent && same(turn.content, currentAgent)) hidAgent = true;
+    else if (turn.role === "user" && !hidUser && same(turn.content, currentUser)) hidUser = true;
+    else break;
+    end--;
+  }
   return history.slice(0, end).filter((t) => t.content.trim()).slice(-max);
 }

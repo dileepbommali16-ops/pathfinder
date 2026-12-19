@@ -199,7 +199,7 @@ export const DAS_LAYOUT: DasLayoutMode = "background";
 // shows through the cards. `?dasLayout=background` (or `?dasFace=fullscreen`) keeps the full-viewport backdrop.
 export type DasFacePlacement = "corner" | "fullscreen";
 const HUD_TRANSIENT_RX = /^(?:\[Interrupted|Mic paused|DAS Ready|Ready —|Online —|Listening|Connecting|DAS Speaking|DAS is reconnecting)/;
-export const DAS_FACE_PLACEMENT: DasFacePlacement = "corner";
+export const DAS_FACE_PLACEMENT: DasFacePlacement = "fullscreen";
 
 function resolveInitialFacePlacement(): DasFacePlacement {
   if (typeof window === "undefined") return DAS_FACE_PLACEMENT;
