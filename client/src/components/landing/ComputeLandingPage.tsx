@@ -386,7 +386,20 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                   </p>
                 </div>
 
-
+                <ul className="divide-y divide-white/[0.07] border-t border-white/[0.07] font-mono text-[11px] text-[#A1A1AA]">
+                  <li className="flex items-center justify-between gap-4 py-3">
+                    <span>Cross-validated Random Forest</span>
+                    <span className="text-[#8A8A92]">120 estimators</span>
+                  </li>
+                  <li className="flex items-center justify-between gap-4 py-3">
+                    <span>Synthetic placement dataset</span>
+                    <span className="text-[#8A8A92]">972 records</span>
+                  </li>
+                  <li className="flex items-center justify-between gap-4 py-3">
+                    <span>Evidence rubric</span>
+                    <span className="text-right text-[#8A8A92]">projects · skills · GitHub · ATS</span>
+                  </li>
+                </ul>
               </div>
             </SpotlightSurface>
 
@@ -425,9 +438,9 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                       />
                     ))}
                   </div>
-                  <div className="rounded-lg border border-white/[0.06] bg-black/50 px-3.5 py-2.5 font-mono text-[11px] text-[#A1A1AA]">
+                  <p className="border-t border-white/[0.07] pt-3 font-mono text-[11px] text-[#A1A1AA]">
                     Sample question: "Walk me through your idempotency strategy at 3,000 RPS."
-                  </div>
+                  </p>
                 </div>
               </div>
             </SpotlightSurface>

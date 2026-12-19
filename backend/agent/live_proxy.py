@@ -105,14 +105,60 @@ _ALL_SLIDES_RE = re.compile(
 )
 
 
+# A length/brevity ask ("in two lines", "briefly", "tl;dr") means a short spoken summary, never the 6-slide tour.
+_BREVITY_RE = re.compile(
+    r"\b(?:in \d{1,3} (?:lines?|sentences?|words?)|(?:one|two|three|1|2|3) (?:lines?|sentences?)|"
+    r"briefly|brief|short|shortly|quick|quickly|summar\w*|tl;?dr)\b"
+)
+# An explicit tour/all-slides ask still starts the tour even when it is phrased "quick".
+_EXPLICIT_TOUR_RE = re.compile(r"\b(?:tour|slide by slide|(?:all|every|each) (?:the )?(?:(?:6|six) )?slides?)\b")
+# Words that mean the user actually asked to move around the website.
+_NAVIGATION_INTENT_RE = re.compile(
+    r"\b(?:open|go to|goto|show|navigate|switch|next|previous|prev|back to|slides?|tour|take me|"
+    r"walk me through|present|demo|scroll|focus|dashboard|chupinchu|vellu)\b"
+)
+_SLIDE_CHANGING_ACTIONS = frozenset(
+    {"navigate", "guided_tour", "front_to_back", "back_to_front", "next_slide", "prev_slide",
+     "previous_slide", "first_slide", "last_slide", "focus_das", "show_dashboard"}
+)
+NAV_NOT_REQUESTED = {"ok": False, "reason": "navigation not requested"}
+DAS_RECONNECTING_MESSAGE = "DAS is reconnecting, one moment…"
+
+
+def _norm_text(text: str | None) -> str:
+    return re.sub(r"\s+", " ", (text or "").strip().lower())
+
+
+def is_brief_summary_request(text: str | None) -> bool:
+    """True when the user asked for a short answer and did not explicitly ask for a tour."""
+    clean = _norm_text(text)
+    return bool(_BREVITY_RE.search(clean)) and not _EXPLICIT_TOUR_RE.search(clean)
+
+
+def is_navigation_request(text: str | None) -> bool:
+    """True when the latest user utterance asks to open, switch, or tour slides."""
+    return bool(_NAVIGATION_INTENT_RE.search(_norm_text(text)))
+
+
+def is_slide_changing_tool_call(fc_name: str, args: dict | None) -> bool:
+    """True for model tool calls that would switch the visible slide or start a tour."""
+    if fc_name in ("navigate_dashboard_tab", "return_to_dashboard"):
+        return True
+    if fc_name not in ("control_website", "navigate_ui"):
+        return False
+    args = args or {}
+    action = str(args.get("action") or "").lower().strip()
+    return action in _SLIDE_CHANGING_ACTIONS or bool(str(args.get("route") or "").strip())
+
+
 def extract_requested_slides(text: str) -> list[str]:
     """Extracts ordered canonical slide IDs for full 6-slide tours or specific slide requests like 'slides 4 and 5'."""
-    clean = re.sub(r"\s+", " ", (text or "").strip().lower())
+    clean = _norm_text(text)
     if not clean:
         return []
 
     if _ALL_SLIDES_RE.search(clean):
-        return list(SLIDE_ORDER)
+        return [] if is_brief_summary_request(clean) else list(SLIDE_ORDER)
 
     if not re.search(r"\bslides?\b", clean):
         return []
@@ -174,7 +220,7 @@ def build_slide_walkthrough_prompt(slides: list[str], user_text: str) -> str:
         return (
             f"LIVE PPT PRESENTER MODE ACTIVE for these {len(valid_slides)} slides in exact order ({', '.join(valid_slides)}): "
             "The UI switches slides and spotlights sections LIVE as you speak! Clearly introduce each slide by number and name "
-            "and walk through its real sections smoothly in 2-3 natural spoken sentences per slide (explaining WHY it matters in real placements). "
+            "and walk through its real sections smoothly in 2-3 natural spoken sentences per slide (explaining WHY it matters in real placements) unless the user set a different length. "
             "NEVER say Slide 04 is Project Blueprints, NEVER mention 28 blueprints, and NEVER mention unrelated slides:\n"
             f"{facts}\n"
             f"User request: {user_text}"
@@ -183,11 +229,23 @@ def build_slide_walkthrough_prompt(slides: list[str], user_text: str) -> str:
     return (
         f"LIVE PPT PRESENTER MODE ACTIVE on `{only_slide}`: "
         "As you speak, clearly walk through the visible sections on this slide top-to-bottom by name so the UI smoothly scrolls "
-        "and spotlights each card LIVE while you explain WHY it matters in real placements (2-4 natural spoken sentences). "
+        "and spotlights each card LIVE while you explain WHY it matters in real placements (2-4 natural spoken sentences unless the user set a different length). "
         "NEVER say Slide 04 is Project Blueprints or mention 28 blueprints:\n"
         f"{facts}\n"
         f"User request: {user_text}"
     )
+
+USER_LENGTH_AND_SCOPE_RULES = (
+    "#00 USER-SET LENGTH OVERRIDES EVERYTHING (TOP PRIORITY): If the user specifies a length "
+    "(N lines, N sentences, N words, 'briefly', 'short', 'quick', 'one line', 'summarize', 'tl;dr'), obey it exactly. "
+    "It overrides every other length or sentence-count rule below, including presenter and tour rules. "
+    "A brief or N-line request about the website is a short spoken summary, NOT a slide tour: do not call guided_tour or switch slides for it.\n"
+    "#00b NAVIGATION ONLY WHEN ASKED: Call control_website, navigate_ui, or navigate_dashboard_tab to change slides ONLY when the user's "
+    "latest message asks to open, go to, show, switch, move next/previous, pick a slide, or take a tour. Otherwise answer without moving the screen.\n"
+    "#00c OFF-TOPIC: For sports, food, movies, celebrity gossip, or entertainment, decline in one short sentence and offer one placement next step. "
+    "Coding, computer science, career, and general technical questions are always in scope.\n"
+)
+
 
 def get_das_system_instruction(role: str, guest_name: str = "") -> str:
     from backend.site_knowledge import get_builder_ecosystem_guide
@@ -221,9 +279,10 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
         "4. KEEP REPLIES COMPLETE & CONCISE: Deliver complete finished sentences smoothly without trailing off or rambling.\n"
         "4b. NATURAL COMPLIMENT & WARMTH RULE: Whenever the user gives short praise or a compliment ('good', 'nice', 'great job', 'awesome', 'super', 'you answer well', 'bhaga chepthunnav', 'thanks'), NEVER reset to a canned greeting like 'Hi Boss! What's up? How can I help you with your dashboard today?'. Reply warmly, naturally, and uniquely like a sharp friend (e.g., thanking them genuinely and offering next practice steps), varying your phrasing every time.\n"
         "5. INTERVIEWER READ-ALOUD ONLY: If any turn starts with `[READ ALOUD VERBATIM ONLY]`, read ONLY the quoted sentence aloud naturally like a technical interviewer asking the candidate. NEVER answer the question, give hints, or add extra words.\n"
-        "6. UNRESTRICTED GENERAL KNOWLEDGE & STRICT ENTITY ACCURACY (CRITICAL MANDATE): "
-        "You have FULL encyclopedic world knowledge (Indian & Andhra Pradesh history, political/public leaders, geography, science, arts, cinema, coding, current affairs). "
-        "NEVER say 'My knowledge is strictly limited to my creator, Dileep, and the PATHFINDER 2.0 platform' or refuse general-world questions! "
+        "6. TOPIC SCOPE & STRICT ENTITY ACCURACY (CRITICAL MANDATE): "
+        "Answer placements, careers, coding, computer science, general technical questions, and factual education questions (history, public leaders, geography, science) accurately. "
+        "For sports, food, movies/cinema, celebrity gossip, or other entertainment, decline in ONE short sentence and steer to one placement next step (for example a mock interview or a resume check). "
+        "NEVER say 'My knowledge is strictly limited to my creator, Dileep, and the PATHFINDER 2.0 platform'. "
         "STRICT ENTITY FIDELITY: Pay exact attention to every person or topic name asked — NEVER confuse or substitute a similar regional/Indian name (for example, do NOT substitute Devineni Nehru when asked about Vangaveeti Mohana Ranga, or vice versa). "
         "If audio sounded noisy or ambiguous, politely ask the user to repeat. Whenever asked about ANY real-world figure, historical event, or factual topic, call `lookup_factual_info` when helpful to verify facts before speaking.\n\n"
         f"{builder_brief}"
@@ -289,7 +348,8 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
 - If they ask 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep." (No need for full name unless specifically asked).
 - COLLEGE NAME & LOCATION MANDATE: Whenever asked about Dileep's college/university or the platform creator's college, ALWAYS state: "DR RVR NRI DEEMED TO BE UNIVERSITY, located at Pothavarappadu, Agiripalli." (NEVER say "Dr. RVR & Dr. NRI")."""
 
-    return f"""#0 STRICT LISTEN -> EXECUTE & LIVE PPT PRESENTER MANDATE (CRITICAL TURN ORDER):
+    return f"""{USER_LENGTH_AND_SCOPE_RULES}
+#0 STRICT LISTEN -> EXECUTE & LIVE PPT PRESENTER MANDATE (CRITICAL TURN ORDER):
 - While the user is speaking, stay strictly in listening mode.
 - DIRECT COMMANDS (e.g. "open C compiler and run factorial", "set CGPA to 8.9", "click Verify"): invoke the tool IMMEDIATELY FIRST with ZERO filler preamble, wait for the real verified `tool_result`, and THEN speak honestly based on the verified outcome.
 - LIVE PPT PRESENTATION / EXPLAIN-WHILE-EXECUTING MODE (e.g. "explain all 6 slides", "present the website", "explain Slide 02", "walk me through this page", "show and explain C loops"): act like a confident human presenting a live PPT!
@@ -650,6 +710,16 @@ live_logger = logging.getLogger("pathfinder.live_proxy")
 _PREWARM_SEM = asyncio.Semaphore(12)
 _GLOBAL_LIVE_GEO_BLOCKED_UNTIL: float = 0.0
 _GLOBAL_REST_GEO_BLOCKED_UNTIL: float = 0.0
+# Fallback calls stop trying more keys/models once this many seconds are spent, so the user is not left waiting.
+_FALLBACK_BUDGET_SEC = 8.0
+_FALLBACK_MIN_ATTEMPT_SEC = 0.75
+_FALLBACK_AUDIO_TIMEOUT_SEC = 6.0
+
+
+def _fallback_attempt_timeout(deadline: float, per_call_cap: float) -> float:
+    """Seconds the next fallback attempt may take, or 0.0 when the budget is spent."""
+    remaining = deadline - time.monotonic()
+    return min(per_call_cap, remaining) if remaining >= _FALLBACK_MIN_ATTEMPT_SEC else 0.0
 _GLOBAL_UNAVAILABLE_LIVE_MODELS: dict[str, float] = {}
 
 
@@ -976,6 +1046,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
         live_output_text_buf: list[str] = []
         live_input_tx_buf: list[str] = []
         last_live_user_text: str | None = None
+        latest_user_utterance = ""
         gemini_turn_active = False
         audio_end_mono = 0.0
         pending_response_until_mono = 0.0
@@ -1248,6 +1319,11 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             active_sess=None,
         ) -> dict:
             args = dict(args or {})
+
+            # Model-initiated slide changes run only when the user actually asked to navigate or tour.
+            if is_slide_changing_tool_call(fc_name, args) and not is_navigation_request(latest_user_utterance):
+                live_logger.info(f"[DAS Nav Guard] blocked {fc_name} action={args.get('action')!r}: navigation not requested")
+                return dict(NAV_NOT_REQUESTED)
 
             if fc_name == "lookup_factual_info":
                 return await _lookup_factual_info_async(str(args.get("query") or ""))
@@ -1607,9 +1683,15 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             contents = list(initial_contents)
             for round_idx in range(3):
                 round_resp = None
+                round_deadline = time.monotonic() + _FALLBACK_BUDGET_SEC
                 for api_key in get_gemini_key_candidates():
+                    if _fallback_attempt_timeout(round_deadline, 4.5) <= 0.0:
+                        break
                     rest_client = genai.Client(http_options={"api_version": "v1beta", "timeout": 12000}, api_key=api_key)
                     for m_name in model_candidates:
+                        attempt_timeout = _fallback_attempt_timeout(round_deadline, 4.5)
+                        if attempt_timeout <= 0.0:
+                            break
                         try:
                             round_resp = await asyncio.wait_for(
                                 asyncio.to_thread(
@@ -1624,7 +1706,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                         max_output_tokens=800,
                                     ),
                                 ),
-                                timeout=4.5,
+                                timeout=attempt_timeout,
                             )
                             if round_resp:
                                 promote_gemini_key(api_key)
@@ -1921,10 +2003,16 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 )
 
                 if not reply_text:
+                    audio_deadline = time.monotonic() + _FALLBACK_BUDGET_SEC
                     for api_key in get_gemini_key_candidates():
+                        if _fallback_attempt_timeout(audio_deadline, _FALLBACK_AUDIO_TIMEOUT_SEC) <= 0.0:
+                            break
                         audio_client = genai.Client(http_options={"api_version": "v1beta", "timeout": 12000}, api_key=api_key)
                         hit_quota = False
                         for model_name in ("gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-flash-latest"):
+                            audio_timeout = _fallback_attempt_timeout(audio_deadline, _FALLBACK_AUDIO_TIMEOUT_SEC)
+                            if audio_timeout <= 0.0:
+                                break
                             try:
                                 resp = await asyncio.wait_for(
                                     asyncio.to_thread(
@@ -1933,7 +2021,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                         contents=[types.Content(role="user", parts=prompt_parts)],
                                         config=types.GenerateContentConfig(temperature=0.4, max_output_tokens=240),
                                     ),
-                                    timeout=12.0,
+                                    timeout=audio_timeout,
                                 )
                                 candidate_txt = (getattr(resp, "text", None) or "").strip()
                                 if candidate_txt:
@@ -2383,7 +2471,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 await close_live_session(active_sess)
 
         async def receive_from_browser():
-            nonlocal audio_turn_open, audio_turn_responded, pending_response_until_mono, pending_user_text, user_role, is_owner, is_guest, guest_name, config, fallback_audio_active, active_client_turn_id, active_turn_task, voice_turn_seq, active_voice_watchdog_task, warmup_task, gemini_turn_active, audio_end_mono, output_tx_in_turn, part_text_in_turn
+            nonlocal audio_turn_open, audio_turn_responded, pending_response_until_mono, pending_user_text, user_role, is_owner, is_guest, guest_name, config, fallback_audio_active, active_client_turn_id, active_turn_task, voice_turn_seq, active_voice_watchdog_task, warmup_task, gemini_turn_active, audio_end_mono, output_tx_in_turn, part_text_in_turn, latest_user_utterance
             try:
                 while True:
                     raw = await websocket.receive_text()
@@ -2621,6 +2709,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     elif msg_type == "text":
                         text = (msg.get("text") or "").strip()
                         if text:
+                            latest_user_utterance = text
                             try:
                                 req_client_turn_id = int(msg.get("client_turn_id") or 0)
                             except Exception:
@@ -2780,7 +2869,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 activity_event.set()
 
         async def receive_from_gemini(active_sess):
-            nonlocal audio_turn_open, audio_turn_responded, pending_text_dispatch_seq, turn_id, completed_turn_id, gemini_turn_active, audio_end_mono, pending_response_until_mono, output_tx_in_turn, part_text_in_turn, pending_user_text, live_quota_cooldown_until, last_live_user_text
+            nonlocal audio_turn_open, audio_turn_responded, pending_text_dispatch_seq, turn_id, completed_turn_id, gemini_turn_active, audio_end_mono, pending_response_until_mono, output_tx_in_turn, part_text_in_turn, pending_user_text, live_quota_cooldown_until, last_live_user_text, latest_user_utterance
             pcm_coalesce_buf = bytearray()
             pcm_coalesce_turn_id = 0
             pcm_coalesce_client_turn_id = 0
@@ -2900,6 +2989,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                     live_input_tx_buf.clear()
                                     if full_voice_tx:
                                         last_live_user_text = full_voice_tx
+                                        latest_user_utterance = full_voice_tx
                                     if user_role == "guest" and full_voice_tx:
                                         _maybe_learn_guest_name(full_voice_tx, awaiting_prompt=True)
                                     voice_req_slides = extract_requested_slides(full_voice_tx)
@@ -3274,8 +3364,8 @@ async def das_multimodal_live_ws(websocket: WebSocket):
     except Exception as e:
         live_logger.exception(f"[DAS Live Proxy Exception] {type(e).__name__}: {e}")
         try:
-            await websocket.send_json({"type": "error", "message": str(e)})
-            await websocket.close(code=1011, reason=str(e)[:100])
+            await websocket.send_json({"type": "error", "message": DAS_RECONNECTING_MESSAGE})
+            await websocket.close(code=1011, reason="DAS reconnecting")
         except Exception:
             pass
     finally:

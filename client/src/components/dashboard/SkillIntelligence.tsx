@@ -317,13 +317,13 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
                 </span>
 
                 <div className="mt-4 grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-[#222226] bg-[#101014] p-3.5">
+                  <div className="border-t border-white/[0.07] pt-3.5">
                     <span className="block text-[10px] text-[#8A8A92]">Placement Rate</span>
                     <span className="mt-1 block font-mono text-xl font-semibold text-[#FAFAFA] tabular-nums">
                       {activeMetric.placementRate}%
                     </span>
                   </div>
-                  <div className="rounded-xl border border-[#222226] bg-[#101014] p-3.5">
+                  <div className="border-t border-white/[0.07] pt-3.5">
                     <span className="block text-[10px] text-[#8A8A92]">Delta vs Baseline</span>
                     <span className="mt-1 block font-mono text-xl font-semibold text-[#FAFAFA] tabular-nums">
                       {activeMetric.rateDeltaVsAverage >= 0

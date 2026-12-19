@@ -1,5 +1,19 @@
 import React, { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { SpotlightSurface } from "@/components/ui/TitaniumPrimitives";
+
+// Staged progress text for the ATS scan, driven by elapsed seconds (the backend
+// call is a single request, so stages are approximate, not server events).
+const ATS_SCAN_STAGES: Array<{ untilSec: number; label: string }> = [
+  { untilSec: 3, label: "Uploading" },
+  { untilSec: 8, label: "Extracting text" },
+  { untilSec: Number.POSITIVE_INFINITY, label: "AI review" },
+];
+
+function atsScanStageLabel(elapsedSec: number): string {
+  const stage = ATS_SCAN_STAGES.find((s) => elapsedSec < s.untilSec) ?? ATS_SCAN_STAGES[ATS_SCAN_STAGES.length - 1];
+  return stage.label;
+}
 
 export interface ResumeScoreBreakdown {
   impact: number;
@@ -75,6 +89,20 @@ export const ResumeStudio: React.FC<ResumeStudioProps> = ({
   const [rawText, setRawText] = useState("");
   const [selectedCompanyName, setSelectedCompanyName] = useState<string>("Deloitte");
   const [applied, setApplied] = useState(false);
+  const [scanElapsedSec, setScanElapsedSec] = useState(0);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setScanElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    setScanElapsedSec(0);
+    const id = window.setInterval(() => {
+      setScanElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [isLoading]);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -234,7 +262,14 @@ export const ResumeStudio: React.FC<ResumeStudioProps> = ({
             disabled={isLoading || (!selectedFile && !rawText.trim())}
             className="pf-btn-primary inline-flex h-11 items-center justify-center rounded-xl px-6 text-xs font-medium active:scale-[0.98] disabled:opacity-45 cursor-pointer"
           >
-            {isLoading ? "Checking your resume... about 30 seconds" : "Generate Tailored ATS Feedback"}
+            {isLoading ? (
+              <span className="inline-flex items-center gap-2" aria-live="polite">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                {atsScanStageLabel(scanElapsedSec)}… {scanElapsedSec}s (about 30s)
+              </span>
+            ) : (
+              "Generate Tailored ATS Feedback"
+            )}
           </button>
         </div>
       </SpotlightSurface>

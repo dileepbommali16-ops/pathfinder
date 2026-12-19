@@ -469,9 +469,9 @@ export const MyProgressJourney: React.FC<MyProgressJourneyProps> = ({
                         {meta?.label || e.type}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm text-[#FAFAFA]">{e.label}</p>
+                        <p className="break-words text-sm text-[#FAFAFA]">{e.label}</p>
                         {e.detail && (
-                          <p className="truncate text-xs text-[#8A8A92]">{e.detail}</p>
+                          <p className="break-words text-xs text-[#8A8A92]">{e.detail}</p>
                         )}
                       </div>
                     </div>

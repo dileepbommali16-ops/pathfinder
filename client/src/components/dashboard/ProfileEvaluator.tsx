@@ -128,7 +128,7 @@ export const ProfileEvaluator: React.FC<ProfileEvaluatorProps> = ({
 
       <div className="relative z-10 mt-6 grid gap-6 md:grid-cols-2">
         {/* Left Column: Sliders */}
-        <div className="space-y-5 rounded-2xl border border-[#000000] bg-[#000000] p-5 backdrop-blur-xl shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
+        <div className="space-y-5">
           <span className="text-xs font-bold uppercase tracking-wider text-[#ffffff]">
             1. Core Academic & Technical Sliders
           </span>
@@ -265,7 +265,7 @@ export const ProfileEvaluator: React.FC<ProfileEvaluatorProps> = ({
         </div>
 
         {/* Right Column: Career Target & Dropdowns */}
-        <div className="flex flex-col justify-between space-y-4 rounded-2xl border border-[#000000] bg-[#000000] p-5 backdrop-blur-xl shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
+        <div className="flex flex-col justify-between space-y-4">
           <div className="space-y-4">
             <span className="text-xs font-bold uppercase tracking-wider text-[#ffffff]">
               2. Career Aspirations & Cohort Mapping

@@ -411,8 +411,7 @@
   line-height: 1.6;
 }
 
-.pathfinder-dashboard .ai-highlight-wine,
-.pathfinder-dashboard .ai-highlight-violet {
+.pathfinder-dashboard .ai-highlight-wine {
   color: #fafafa !important;
   font-weight: 600;
 }
@@ -432,16 +431,14 @@
   color: #a1a1aa !important;
 }
 
-.pathfinder-dashboard .btn-wine,
-.pathfinder-dashboard .btn-violet {
+.pathfinder-dashboard .btn-wine {
   background: #18181b !important;
   color: #fafafa !important;
   border: 1px solid #27272a !important;
   box-shadow: none !important;
 }
 
-.pathfinder-dashboard .btn-wine:hover,
-.pathfinder-dashboard .btn-violet:hover {
+.pathfinder-dashboard .btn-wine:hover {
   background: #27272a !important;
   border-color: #3f3f46 !important;
 }

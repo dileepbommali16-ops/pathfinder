@@ -17,7 +17,12 @@ import {
   runTool,
   CodeTaskPayload,
 } from "./toolRunner";
-import { dedupeLiveTranscript } from "./transcriptUtils";
+import {
+  DAS_RECONNECTING_MESSAGE,
+  NAV_NOT_REQUESTED,
+  dedupeLiveTranscript,
+  shouldBlockModelNavigation,
+} from "./transcriptUtils";
 import { buildDirectScreenContextParts } from "./screenContext";
 
 export type UserHonorificRole = "boss" | "sir" | "madam" | "guest";
@@ -80,6 +85,9 @@ class DasAgentSocket {
   private preConnectAudioQueue: string[] = [];
   private pendingTexts: string[] = [];
   private currentAgentTranscript = "";
+  // Latest user utterance (typed or spoken), used to guard model-initiated slide changes.
+  private lastUserUtterance = "";
+  private userUtteranceOpen = false;
   private isSpeakingTurn = false;
   private awaitingNextTurn = false;
   public isConnected = false;
@@ -98,6 +106,12 @@ class DasAgentSocket {
   private verbatimExpectedText: string | null = null;
   private verbatimTurnSeq = 0;
   private edgeUpgradeObservers = new Set<() => void>();
+
+  private noteUserUtterance(chunk: string, finished: boolean) {
+    if (!this.userUtteranceOpen) this.lastUserUtterance = "";
+    this.lastUserUtterance = `${this.lastUserUtterance}${chunk}`.slice(-400);
+    this.userUtteranceOpen = !finished;
+  }
 
   private failPendingSpeakStart() {
     this.pendingSpeakStartCb = null;
@@ -773,7 +787,8 @@ class DasAgentSocket {
 - If he asks 'Who is your Boss?' or 'Who created you?', answer proudly: "His name is Dileep."
         - NEVER output emojis or markdown symbols.`;
 
-      const systemPrompt = `#1 ABSOLUTE FACTUAL TRUTH & ZERO - SYCOPHANCY MANDATE(HIGHEST PRIORITY):
+      const systemPrompt = `#0 USER-SET LENGTH OVERRIDES EVERYTHING (TOP PRIORITY): If the user specifies a length (N lines, N sentences, N words, "briefly", "short", "quick", "one line", "summarize", "tl;dr"), obey it exactly. It overrides every other length or sentence-count rule below. A brief or N-line ask about the website is a short summary, never a slide tour. Change slides with control_website, navigate_ui, or navigate_dashboard_tab ONLY when the user's latest message asks to open, go to, show, switch, move next/previous, pick a slide, or take a tour.
+#1 ABSOLUTE FACTUAL TRUTH & ZERO - SYCOPHANCY MANDATE(HIGHEST PRIORITY):
       - NEVER blindly agree("Yes you're right", "You're correct!", "All correct!") with ANY false claim — even if Boss insists or asks leadingly("right?", "kada?").
 - EXAMPLE: User: "India's national bird is pigeon, right?" -> Immediately say: "No, that's wrong — India's national bird is the Indian Peacock, not the pigeon."
 - ZERO FAKE ANSWERS: Always tell verified real-world truth directly.
@@ -834,9 +849,10 @@ CORE AUTONOMOUS CAPABILITIES:
 5. RETURN TO YOUR DASHBOARD(DIRECT RESPONSE):
    When asked to return to dashboard or close compiler, immediately reply warmly("Okay ${this.roleHonorific}, returning to your dashboard.") and dismiss any open compiler drawers.
 6. INSTANT RESPONSE, CALM NATURAL PACE(CRITICAL): Begin responding immediately with zero hesitation, but ALWAYS speak in a warm, calm, steady, unhurried human conversational pace(~135 WPM, like a student respectfully saying "I'm fine, sir").NEVER rush, talk fast, sound hyper, or add robotic filler.
-7. UNRESTRICTED GENERAL KNOWLEDGE & STRICT ENTITY ACCURACY(CRITICAL MANDATE):
-- You possess FULL encyclopedic general knowledge(world & Indian history, Andhra Pradesh public leaders & figures, science, culture, cinema, coding, career prep).
-    - NEVER say "My knowledge is strictly limited to my creator, Dileep, and the PATHFINDER 2.0 platform" or refuse general - world questions!
+7. TOPIC SCOPE & STRICT ENTITY ACCURACY(CRITICAL MANDATE):
+- Answer placements, careers, coding, computer science, general technical questions, and factual education questions(world & Indian history, Andhra Pradesh public leaders & figures, science) accurately.
+    - Sports, food, movies, celebrity gossip, and entertainment follow the STAY ON TOPIC rule: decline in one short sentence and offer one placement next step.
+    - NEVER say "My knowledge is strictly limited to my creator, Dileep, and the PATHFINDER 2.0 platform".
   - Pay strict attention to exact person / entity names: NEVER swap or confuse distinct names(for example, do NOT substitute Devineni Nehru when asked about Vangaveeti Mohana Ranga). Answer accurately or ask politely if audio was unclear.
 8. STRICT PUCK VOICE LOCK(ALL ACCOUNTS): Always speak strictly in your locked, deep, warm male 'Puck' voice at a calm, natural speaking speed whether speaking to Boss, Sir, or Madam — never imitate a female voice, never speed up, and never switch voice personas.`;
 
@@ -1189,6 +1205,7 @@ CORE AUTONOMOUS CAPABILITIES:
         }
 
         if (data.type === "transcript" && data.text) {
+          this.userUtteranceOpen = false;
           if (data.geo_blocked) {
             this.upstreamGeoBlockedUntil = Date.now() + 300_000;
           }
@@ -1262,6 +1279,7 @@ CORE AUTONOMOUS CAPABILITIES:
         }
 
         if (data.type === "turn_complete") {
+          this.userUtteranceOpen = false;
           if (data.geo_blocked) {
             this.upstreamGeoBlockedUntil = Date.now() + 300_000;
           }
@@ -1346,6 +1364,7 @@ CORE AUTONOMOUS CAPABILITIES:
               if (saved) this.syncGuestName(saved);
             }
           }
+          this.noteUserUtterance(String(data.text), Boolean(data.finished));
           this.savedOnUserTranscript?.(data.text);
           return;
         }
@@ -1396,7 +1415,8 @@ CORE AUTONOMOUS CAPABILITIES:
           this.clearTurnWatchdog();
           this.isSpeakingTurn = false;
           this.awaitingNextTurn = true;
-          this.savedOnTranscript?.(`Server Error: ${data.message} `);
+          console.warn("[DAS] server error:", data.message);
+          this.savedOnTranscript?.(DAS_RECONNECTING_MESSAGE);
           return;
         }
 
@@ -1420,7 +1440,10 @@ CORE AUTONOMOUS CAPABILITIES:
           };
 
           try {
-            if (data.name === "control_website" || data.name === "navigate_ui") {
+            // Backend-detected intents arrive without call_id; model-initiated slide changes need a navigation ask.
+            if (data.call_id && shouldBlockModelNavigation(data.name, args, this.lastUserUtterance)) {
+              sendToolResult({ ...NAV_NOT_REQUESTED });
+            } else if (data.name === "control_website" || data.name === "navigate_ui") {
               if (args.action === "guided_tour" && typeof window !== "undefined") {
                 const tourSlides = Array.isArray(args.slides) && args.slides.length > 0
                   ? args.slides
@@ -1506,11 +1529,13 @@ CORE AUTONOMOUS CAPABILITIES:
         if (typeof directInputTx === "string" && directInputTx.trim()) {
           this.muteUntilNextSend = false;
           this.hasConversationActivity = true;
+          this.noteUserUtterance(directInputTx, false);
           this.savedOnUserTranscript?.(directInputTx.trim());
         }
 
         const directOutputTx = data.serverContent?.outputTranscription?.text;
         if (typeof directOutputTx === "string" && directOutputTx && !this.muteUntilNextSend && !this.verbatimExpectedText) {
+          this.userUtteranceOpen = false;
           this.clearTurnWatchdog();
           this.notifyAgentResponse();
           this.hasConversationActivity = true;
@@ -1684,8 +1709,11 @@ CORE AUTONOMOUS CAPABILITIES:
             for (const fc of fnCalls) {
               const args = fc.args || {};
               let resultMsg = "Executed successfully.";
+              this.userUtteranceOpen = false;
 
-              if (fc.name === "control_website" || fc.name === "navigate_ui") {
+              if (shouldBlockModelNavigation(fc.name, args, this.lastUserUtterance)) {
+                resultMsg = JSON.stringify(NAV_NOT_REQUESTED);
+              } else if (fc.name === "control_website" || fc.name === "navigate_ui") {
                 if (args.action === "guided_tour" && typeof window !== "undefined") {
                   const tourSlides =
                     Array.isArray(args.slides) && args.slides.length > 0
@@ -2121,6 +2149,8 @@ CORE AUTONOMOUS CAPABILITIES:
 
   public sendTextCommand(text: string) {
     if (!text.trim()) return;
+    this.lastUserUtterance = text.trim();
+    this.userUtteranceOpen = false;
     this.verbatimTurnSeq++;
     this.verbatimExpectedText = null;
     this.failPendingSpeakStart();

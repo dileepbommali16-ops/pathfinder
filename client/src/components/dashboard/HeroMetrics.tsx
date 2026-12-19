@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { getUserRole, getRememberedGuestName } from "@/lib/auth";
 import { AnimatedMetric, SpotlightSurface } from "@/components/ui/TitaniumPrimitives";
@@ -14,8 +14,49 @@ interface HeroMetricsProps {
   coding?: number;
   communication?: number;
   layoutMode?: "background" | "docked";
+  /** Backend base URL; used to read the real 5-fold CV accuracy from /api/health. */
+  apiBase?: string;
   onNavigateTab: (tab: any) => void;
   onAskCoach?: (query: string, originTab?: string, cardContext?: string) => void;
+}
+
+// Reads the dataset-level 5-fold CV accuracy the backend reports on /api/health
+// (ml_service.baseline_accuracy_percent). Returns null until a real figure exists,
+// so no number is ever shown that the backend did not compute.
+function useCvAccuracyPercent(apiBase: string | undefined): number | null {
+  const [percent, setPercent] = useState<number | null>(null);
+  useEffect(() => {
+    if (apiBase === undefined) return;
+    let cancelled = false;
+    let attempts = 0;
+    let timer: number | undefined;
+    const load = async () => {
+      attempts += 1;
+      try {
+        const resp = await fetch(`${apiBase}/api/health`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data: unknown = await resp.json();
+        const ml = (data as { ml_service?: { baseline_accuracy_percent?: unknown } } | null)?.ml_service;
+        const value = ml?.baseline_accuracy_percent;
+        if (typeof value === "number" && Number.isFinite(value)) {
+          if (!cancelled) setPercent(value);
+          return;
+        }
+      } catch {
+        // Backend asleep or unreachable: keep the figure hidden.
+      }
+      // The benchmark is computed in the background after boot; check back a few times.
+      if (!cancelled && attempts < 4) {
+        timer = window.setTimeout(() => void load(), 30000);
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [apiBase]);
+  return percent;
 }
 
 export const HeroMetrics: React.FC<HeroMetricsProps> = ({
@@ -23,12 +64,13 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
   chance,
   label,
   layoutMode = "background",
+  apiBase,
   onNavigateTab,
   onAskCoach,
 }) => {
   const isConfigured = chance !== null && chance !== undefined;
-  const isWaitingForModel = !isConfigured && /calculating|waking/i.test(label || "");
-  const isSampleLoading = isConfigured && /sample score.*loading/i.test(label || "");
+  const isWaitingForModel = !isConfigured && /calculating|waking|loading/i.test(label || "");
+  const cvAccuracyPercent = useCvAccuracyPercent(apiBase);
   const waitingLabel = label || "Awaiting Profile Input";
   const clampedChance = isConfigured ? Math.max(0, Math.min(100, chance)) : 0;
 
@@ -58,7 +100,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
         >
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-2 rounded-md border border-white/[0.08] bg-[#0D0D11] px-3 py-1 font-mono text-[11px] text-[#A1A1AA] tabular-nums">
-              <span className={`h-1.5 w-1.5 rounded-full ${isSampleLoading ? "bg-amber-300 animate-pulse" : "bg-[#FAFAFA]"}`} />
+              <span className={`h-1.5 w-1.5 rounded-full ${isWaitingForModel ? "bg-amber-300 animate-pulse" : "bg-[#FAFAFA]"}`} />
               <span>Hybrid Score · Random Forest + Evidence Rubric</span>
             </span>
           </div>
@@ -74,11 +116,16 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
             className="max-w-[58ch] text-sm leading-[1.7] text-[#A1A1AA] sm:text-base"
             style={{ textWrap: "pretty" }}
           >
-            Your workspace computes a hybrid score: a cross-validated Random Forest score on the
-            972-record synthetic placement dataset, generated to demonstrate the pipeline, blended
-            with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS) and
-            live 3D voice coaching from DAS.
+            Your workspace computes a hybrid score: a Random Forest score on the 972-record
+            synthetic placement dataset, generated to demonstrate the pipeline, blended with an
+            evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS) and live 3D
+            voice coaching from DAS.
           </p>
+          {cvAccuracyPercent !== null && (
+            <p className="font-mono text-[11px] text-[#8A8A92] tabular-nums">
+              Random Forest baseline · 5-fold CV accuracy {cvAccuracyPercent.toFixed(1)}% (synthetic data)
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-3.5 pt-2">
             <button
@@ -119,11 +166,9 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
             <div className="my-7 flex items-baseline justify-between gap-4">
               <span className="font-mono text-5xl font-semibold tracking-[-0.04em] text-[#FAFAFA] tabular-nums sm:text-6xl">
                 {isConfigured ? (
-                  isSampleLoading ? (
-                    <span className="animate-pulse text-2xl text-[#8A8A92] sm:text-3xl">Calculating...</span>
-                  ) : (
-                    <AnimatedMetric value={clampedChance} decimals={1} suffix="%" />
-                  )
+                  <AnimatedMetric value={clampedChance} decimals={1} suffix="%" />
+                ) : isWaitingForModel ? (
+                  <span className="animate-pulse text-2xl text-[#8A8A92] sm:text-3xl">Calculating...</span>
                 ) : (
                   <span className="tabular-nums">- %</span>
                 )}
@@ -138,7 +183,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
                 <motion.div
                   className="h-full rounded-full bg-gradient-to-r from-[#A1A1AA] to-[#FAFAFA]"
                   initial={{ width: 0 }}
-                  animate={{ width: `${isSampleLoading ? 0 : clampedChance}%` }}
+                  animate={{ width: `${clampedChance}%` }}
                   transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
                 />
               </div>

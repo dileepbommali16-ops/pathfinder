@@ -3,7 +3,7 @@ name: Pathfinder 2.0
 description: Autonomous AI Career Intelligence & Placement Predictor
 colors:
   primary: "#9f1239"
-  secondary: "#7c3aed"
+  secondary: "#27272a"
   bg-base: "#0a0b10"
   bg-card: "#11131c"
   bg-card-subtle: "#161926"
@@ -53,7 +53,7 @@ components:
 
 **Creative North Star: "Cybernetic Obsidian Observatory"**
 
-Pathfinder 2.0 embodies an ultra-luxury, dark-mode cybersecurity and career intelligence aesthetic. Deep Obsidian Nocturne (`#0a0b10`) and OLED True Black (`#000000`) establish an unyielding low-noise baseline. Strategic accents of Deep Wine Velvet (`#9f1239`), Royal Violet Amethyst (`#7c3aed`), and glowing Crimson (`#dc2626`) punctuate high-salience placement telemetry and real-time AI states.
+Pathfinder 2.0 embodies an ultra-luxury, dark-mode cybersecurity and career intelligence aesthetic. Deep Obsidian Nocturne (`#0a0b10`) and OLED True Black (`#000000`) establish an unyielding low-noise baseline. Strategic accents of Deep Wine Velvet (`#9f1239`), neutral Titanium (`#27272a` borders, `#fafafa` mono accent), and glowing Crimson (`#dc2626`) punctuate high-salience placement telemetry and real-time AI states.
 
 **Key Characteristics:**
 - **OLED Grounding**: Zero-light backdrop providing infinite contrast for floating telemetry.
@@ -69,7 +69,7 @@ The palette is strictly grounded in dark obsidian tones with precision-curated l
 - **Deep Wine Velvet** (`#9f1239`): Primary action triggers, candidate readiness indicators, and high-priority prediction telemetry.
 
 ### Secondary
-- **Royal Violet Amethyst** (`#7c3aed`): AI Assistant (DAS) voice state indicators, roadmap nodes, and project blueprint milestones.
+- **Titanium Neutral** (`#27272a` border / `#18181b` fill, `#fafafa` mono accent): AI Assistant (DAS) voice state indicators, roadmap nodes, and project blueprint milestones. No violet or purple accents.
 
 ### Neutral
 - **Deep Obsidian Nocturne** (`#0a0b10`): Global page canvas background.
@@ -112,7 +112,7 @@ Pathfinder conveys depth through tonal obsidian layering and translucent borders
 ### Shadow Vocabulary
 - **Subtle Obsidian Border** (`border: 1px solid rgba(255, 255, 255, 0.08)`): Primary separation mechanism for cards and panels.
 - **Wine Glow** (`box-shadow: 0 0 25px rgba(159, 18, 57, 0.25)`): Active readiness state elevation.
-- **Violet Glow** (`box-shadow: 0 0 25px rgba(124, 58, 237, 0.25)`): Active voice coach state elevation.
+- **Voice coach active state**: no glow; a `#27272a` border on a `#18181b` fill (`--accent-mono-glow: transparent`).
 
 ### Named Rules
 **The Tonal Layering Rule.** Surfaces are separated by border contrast and background tone shifts (`#0a0b10` -> `#11131c` -> `#161926`), never by blurry colored shadows that create muddy halos.
@@ -146,7 +146,7 @@ Pathfinder conveys depth through tonal obsidian layering and translucent borders
 - **Do** preserve the SignInPage styling, shaders, and animations.
 - **Do** preserve the 3D WebGL background motion and shader loops.
 - **Do** keep text contrast at or above WCAG AA (4.5:1) against dark cards.
-- **Do** use Wine (`#9f1239`) and Violet (`#7c3aed`) sparingly for deliberate emphasis.
+- **Do** use Wine (`#9f1239`) sparingly for deliberate emphasis; otherwise stay on the neutral titanium palette (`#fafafa`, `#a1a1aa`, `#27272a`). No violet.
 
 ### Don't:
 - **Don't** modify the AI voice agent face or avatar dimensions.

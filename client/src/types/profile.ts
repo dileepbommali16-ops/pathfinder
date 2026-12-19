@@ -252,7 +252,7 @@ export const EMPTY_GUEST_PROFILE: StudentProfileState = {
 export const DEMO_GUEST_PROFILE: StudentProfileState = {
   fullName: "Sample Student",
   email: "guest@pathfinder.ai",
-  college: "Sample Engineering Institute",
+  college: "Demo College (sample profile)",
   branch: "CSE",
   course: "B.Tech",
   currentYear: "4th Year",

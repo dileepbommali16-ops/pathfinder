@@ -947,7 +947,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
       <div className="flex items-center justify-between border-b border-[#000000] bg-[#000000]/95 px-4 sm:px-6 py-2.5 shrink-0 z-20">
         {/* Left: Title & Real Provider Badge */}
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#2B2024] border border-[#2B2024] text-[#f8fafc]">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#27272A] border border-[#27272A] text-[#f8fafc]">
             <Bot className="h-4 w-4" />
           </div>
           <div className="flex items-center gap-2 truncate">
@@ -955,8 +955,8 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
               DAS AI: Voice-First Placement Coach
             </h2>
             {/* Real Provider Badge (Never hardcoded) */}
-            <span className="shrink-0 flex items-center gap-1.5 rounded-full border border-[#2B2024] bg-[#2B2024] px-2.5 py-0.5 text-[10px] font-bold text-[#f8fafc] font-mono shadow-[0_0_10px_rgba(124,58,237,0.25)]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#2B2024] animate-pulse" />
+            <span className="shrink-0 flex items-center gap-1.5 rounded-full border border-[#27272A] bg-[#27272A] px-2.5 py-0.5 text-[10px] font-bold text-[#f8fafc] font-mono">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#A1A1AA] animate-pulse" />
               <span>{activeProvider}</span>
             </span>
           </div>
@@ -978,7 +978,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                 onClick={() => setVoiceLanguage(item.id as VoiceLanguage)}
                 className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold transition-all cursor-pointer ${
                   voiceLang === item.id
-                    ? "bg-[#2B2024] text-white border border-[#2B2024] shadow-xs"
+                    ? "bg-[#27272A] text-white border border-[#27272A] shadow-xs"
                     : "text-zinc-400 hover:text-white"
                 }`}
               >
@@ -993,7 +993,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
             onClick={toggleAutoSpeak}
             className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer ${
               autoSpeak
-                ? "border-[#2B2024] bg-[#2B2024] text-[#f8fafc] shadow-[0_0_10px_rgba(124,58,237,0.2)]"
+                ? "border-[#27272A] bg-[#27272A] text-[#f8fafc]"
                 : "border-white/10 bg-black/40 text-zinc-400 hover:text-white"
             }`}
             title={autoSpeak ? "Voice replies are ON — Click to mute" : "Voice replies are MUTED — Click to enable"}
@@ -1095,16 +1095,16 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
       {/* Speaker Diagnostic Status Banner */}
       {speakerTestMsg && (
         <div
-          className="flex items-center justify-between border-b border-[#2B2024]/30 bg-[#2B2024]/10 px-6 py-2 text-xs font-semibold text-[#2B2024]"
+          className="flex items-center justify-between border-b border-[#27272A]/30 bg-[#27272A]/10 px-6 py-2 text-xs font-semibold text-[#D4D4D8]"
         >
           <div className="flex items-center gap-2">
-            <Volume2 className="h-4 w-4 shrink-0 text-[#2B2024]" />
+            <Volume2 className="h-4 w-4 shrink-0 text-[#D4D4D8]" />
             <span>{speakerTestMsg}</span>
           </div>
           <button
             type="button"
             onClick={() => setSpeakerTestMsg(null)}
-            className="text-[#2B2024] hover:text-white font-bold ml-2 cursor-pointer"
+            className="text-[#D4D4D8] hover:text-white font-bold ml-2 cursor-pointer"
           >
             ✕
           </button>
@@ -1113,15 +1113,15 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
 
       {/* Voice Warning Banner (Friendly Fallback) */}
       {voiceError && (
-        <div className="flex items-center justify-between border-b border-[#2B2024]/30 bg-[#2B2024]/10 px-6 py-2 text-xs text-[#2B2024]">
+        <div className="flex items-center justify-between border-b border-[#27272A]/30 bg-[#27272A]/10 px-6 py-2 text-xs text-[#D4D4D8]">
           <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0 text-[#2B2024]" />
+            <AlertCircle className="h-4 w-4 shrink-0 text-[#D4D4D8]" />
             <span>{voiceError}</span>
           </div>
           <button
             type="button"
             onClick={() => setVoiceError(null)}
-            className="text-[#2B2024] hover:text-white font-bold ml-2"
+            className="text-[#D4D4D8] hover:text-white font-bold ml-2"
           >
             ✕
           </button>
@@ -1130,9 +1130,9 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
 
       {/* Telugu Voice Fallback Banner */}
       {voiceLang === "te-IN" && !hasTeluguVoice && !dismissTeluguNotice && (
-        <div className="flex items-center justify-between border-b border-[#2B2024]/30 bg-[#2B2024]/10 px-6 py-2 text-xs text-[#2B2024]">
+        <div className="flex items-center justify-between border-b border-[#27272A]/30 bg-[#27272A]/10 px-6 py-2 text-xs text-[#D4D4D8]">
           <div className="flex items-center gap-2">
-            <Globe className="h-4 w-4 shrink-0 text-[#2B2024]" />
+            <Globe className="h-4 w-4 shrink-0 text-[#D4D4D8]" />
             <span>
               ℹ️ <strong>Telugu Mode Active:</strong> Full Telugu responses are displayed in chat.
             </span>
@@ -1145,7 +1145,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                 localStorage.setItem("pathfinder_dismiss_te_notice", "1");
               } catch {}
             }}
-            className="text-[#2B2024] hover:text-white font-bold ml-2 cursor-pointer"
+            className="text-[#D4D4D8] hover:text-white font-bold ml-2 cursor-pointer"
             title="Dismiss notice"
           >
             ✕
@@ -1187,8 +1187,8 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
         <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 min-h-0 overflow-y-auto bg-radial from-[#000000]/40 via-transparent to-transparent">
           {/* Center Stage Holographic Indicator */}
           <div className="flex items-center justify-center w-full my-auto py-2">
-            <div className="w-full max-w-[360px] h-[320px] rounded-2xl flex flex-col items-center justify-center p-6 text-center shadow-2xl border border-[#2B2024] bg-[#000000]/60 backdrop-blur-md">
-              <div className="h-24 w-24 rounded-full border-2 border-[#2B2024] flex items-center justify-center bg-[#2B2024] animate-pulse">
+            <div className="w-full max-w-[360px] h-[320px] rounded-2xl flex flex-col items-center justify-center p-6 text-center shadow-2xl border border-[#27272A] bg-[#000000]/60 backdrop-blur-md">
+              <div className="h-24 w-24 rounded-full border-2 border-[#27272A] flex items-center justify-center bg-[#27272A] animate-pulse">
                 <span className="text-3xl">🎙️</span>
               </div>
               <h4 className="mt-4 text-sm font-bold text-[#f8fafc]">DAS 3D AI Voice Stage</h4>
@@ -1203,11 +1203,11 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
             <span
               className={`h-2.5 w-2.5 rounded-full ${
                 voiceStatus === "speaking"
-                  ? "bg-[#2B2024] animate-pulse ring-4 ring-[#2B2024]"
+                  ? "bg-[#27272A] animate-pulse ring-4 ring-[#27272A]"
                   : voiceStatus === "listening"
-                  ? "bg-[#2B2024] animate-ping ring-4 ring-[#2B2024]"
+                  ? "bg-[#27272A] animate-ping ring-4 ring-[#27272A]"
                   : voiceStatus === "thinking"
-                  ? "bg-[#2B2024] animate-spin ring-4 ring-[#2B2024]"
+                  ? "bg-[#27272A] animate-spin ring-4 ring-[#27272A]"
                   : "bg-zinc-500"
               }`}
             />
@@ -1249,11 +1249,11 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                   unlockAudio();
                   setIsSheetOpen(true);
                 }}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#2B2024] bg-[#2B2024] hover:bg-[#2B2024] px-3.5 py-1.5 text-xs font-semibold text-[#f8fafc] transition-all active:scale-95 shadow-sm cursor-pointer hover:border-[#2B2024] group"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#27272A] bg-[#27272A] hover:bg-[#27272A] px-3.5 py-1.5 text-xs font-semibold text-[#f8fafc] transition-all active:scale-95 shadow-sm cursor-pointer hover:border-[#27272A] group"
               >
                 <FileText className="h-3.5 w-3.5 text-[#f8fafc] group-hover:scale-110 transition-transform" />
                 <span>View full answer & details</span>
-                <span className="rounded-full bg-[#2B2024] px-1.5 py-0.5 text-[10px] text-[#f8fafc] font-bold">
+                <span className="rounded-full bg-[#27272A] px-1.5 py-0.5 text-[10px] text-[#f8fafc] font-bold">
                   {messages.length} msg{messages.length > 1 ? "s" : ""}
                 </span>
                 <ChevronRight className="h-3.5 w-3.5 text-[#f8fafc] group-hover:translate-x-0.5 transition-transform" />
@@ -1282,7 +1282,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                   handleSafeSend(q.prompt);
                 }}
                 disabled={isLoading}
-                className="w-full text-left rounded-xl border border-white/5 bg-white/[0.03] hover:bg-[#2B2024] hover:border-[#2B2024] p-2.5 transition-all group cursor-pointer disabled:opacity-50"
+                className="w-full text-left rounded-xl border border-white/5 bg-white/[0.03] hover:bg-[#27272A] hover:border-[#27272A] p-2.5 transition-all group cursor-pointer disabled:opacity-50"
               >
                 <div className="flex items-start gap-2.5">
                   <span className="text-sm shrink-0 group-hover:scale-110 transition-transform">{q.icon}</span>
@@ -1312,7 +1312,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
               handleSafeSend(q.prompt);
             }}
             disabled={isLoading}
-            className="shrink-0 flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-[#2B2024] hover:border-[#2B2024] active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
+            className="shrink-0 flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-[#27272A] hover:border-[#27272A] active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
           >
             <span>{q.icon}</span>
             <span>{q.title}</span>
@@ -1338,7 +1338,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
               }
               className={`w-full rounded-2xl border bg-[#000000] py-3 pl-4 pr-24 text-xs sm:text-sm font-medium text-[#f8fafc] outline-none transition-all placeholder:text-[#94a3b8] ${
                 voiceStatus === "listening"
-                  ? "border-[#2B2024] ring-2 ring-[#2B2024]/25"
+                  ? "border-[#27272A] ring-2 ring-[#27272A]/25"
                   : "border-[#000000] focus:border-white/40 focus:ring-1 focus:ring-white/20"
               }`}
             />
@@ -1353,7 +1353,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
               }}
               className={`absolute right-12 flex h-8 w-8 items-center justify-center rounded-xl transition-all shadow-sm cursor-pointer ${
                 voiceStatus === "listening"
-                  ? "bg-[#2B2024] text-white animate-pulse ring-2 ring-[#2B2024]"
+                  ? "bg-[#27272A] text-white animate-pulse ring-2 ring-[#27272A]"
                   : "bg-white/10 text-white hover:bg-white/20 active:scale-95"
               }`}
               title={voiceStatus === "listening" ? "Stop listening" : "Click to speak with microphone"}
@@ -1423,7 +1423,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                       className={`flex gap-3 ${m.role === "user" ? "justify-end" : "justify-start"}`}
                     >
                       {m.role === "assistant" && (
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#2B2024] border border-[#2B2024] text-[#f8fafc] shadow-sm mt-0.5">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[#27272A] border border-[#27272A] text-[#f8fafc] shadow-sm mt-0.5">
                           <Bot className="h-3.5 w-3.5" />
                         </div>
                       )}
@@ -1438,7 +1438,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                           <div className="space-y-3">
                             {hasScreen ? (
                               <>
-                                <div className="rounded-xl border border-[#2B2024] bg-[#2B2024] p-3 text-xs sm:text-sm font-medium text-white shadow-sm flex items-start gap-2.5">
+                                <div className="rounded-xl border border-[#27272A] bg-[#27272A] p-3 text-xs sm:text-sm font-medium text-white shadow-sm flex items-start gap-2.5">
                                   <Volume2 className="h-4 w-4 text-[#f8fafc] shrink-0 mt-0.5" />
                                   <div className="flex-1 leading-relaxed">
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-[#f8fafc] block mb-1">
@@ -1468,7 +1468,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                                       setIsSheetOpen(false);
                                       onOpenResumeBuilder();
                                     }}
-                                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#2B2024]/30 bg-[#2B2024]/10 px-3 py-1.5 text-xs font-bold text-[#2B2024] hover:bg-[#2B2024]/20 active:scale-95 transition-all shadow-sm cursor-pointer"
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#27272A]/30 bg-[#27272A]/10 px-3 py-1.5 text-xs font-bold text-[#D4D4D8] hover:bg-[#27272A]/20 active:scale-95 transition-all shadow-sm cursor-pointer"
                                   >
                                     <FileText className="h-3.5 w-3.5" />
                                     <span>Open One-Page ATS Resume Builder</span>

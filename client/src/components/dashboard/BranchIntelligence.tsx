@@ -151,7 +151,7 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
           <div className="space-y-6 lg:col-span-2">
             {/* KPI Cards Grid */}
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-              <div className="rounded-xl border border-[#222226] bg-[#101014] p-4">
+              <div className="border-t border-white/[0.07] pt-4">
                 <span className="text-[11px] text-[#A1A1AA]">Placement Rate</span>
                 <div className="mt-1.5 flex items-baseline gap-1.5">
                   <span className="font-mono text-2xl font-semibold text-[#FAFAFA] tabular-nums">
@@ -166,7 +166,7 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#222226] bg-[#101014] p-4">
+              <div className="border-t border-white/[0.07] pt-4">
                 <span className="text-[11px] text-[#A1A1AA]">Avg CGPA</span>
                 <div className="mt-1.5 flex items-baseline gap-1">
                   <span className="font-mono text-2xl font-semibold text-[#FAFAFA] tabular-nums">
@@ -179,7 +179,7 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
                 </span>
               </div>
 
-              <div className="rounded-xl border border-[#222226] bg-[#101014] p-4">
+              <div className="border-t border-white/[0.07] pt-4">
                 <span className="text-[11px] text-[#A1A1AA]">Avg Coding</span>
                 <div className="mt-1.5 flex items-baseline gap-1">
                   <span className="font-mono text-2xl font-semibold text-[#FAFAFA] tabular-nums">
@@ -190,7 +190,7 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
                 <span className="mt-2 block text-[10px] text-[#8A8A92]">Screening index</span>
               </div>
 
-              <div className="rounded-xl border border-[#222226] bg-[#101014] p-4">
+              <div className="border-t border-white/[0.07] pt-4">
                 <span className="text-[11px] text-[#A1A1AA]">Peak Package</span>
                 <div className="mt-1.5 font-mono text-xl font-semibold text-[#FAFAFA] tabular-nums">
                   {activeBranch.highestPackage ? `${activeBranch.highestPackage} LPA` : "—"}
@@ -198,7 +198,7 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
                 <span className="mt-2 block text-[10px] text-[#8A8A92]">Highest offer</span>
               </div>
 
-              <div className="rounded-xl border border-[#222226] bg-[#101014] p-4">
+              <div className="border-t border-white/[0.07] pt-4">
                 <span className="text-[11px] text-[#A1A1AA]">Candidates</span>
                 <div className="mt-1.5 font-mono text-2xl font-semibold text-[#FAFAFA] tabular-nums">
                   {activeBranch.totalStudents}
@@ -342,21 +342,21 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
               </h3>
 
               <div className="mt-4 space-y-3">
-                <div className="flex items-center justify-between rounded-lg border border-[#222226] bg-[#101014] p-3">
+                <div className="flex items-center justify-between border-t border-white/[0.07] pt-3">
                   <span className="text-xs text-[#A1A1AA]">Min CGPA for Tier-1</span>
                   <span className="font-mono text-xs font-semibold text-[#FAFAFA] tabular-nums">
                     {activeBranch.keyCutoffs?.tier1EligibleCgpa || 7.5} / 10.0
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between rounded-lg border border-[#222226] bg-[#101014] p-3">
+                <div className="flex items-center justify-between border-t border-white/[0.07] pt-3">
                   <span className="text-xs text-[#A1A1AA]">Max Backlogs Allowed</span>
                   <span className="font-mono text-xs font-semibold text-[#FAFAFA] tabular-nums">
                     {activeBranch.keyCutoffs?.maxBacklogsAllowed ?? 0} (Strict zero)
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between rounded-lg border border-[#222226] bg-[#101014] p-3">
+                <div className="flex items-center justify-between border-t border-white/[0.07] pt-3">
                   <span className="text-xs text-[#A1A1AA]">Coding Test Benchmark</span>
                   <span className="font-mono text-xs font-semibold text-[#FAFAFA] tabular-nums">
                     {activeBranch.keyCutoffs?.minCodingConfidence || 7} / 10
@@ -375,7 +375,7 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
                 {activeBranch.topSkills?.map((s) => (
                   <div
                     key={s.skill}
-                    className="rounded-lg border border-[#222226] bg-[#101014] p-3.5"
+                    className="border-t border-white/[0.07] pt-3.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-[#FAFAFA]">{s.skill}</span>

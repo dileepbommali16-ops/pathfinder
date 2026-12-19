@@ -4,6 +4,7 @@ interface SectionHeaderProps {
   title: string;
   description: string;
   badge?: string;
+  /** Accepted for older call sites only; intentionally not rendered (no accent colours). */
   accent?: "emerald" | "purple" | "cyan" | "amber" | "blue" | "rose" | "accent";
   icon?: React.ElementType;
   helperLabel?: string;

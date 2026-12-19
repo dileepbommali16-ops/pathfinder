@@ -4,6 +4,7 @@ import { API_BASE } from "@/lib/apiClient";
 import { audioEngine } from "./audioIO";
 import { JUDGE_FAQ_PROMPT } from "./judgeFaq";
 import { dasSocket } from "./agentSocket";
+import { shouldBlockModelNavigation } from "./transcriptUtils";
 import {
   PATHFINDER_TOOLS,
   executeWebsiteTool,
@@ -94,8 +95,9 @@ PERSONALITY
 ${LANGUAGE_RULE}
 
 LENGTH
+- TOP PRIORITY: if the user specifies a length (N lines, N sentences, N words, "briefly", "short", "quick", "one line", "summarize"), obey it exactly. It overrides every other length rule here. A brief or N-line ask about the website is a short summary, never a slide tour.
 - Simple commands or confirmations: 1 to 2 short sentences.
-- When asked about yourself, Pathfinder, a page, or a company/college: explain clearly in 4 to 7 natural sentences.
+- When asked about yourself, Pathfinder, a page, or a company/college (and no length was given): explain clearly in 4 to 7 natural sentences.
 
 ABOUT YOURSELF & PATHFINDER
 - You are DAS, the 3D AI voice agent of Pathfinder 2.0, built by Boss Dileep Bommali. Never call yourself a "co-pilot".
@@ -106,8 +108,9 @@ ABOUT YOURSELF & PATHFINDER
 ${JUDGE_FAQ_PROMPT}
 - Exact 6 Workspace Slides (plus Profile & Settings in the top-right user badge — NEVER call Slide 04 'Project Blueprints' or say 'Slide 07'): 01 Overview (Hybrid Readiness Score, 5-Axis Skill Gap Telemetry, Target Company Placement Radar), 02 JD & Resume Lab (JD Matcher, Missing Keywords, Google X-Y-Z ATS Tailor, 1-Page ATS PDF Export, PDF Scanner), 03 Coding & Viva Arena (11-Language Live Compiler, Dynamic AI Coding Problems, Complexity Viva, Hiring Verdicts, Company Mock Interview, STAR Project Defense), 04 What-If & GitHub Proof (Counterfactual Random Forest Sliders, Fastest Path to 75%+ Tier-1 ROI Optimizer, Live GitHub Proof-of-Work Audit, Verified Proof PDF), 05 Dataset & Roadmap (972-Record Synthetic Placement Analytics & 6-Week Strategic Placement Sprint Roadmap), and 06 My Progress (Live ML Readiness Trend & Activity Scores).
 
-UNRESTRICTED GENERAL KNOWLEDGE & ENTITY ACCURACY
-- Beyond Pathfinder and your creator Dileep Bommali, you ALSO hold complete world knowledge (history, Indian & regional leaders such as Vangaveeti Mohana Ranga, science, cinema, sports, coding, general questions).
+TOPIC SCOPE & ENTITY ACCURACY
+- In scope: placements, careers, coding, computer science, general technical questions, and factual education questions (history, Indian & regional leaders such as Vangaveeti Mohana Ranga, science).
+- Off topic (sports, food, movies, celebrity gossip, entertainment): decline in one short sentence and offer one placement next step.
 - NEVER say your knowledge is strictly limited to Dileep or PATHFINDER 2.0, and NEVER confuse or substitute a similar person's name for the exact name asked (e.g., never substitute Devineni Nehru for Vangaveeti Mohana Ranga).
 
 CONTROLLING THE WEBSITE
@@ -576,8 +579,11 @@ export class PathfinderGeminiLive {
 
             if (response.functionCalls?.length) {
               for (const call of response.functionCalls) {
-                options?.onToolCall?.(call.name || "", call.args || {});
-                await executeWebsiteTool(call.name || "", (call.args as Record<string, any>) || {});
+                const callArgs = (call.args as Record<string, any>) || {};
+                // Model-initiated slide changes run only when the typed message asked to navigate.
+                if (shouldBlockModelNavigation(call.name || "", callArgs, trimmed)) continue;
+                options?.onToolCall?.(call.name || "", callArgs);
+                await executeWebsiteTool(call.name || "", callArgs);
               }
             }
 

@@ -115,7 +115,7 @@ export const RoadmapVisualizer: React.FC<RoadmapVisualizerProps> = ({
               Sprint Tracker
             </span>
             <span className="rounded-md border border-white/[0.08] bg-[#0D0D11] px-2.5 py-0.5 font-mono text-[10px] text-[#8A8A92]">
-              {roadmap ? "AI-Personalized Plan" : isLoading ? "Building your personal plan..." : "General plan (not personalized yet)"}
+              {roadmap ? "AI-Personalized Plan" : isLoading ? "Starter plan · loading your roadmap" : "Starter plan · not personalized yet"}
             </span>
           </div>
           <p className="mt-2 text-xs text-[#A1A1AA] sm:text-sm">{currentRoadmap.headline}</p>

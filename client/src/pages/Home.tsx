@@ -74,16 +74,21 @@ export interface HomeProps {
 
 const PREDICTION_PENDING_LABEL = "Calculating ML score...";
 const PREDICTION_WAKING_LABEL = "ML server waking up";
-const DEMO_SAMPLE_LOADING_LABEL = "Sample score, live model loading";
-const DEMO_SAMPLE_PREDICTION: {
-  chance: number;
+const DEMO_SAMPLE_LOADING_LABEL = "Sample profile, live model loading";
+
+interface PredictionView {
+  chance: number | null;
   label: string;
   tone: "strong" | "steady" | "focus";
   strengths: string[];
   priorities: string[];
   breakdown: Record<string, number>;
-} = {
-  chance: 67.3,
+}
+
+// Shown for the demo profile until the first live result: no number (chance null)
+// so the score never flickers from a canned value to the real one.
+const DEMO_SAMPLE_PREDICTION: PredictionView = {
+  chance: null,
   label: DEMO_SAMPLE_LOADING_LABEL,
   tone: "steady",
   strengths: [
@@ -98,23 +103,72 @@ const DEMO_SAMPLE_PREDICTION: {
     "Missing GitHub Profile Link — Senior Hiring Managers audit live commits, tests, and README quality before interviews.",
     "Upload and audit your PDF resume in Slide 02 (JD & Resume Lab — ATS Resume Studio) to verify keyword coverage & project rigor.",
   ],
-  breakdown: {
-    academics: 83.0,
-    skills: 70.6,
-    projects: 54.0,
-    internships: 60.0,
-    coding: 70.6,
-    coding_dsa: 70.6,
-    communication: 70.4,
-    experience: 60.0,
-    eligibility: 95.0,
-  },
+  breakdown: {},
 };
+
+// Last live /api/predict result for this browser session, keyed by profile email,
+// so remounts and failed refetches show the real last value instead of a placeholder.
+const LIVE_PREDICTION_KEY = "pathfinder_last_live_prediction";
+
+function readCachedLivePrediction(email: string | undefined): PredictionView | null {
+  try {
+    const raw = window.sessionStorage.getItem(LIVE_PREDICTION_KEY);
+    if (!raw) return null;
+    const data: unknown = JSON.parse(raw);
+    if (typeof data !== "object" || data === null) return null;
+    const rec = data as { email?: unknown; prediction?: unknown };
+    if (rec.email !== (email || "").toLowerCase()) return null;
+    const pred = rec.prediction as Partial<PredictionView> | undefined;
+    if (!pred || typeof pred.chance !== "number") return null;
+    return {
+      chance: pred.chance,
+      label: typeof pred.label === "string" ? pred.label : "",
+      tone: pred.tone === "strong" || pred.tone === "steady" || pred.tone === "focus" ? pred.tone : "focus",
+      strengths: Array.isArray(pred.strengths) ? pred.strengths : [],
+      priorities: Array.isArray(pred.priorities) ? pred.priorities : [],
+      breakdown: pred.breakdown && typeof pred.breakdown === "object" ? pred.breakdown : {},
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedLivePrediction(email: string | undefined, prediction: PredictionView): void {
+  try {
+    window.sessionStorage.setItem(
+      LIVE_PREDICTION_KEY,
+      JSON.stringify({ email: (email || "").toLowerCase(), prediction })
+    );
+  } catch {
+    // Storage unavailable: caching is best-effort.
+  }
+}
 
 
 // Remembers that the saved profile started as the demo sample, so the banner
 // survives a reload even after the student edits a few sample fields.
 const DEMO_FLAG_KEY = "pathfinder_profile_is_sample";
+
+// Guest-mode edits live under their own key that logout does not clear, so
+// re-entering guest mode restores them instead of resetting to the sample.
+const GUEST_EMAIL = "guest@pathfinder.ai";
+const GUEST_DRAFT_KEY = "pathfinder_guest_profile_draft";
+
+function readGuestDraft(): { profile: Record<string, unknown>; isDemo: boolean } | null {
+  try {
+    const raw = localStorage.getItem(GUEST_DRAFT_KEY);
+    if (!raw) return null;
+    const data: unknown = JSON.parse(raw);
+    if (typeof data !== "object" || data === null) return null;
+    const rec = data as { profile?: unknown; isDemo?: unknown };
+    if (typeof rec.profile !== "object" || rec.profile === null) return null;
+    const draft = rec.profile as Record<string, unknown>;
+    if (!draft.branch) return null;
+    return { profile: draft, isDemo: rec.isDemo === true };
+  } catch {
+    return null;
+  }
+}
 
 function isDemoSampleProfile(p: StudentProfileState | null | undefined): boolean {
   if (!p) return false;
@@ -677,6 +731,16 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     return Boolean(localStorage.getItem("pathfinder_user"));
   });
 
+  // Mirror guest-mode edits into the guest draft key (kept across logout).
+  useEffect(() => {
+    if (!isAuthenticated || (profile.email || "").toLowerCase() !== GUEST_EMAIL) return;
+    try {
+      localStorage.setItem(GUEST_DRAFT_KEY, JSON.stringify({ profile, isDemo: isDemoProfile }));
+    } catch {
+      // Storage can be blocked (private mode); guest edits then last for this session only.
+    }
+  }, [isAuthenticated, profile, isDemoProfile]);
+
   // Identity state: checks localStorage, URL, or parent session
   const [username, setUsername] = useState<string>(() => {
     if (typeof window !== "undefined") {
@@ -1033,29 +1097,22 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     breakdown: {},
   };
 
-  const [prediction, setPrediction] = useState<{
-    chance: number | null;
-    label: string;
-    tone: "strong" | "steady" | "focus";
-    strengths: string[];
-    priorities: string[];
-    breakdown: Record<string, number>;
-  }>(() =>
-    isProfileUnconfigured(profile)
-      ? UNCONFIGURED_PREDICTION
-      : isDemoSampleProfile(profile)
-        ? DEMO_SAMPLE_PREDICTION
-        : {
-          chance: null,
-          label: PREDICTION_PENDING_LABEL,
-          tone: "focus",
-          strengths: [],
-          priorities: [
-            "Fetching your hybrid Random Forest + evidence rubric score from the Pathfinder backend...",
-          ],
-          breakdown: {},
-        }
-  );
+  const [prediction, setPrediction] = useState<PredictionView>(() => {
+    if (isProfileUnconfigured(profile)) return UNCONFIGURED_PREDICTION;
+    const cachedLive = readCachedLivePrediction(profile.email);
+    if (cachedLive) return cachedLive;
+    if (isDemoSampleProfile(profile)) return DEMO_SAMPLE_PREDICTION;
+    return {
+      chance: null,
+      label: PREDICTION_PENDING_LABEL,
+      tone: "focus",
+      strengths: [],
+      priorities: [
+        "Fetching your hybrid Random Forest + evidence rubric score from the Pathfinder backend...",
+      ],
+      breakdown: {},
+    };
+  });
   const [isCalculating, setIsCalculating] = useState(false);
   const predictionRetryRef = useRef<number>(0);
   const predictionReqSeqRef = useRef<number>(0);
@@ -1303,6 +1360,16 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       );
     }
 
+    // Guest mode: restore the guest's own edits saved before the last logout.
+    let restoredGuestIsDemo: boolean | null = null;
+    if (!matchedLocalDraft && user.email.toLowerCase() === GUEST_EMAIL) {
+      const guestDraft = readGuestDraft();
+      if (guestDraft) {
+        matchedLocalDraft = guestDraft.profile;
+        restoredGuestIsDemo = guestDraft.isDemo;
+      }
+    }
+
     let immediateProfile: StudentProfileState;
     let immediateIsDemo = false;
     if (user.bypassOnboarding && !matchedLocalDraft) {
@@ -1326,7 +1393,15 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       };
       // Keep a sample draft marked as demo; a personal draft stays non-demo.
       immediateIsDemo =
-        localStorage.getItem(DEMO_FLAG_KEY) === "1" || isDemoSampleProfile(matchedLocalDraft as StudentProfileState);
+        restoredGuestIsDemo ??
+        (localStorage.getItem(DEMO_FLAG_KEY) === "1" || isDemoSampleProfile(matchedLocalDraft as StudentProfileState));
+      if (restoredGuestIsDemo !== null) {
+        try {
+          localStorage.setItem("pathfinder_profile_draft", JSON.stringify(immediateProfile));
+        } catch {
+          // Storage blocked: the restored guest draft still applies for this session.
+        }
+      }
     } else {
       immediateProfile = {
         ...DEFAULT_STUDENT_PROFILE,
@@ -1353,7 +1428,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     }
     setIsAuthenticated(true);
     if (isDemoSampleProfile(immediateProfile)) {
-      setPrediction(DEMO_SAMPLE_PREDICTION);
+      setPrediction(readCachedLivePrediction(immediateProfile.email) ?? DEMO_SAMPLE_PREDICTION);
     }
     void fetchPrediction(immediateProfile);
 
@@ -1671,6 +1746,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         setPrediction(combined);
         predictionRetryRef.current = 0;
         if (typeof combined.chance === "number") {
+          writeCachedLivePrediction(p.email, combined);
           recordProgressEvent(
             "prediction",
             combined.chance,
@@ -1715,7 +1791,8 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   ) => {
     if (reqSeq !== undefined && reqSeq !== predictionReqSeqRef.current) return;
     if (isDemoSampleProfile(p)) {
-      setPrediction(DEMO_SAMPLE_PREDICTION);
+      // Keep the last live value on failure; never fall back to a canned number.
+      setPrediction(readCachedLivePrediction(p.email) ?? DEMO_SAMPLE_PREDICTION);
     } else {
       setPrediction({
         chance: null,
@@ -1769,6 +1846,12 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         const data = await resp.json();
         setRoadmap(data);
         toast.success("6-Week Placement Roadmap regenerated!");
+      } else {
+        toast.error(
+          resp.status === 503
+            ? "Roadmap server is waking up. Showing the starter plan; try Regenerate in a few seconds."
+            : `Could not generate your roadmap (HTTP ${resp.status}). Showing the starter plan.`
+        );
       }
     } catch (err) {
       console.warn("Roadmap API error, using structured local plan", err);
@@ -2467,7 +2550,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       localStorage.setItem("pathfinder_profile_draft", JSON.stringify(sampleGuest));
     } catch { }
     setDemoProfile(true);
-    setPrediction(DEMO_SAMPLE_PREDICTION);
+    setPrediction(readCachedLivePrediction(sampleGuest.email) ?? DEMO_SAMPLE_PREDICTION);
     void fetchPrediction(sampleGuest);
     toast.success("Loaded Demo Profile (Sample).");
   };
@@ -2642,6 +2725,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                     label={prediction.label}
                     tone={prediction.tone}
                     layoutMode={dasLayoutMode}
+                    apiBase={API_BASE}
                     onNavigateTab={setActiveTab}
                     onAskCoach={handleAskCoach}
                   />
@@ -2826,12 +2910,6 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 className="space-y-16 sm:space-y-20"
               >
                 <section id="sprint-roadmap" data-das-section="sprint-roadmap" className="space-y-6">
-                  <SectionHeader
-                    title="6-Week Strategic Placement Roadmap"
-                    description="Actionable weekly milestones tailored to your branch, skills, and target role."
-                    badge="1 of 2 · Sprint Plan"
-                    accent="cyan"
-                  />
                   <RoadmapVisualizer
                     roadmap={roadmap}
                     isLoading={isRoadmapLoading}
@@ -2839,12 +2917,6 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                   />
                 </section>
                 <section id="cohort-explorer" data-das-section="dataset-analytics" className="space-y-6">
-                  <SectionHeader
-                    title="972-Record Synthetic Placement Dataset"
-                    description="Explore branch placement rates, LPA salary bands, and skill correlations across 9 engineering disciplines."
-                    badge="2 of 2 · Dataset Benchmarks"
-                    accent="purple"
-                  />
                   <CohortExplorer
                     analytics={cohortAnalytics}
                     filters={cohortFilters}
@@ -2946,12 +3018,6 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 className="space-y-16 sm:space-y-20"
               >
                 <section id="ats-resume-studio" data-das-section="ats-resume-studio" className="space-y-6">
-                  <SectionHeader
-                    title="ATS Resume Audit & Score"
-                    description="Upload your PDF or paste resume text first to measure ATS compatibility, keyword gaps, and X-Y-Z impact rewrites."
-                    badge="1 of 2 · Resume Scan"
-                    accent="cyan"
-                  />
                   <ResumeStudio
                     feedback={resumeFeedback}
                     onAnalyze={handleAnalyzeResume}
@@ -2968,12 +3034,6 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                   />
                 </section>
                 <section id="jd-custom-tailor" data-das-section="jd-custom-tailor" className="space-y-6">
-                  <SectionHeader
-                    title="Target Company JD Matcher & 1-Page Export"
-                    description="Paste any job description to inspect matched vs missing keywords, craft Google X-Y-Z bullets, or export your 1-page ATS resume."
-                    badge="2 of 2 · JD Tailor"
-                    accent="purple"
-                  />
                   <JDCustomTailor
                     profile={profile}
                     apiBase={API_BASE}

@@ -484,6 +484,12 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
               </button>
             </div>
 
+            {!aiInsight && !isSummarizing && (
+              <p className="mt-3 text-xs text-[#8A8A92]">
+                Press Summarize to get a short AI read of the filtered records above.
+              </p>
+            )}
+
             {aiInsight && (
               <div className="pf-subpanel mt-5 space-y-3 rounded-xl p-5">
                 <h4 className="text-sm font-semibold text-[#FAFAFA]">{aiInsight.headline}</h4>
@@ -569,9 +575,7 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
               <div>
                 <h3 className="text-sm font-semibold text-[#FAFAFA]">Filtered Dataset Records</h3>
                 <p className="mt-0.5 text-xs text-[#A1A1AA]">
-                  {records.length >= 200
-                    ? `Showing first ${records.length} records`
-                    : `Showing ${records.length} matching records`}{" "}
+                  {`${records.length} records loaded · page ${currentPage} of ${totalPages}`}{" "}
                   from {filters.branch} (
                   {filters.year === 0 ? "All Years" : `Year ${filters.year}`})
                 </p>
@@ -582,7 +586,7 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[#1F1F23] bg-[#0C0C0E] font-mono text-[11px] text-[#8A8A92]">
                   <tr>
-                    <th className="px-6 py-3 font-medium">Record ID</th>
+                    <th className="px-6 py-3 font-medium">#</th>
                     <th className="px-6 py-3 font-medium">Dataset Year</th>
                     <th className="px-6 py-3 font-medium">Branch</th>
                     <th className="px-6 py-3 font-medium">Gender</th>
@@ -603,7 +607,7 @@ export const CohortExplorer: React.FC<CohortExplorerProps> = ({
                     currentRecords.map((r, i) => (
                       <tr key={i} className="hover:bg-[#101014]">
                         <td className="px-6 py-3 font-mono text-[#FAFAFA] tabular-nums">
-                          #{r.sourceId}
+                          #{(currentPage - 1) * pageSize + i + 1}
                         </td>
                         <td className="px-6 py-3 font-mono text-[#A1A1AA] tabular-nums">
                           {r.year}

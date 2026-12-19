@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { StudentProfileState, isProfileUnconfigured } from "@/types/profile";
 import { toast } from "sonner";
 import { SpotlightSurface } from "@/components/ui/TitaniumPrimitives";
@@ -218,6 +218,43 @@ interface JDCustomTailorProps {
   }) => void;
 }
 
+const JD_SESSION_KEY = "pathfinder_jd_tailor";
+
+interface JdSessionState {
+  presetId: string;
+  jdText: string;
+  company: string;
+  role: string;
+}
+
+function loadJdSession(): JdSessionState {
+  const fallback: JdSessionState = {
+    presetId: JD_PRESETS[0].id,
+    jdText: JD_PRESETS[0].jdText,
+    company: JD_PRESETS[0].company,
+    role: JD_PRESETS[0].role,
+  };
+  try {
+    const raw = window.sessionStorage.getItem(JD_SESSION_KEY);
+    if (!raw) return fallback;
+    const data: unknown = JSON.parse(raw);
+    if (typeof data !== "object" || data === null) return fallback;
+    const rec = data as Record<string, unknown>;
+    const presetId =
+      typeof rec.presetId === "string" && JD_PRESETS.some((p) => p.id === rec.presetId)
+        ? rec.presetId
+        : fallback.presetId;
+    return {
+      presetId,
+      jdText: typeof rec.jdText === "string" ? rec.jdText : fallback.jdText,
+      company: typeof rec.company === "string" ? rec.company : fallback.company,
+      role: typeof rec.role === "string" ? rec.role : fallback.role,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export const JDCustomTailor: React.FC<JDCustomTailorProps> = ({
   profile,
   apiBase: _apiBase,
@@ -226,10 +263,26 @@ export const JDCustomTailor: React.FC<JDCustomTailorProps> = ({
   onAskCoach,
   onLaunchInCodingArena,
 }) => {
-  const [selectedPresetId, setSelectedPresetId] = useState<string>(JD_PRESETS[0].id);
-  const [customJdText, setCustomJdText] = useState<string>(JD_PRESETS[0].jdText);
-  const [customCompany, setCustomCompany] = useState<string>(JD_PRESETS[0].company);
-  const [customRole, setCustomRole] = useState<string>(JD_PRESETS[0].role);
+  const [initialJd] = useState<JdSessionState>(loadJdSession);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(initialJd.presetId);
+  const [customJdText, setCustomJdText] = useState<string>(initialJd.jdText);
+  const [customCompany, setCustomCompany] = useState<string>(initialJd.company);
+  const [customRole, setCustomRole] = useState<string>(initialJd.role);
+
+  // Remember the last preset / pasted JD across slide switches.
+  useEffect(() => {
+    try {
+      const state: JdSessionState = {
+        presetId: selectedPresetId,
+        jdText: customJdText,
+        company: customCompany,
+        role: customRole,
+      };
+      window.sessionStorage.setItem(JD_SESSION_KEY, JSON.stringify(state));
+    } catch {
+      // Storage unavailable: persistence is best-effort.
+    }
+  }, [selectedPresetId, customJdText, customCompany, customRole]);
 
   const activePreset = useMemo(
     () => JD_PRESETS.find((p) => p.id === selectedPresetId) || JD_PRESETS[0],
@@ -583,7 +636,8 @@ export const JDCustomTailor: React.FC<JDCustomTailorProps> = ({
                   ATS Summary &amp; Google X-Y-Z Bullet Template ({customCompany || "Target"})
                 </span>
                 <span className="mt-0.5 block text-[11px] text-[#8A8A92]">
-                  Replace bracketed [placeholders] with your own measured metrics before copying.
+                  Template only: replace [X%] and every other [bracketed] placeholder with your real
+                  numbers before sending.
                 </span>
               </div>
               <button
@@ -592,7 +646,7 @@ export const JDCustomTailor: React.FC<JDCustomTailorProps> = ({
                   void navigator.clipboard
                     ?.writeText(`${analysis.tailoredSummary}\n• ${analysis.tailoredBullet}`)
                     .then(() => {
-                      toast.success("Tailored JD summary & X-Y-Z template copied to clipboard.");
+                      toast.success("Template copied. Replace [X%] with your real numbers before sending.");
                     })
                     .catch(() => {});
                 }}

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Avatar3D } from "./Avatar3D";
 import { preloadFacecapModel } from "./WireframeFace";
 import { dasSocket, UserHonorificRole } from "./agentSocket";
-import { dedupeLiveTranscript } from "./transcriptUtils";
+import { dedupeLiveTranscript, getEarlierHudTurns, type HudTurn } from "./transcriptUtils";
 import {
   codingStudioController,
   SUPPORTED_LANGUAGES,
@@ -195,6 +195,23 @@ function getExactHiReply(roleKey: HonorificKey, greetCount: number): string {
 export type DasLayoutMode = "background" | "docked";
 export const DAS_LAYOUT: DasLayoutMode = "background";
 
+// Where the 3D face sits in the "background" layout: a small docked corner box by default so it never
+// shows through the cards. `?dasLayout=background` (or `?dasFace=fullscreen`) keeps the full-viewport backdrop.
+export type DasFacePlacement = "corner" | "fullscreen";
+const HUD_TRANSIENT_RX = /^(?:\[Interrupted|Mic paused|DAS Ready|Ready —|Online —|Listening|Connecting|DAS Speaking|DAS is reconnecting)/;
+export const DAS_FACE_PLACEMENT: DasFacePlacement = "corner";
+
+function resolveInitialFacePlacement(): DasFacePlacement {
+  if (typeof window === "undefined") return DAS_FACE_PLACEMENT;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const face = params.get("dasFace");
+    if (face === "corner" || face === "fullscreen") return face;
+    if (params.get("dasLayout") === "background") return "fullscreen";
+  } catch { }
+  return DAS_FACE_PLACEMENT;
+}
+
 function resolveInitialDasLayout(): DasLayoutMode {
   if (typeof window === "undefined") return DAS_LAYOUT;
   try {
@@ -207,6 +224,7 @@ function resolveInitialDasLayout(): DasLayoutMode {
 export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const navigate = useNavigate();
   const [activeLayout] = useState<DasLayoutMode>(resolveInitialDasLayout);
+  const [facePlacement] = useState<DasFacePlacement>(resolveInitialFacePlacement);
 
   // Authentication State: Check if user is logged into the main dashboard
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
@@ -274,7 +292,11 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const speechRecTimerRef = useRef<number | null>(null);
   const lastAgentActivityAtRef = useRef<number>(0);
   const lastVoiceIntentRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
-  const chatHistoryRef = useRef<Array<{ role: "user" | "assistant"; content: string }>>([]);
+  const chatHistoryRef = useRef<HudTurn[]>([]);
+  // State mirror of chatHistoryRef so the HUD can render a short scrollable history.
+  const [hudHistory, setHudHistory] = useState<HudTurn[]>([]);
+  const syncHudHistory = () => setHudHistory(chatHistoryRef.current.slice(-8));
+  const lastHudUserRef = useRef<string>("");
   const transcriptRef = useRef<string>(transcript);
   const userTranscriptRef = useRef<string>(userTranscript);
   useEffect(() => {
@@ -390,6 +412,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       setInputText("");
       setCodeTask(null);
       chatHistoryRef.current = [];
+      syncHudHistory();
       spokenGreetingKeyRef.current = "";
       hiGreetCountRef.current = 0;
       setTranscript(getInitialGreeting(nextKey));
@@ -684,6 +707,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       ...chatHistoryRef.current,
       { role: "assistant" as const, content: cleanText },
     ].slice(-12);
+    syncHudHistory();
     restTtsAbortRef.current?.abort();
     const ttsAc = new AbortController();
     restTtsAbortRef.current = ttsAc;
@@ -816,6 +840,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       ...chatHistoryRef.current,
       { role: "user" as const, content: queryText },
     ].slice(-12);
+    syncHudHistory();
 
     // Capture and permanently remember Guest visitor's name on first mention so DAS never asks twice
     if (getHonorificKey() === "guest") {
@@ -1714,6 +1739,58 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [transcript, showAgent, activeLayout, hudCollapsed, focusMode]);
 
+  // Live voice turns never pass through the typed dispatch path: when a new utterance starts, record the
+  // previous You/DAS pair so the HUD history also covers voice conversations.
+  useEffect(() => {
+    const prevUser = lastHudUserRef.current;
+    const nextUser = userTranscript.trim();
+    const isNewUtterance =
+      Boolean(prevUser && nextUser) && !nextUser.startsWith(prevUser) && !prevUser.startsWith(nextUser);
+    if (isNewUtterance) {
+      // The DAS text still on screen is the reply to the previous utterance.
+      const reply = (transcriptRef.current || "").trim();
+      const recent = chatHistoryRef.current.slice(-4).map((t) => t.content);
+      const additions: HudTurn[] = [];
+      if (!recent.includes(prevUser)) additions.push({ role: "user", content: prevUser });
+      if (reply && !recent.includes(reply) && !HUD_TRANSIENT_RX.test(reply)) {
+        additions.push({ role: "assistant", content: reply });
+      }
+      if (additions.length > 0) {
+        const hist = chatHistoryRef.current;
+        // A typed turn may already have recorded the new utterance: keep the earlier pair before it.
+        const splitAt = hist.length > 0 && hist[hist.length - 1].content === nextUser ? hist.length - 1 : hist.length;
+        chatHistoryRef.current = [...hist.slice(0, splitAt), ...additions, ...hist.slice(splitAt)].slice(-12);
+        syncHudHistory();
+      }
+    }
+    if (nextUser) lastHudUserRef.current = nextUser;
+  }, [userTranscript]);
+
+  const earlierHudTurns = getEarlierHudTurns(hudHistory, userTranscript, transcript);
+  const hudTurnKeyCounts = new Map<string, number>();
+  const hudHistoryList =
+    earlierHudTurns.length > 0 ? (
+      <div
+        data-testid="das-hud-history"
+        aria-label="Recent DAS conversation"
+        className="max-h-16 overflow-y-auto das-scrollbar rounded-xl px-2.5 py-1 flex flex-col gap-0.5 text-[10px] leading-snug border border-white/[0.06] bg-[#0E0E12]"
+      >
+        {earlierHudTurns.map((turn) => {
+          const baseKey = `${turn.role}:${turn.content.slice(0, 48)}`;
+          const seenCount = (hudTurnKeyCounts.get(baseKey) ?? 0) + 1;
+          hudTurnKeyCounts.set(baseKey, seenCount);
+          return (
+            <div
+              key={`${baseKey}#${seenCount}`}
+              className={`whitespace-pre-wrap ${turn.role === "user" ? "text-[#A1A1AA]" : "text-[#D4D4D8]"}`}
+            >
+              <span className="font-semibold">{turn.role === "user" ? "You" : "DAS"}:</span> {turn.content}
+            </div>
+          );
+        })}
+      </div>
+    ) : null;
+
   const bgFaceOpacityClass = focusMode
     ? "opacity-100"
     : hudCollapsed
@@ -1721,6 +1798,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       : isSpeaking || micActive
         ? "opacity-70"
         : "opacity-[0.28]";
+  const faceInCorner = facePlacement === "corner" && !focusMode;
   const bgFaceTransformClass = hudCollapsed && !focusMode
     ? "translate-x-0 translate-y-2 scale-95"
     : "translate-x-0 translate-y-0 scale-100";
@@ -1927,14 +2005,18 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                 />
               )}
 
-              {/* Full-Viewport Dramatic 3D Face Hero Backdrop (Pointer-Events None, Singleton Canvas) */}
+              {/* 3D Face (Singleton Canvas): small docked corner box by default; full-viewport backdrop in focus mode or ?dasLayout=background */}
               <div
                 data-das-layout="background"
-                data-hero-stage="ambient"
+                data-hero-stage={faceInCorner ? "corner" : "ambient"}
                 data-state={agentStage}
                 data-focus-mode={focusMode ? "true" : "false"}
-                className={`fixed inset-0 pointer-events-none transition-[opacity,transform] duration-500 ease-out ${bgFaceTransformClass} ${focusMode ? "z-40 opacity-100" : `z-[1] ${bgFaceOpacityClass}`
-                  }`}
+                className={
+                  faceInCorner
+                    ? "fixed bottom-32 right-3 lg:bottom-4 lg:right-4 z-[35] h-[140px] w-[140px] sm:h-[220px] sm:w-[220px] overflow-hidden rounded-2xl border border-white/[0.12] bg-[#09090B]/90 shadow-2xl transition-opacity duration-300"
+                    : `fixed inset-0 pointer-events-none transition-[opacity,transform] duration-500 ease-out ${bgFaceTransformClass} ${focusMode ? "z-40 opacity-100" : `z-[1] ${bgFaceOpacityClass}`
+                    }`
+                }
               >
                 <Avatar3D
                   state={agentStage === "executing" ? "thinking" : agentStage}
@@ -2085,6 +2167,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                       )}
                     </div>
                   </div>
+
+                  {hudHistoryList}
 
                   {userTranscript && (
                     <div className="flex items-start gap-2 text-[11px] text-[#FAFAFA] rounded-xl px-2.5 py-1 max-h-10 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-relaxed border border-white/[0.08] bg-[#121216]">
@@ -2346,6 +2430,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   id="das-bottom-hud"
                   className="shrink-0 border-t border-white/[0.08] bg-[#09090D] px-3 py-2.5 flex flex-col gap-1.5"
                 >
+                  {hudHistoryList}
+
                   {/* User Voice / Input Transcript */}
                   {userTranscript && (
                     <div className="flex items-start gap-2 text-[11px] text-[#FAFAFA] rounded-xl px-2.5 py-1.5 max-h-12 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-relaxed border border-white/[0.08] bg-[#121216]">

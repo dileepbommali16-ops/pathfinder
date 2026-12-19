@@ -20,6 +20,22 @@ from backend.models.schemas import (
     StudentProfile,
 )
 
+
+def truncate_on_word(text: Any, limit: int = 95) -> str:
+    """Shorten raw text to at most ``limit`` chars on a word boundary, adding an ellipsis.
+
+    Truncate BEFORE HTML-escaping so an entity such as ``&amp;`` is never split.
+    """
+    raw = str(text or "").strip()
+    if len(raw) <= limit:
+        return raw
+    cut = raw[: max(1, limit - 1)]
+    space = cut.rfind(" ")
+    if space > 0:
+        cut = cut[:space]
+    return cut.rstrip(" ,;:.-") + "\u2026"
+
+
 # Normalized technical skill signals mapped from regex -> canonical display label
 SKILL_TAXONOMY: Dict[str, List[Tuple[str, str]]] = {
     "languages": [
@@ -922,7 +938,7 @@ def generate_resume_audit_pdf(payload: Union[ResumeFeedback, Dict[str, Any]]) ->
                     esc(cm.get("company", "")),
                     f"{int(cm.get('match_score', 0))}%",
                     f"{int(cm.get('cutoff_score', 0))}%",
-                    esc(cm.get("verdict", ""))[:95],
+                    esc(truncate_on_word(cm.get("verdict", ""), 95)),
                 ])
         if len(rows) > 1:
             tbl = Table(rows, colWidths=[110, 62, 52, 295], repeatRows=1)

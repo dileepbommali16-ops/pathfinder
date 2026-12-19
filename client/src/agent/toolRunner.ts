@@ -269,13 +269,25 @@ const FULL_TOUR_PATTERNS = [
   /\bexplain (?:the |this )?(?:website|site|app|pathfinder)\b/,
 ];
 
+// A length/brevity ask ("in two lines", "briefly", "tl;dr") means a short spoken summary, never the 6-slide tour.
+const BREVITY_RX =
+  /\b(?:in \d{1,3} (?:lines?|sentences?|words?)|(?:one|two|three|1|2|3) (?:lines?|sentences?)|briefly|brief|short|shortly|quick|quickly|summar\w*|tl;?dr)\b/;
+// An explicit tour/all-slides ask still starts the tour even when it is phrased "quick".
+const EXPLICIT_TOUR_RX = /\b(?:tour|slide by slide|(?:all|every|each) (?:the )?(?:(?:6|six) )?slides?)\b/;
+
+/** True when the user asked for a short answer and did not explicitly ask for a tour. */
+export function isBriefSummaryRequest(rawText: string): boolean {
+  const clean = norm(rawText);
+  return BREVITY_RX.test(clean) && !EXPLICIT_TOUR_RX.test(clean);
+}
+
 export function extractRequestedSlides(rawText: string): string[] {
   const clean = norm(rawText);
   if (!clean) return [];
 
-  // 1. Explicit full 6-slide tour / live PPT presentation requests
+  // 1. Explicit full 6-slide tour / live PPT presentation requests (a brief/N-line ask is a summary, not a tour)
   if (FULL_TOUR_PATTERNS.some((pattern) => pattern.test(clean))) {
-    return [...WORKSPACE_SLIDE_ORDER];
+    return isBriefSummaryRequest(clean) ? [] : [...WORKSPACE_SLIDE_ORDER];
   }
 
   // 2. Specific slide number(s) — ONLY when "slide" / "slides" is explicitly mentioned

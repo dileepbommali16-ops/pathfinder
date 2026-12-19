@@ -494,7 +494,7 @@ export const RoleIntelligence: React.FC<RoleIntelligenceProps> = ({
             </div>
 
             <div className="mt-6 grid gap-5 sm:grid-cols-2">
-              <div className="rounded-xl border border-[#222226] bg-[#101014] p-5">
+              <div className="border-t border-white/[0.07] pt-5">
                 <h4 className="text-xs font-semibold text-[#FAFAFA]">Existing Foundations</h4>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {activeRole.existingSkills.map((sk, idx) => (
@@ -508,7 +508,7 @@ export const RoleIntelligence: React.FC<RoleIntelligenceProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#222226] bg-[#101014] p-5">
+              <div className="border-t border-white/[0.07] pt-5">
                 <h4 className="text-xs font-semibold text-[#FAFAFA]">High-Priority Gaps</h4>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {activeRole.missingSkills.map((sk, idx) => (
@@ -529,7 +529,7 @@ export const RoleIntelligence: React.FC<RoleIntelligenceProps> = ({
                 {activeRole.pathStages.map((stage, i) => (
                   <div
                     key={i}
-                    className="rounded-xl border border-[#222226] bg-[#101014] p-4"
+                    className="border-t border-white/[0.07] pt-4"
                   >
                     <span className="block text-xs font-semibold text-[#FAFAFA]">{stage.step}</span>
                     <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">{stage.detail}</p>
@@ -553,7 +553,7 @@ export const RoleIntelligence: React.FC<RoleIntelligenceProps> = ({
               </button>
             </div>
 
-            <div className="mt-4 rounded-xl border border-[#222226] bg-[#101014] p-5">
+            <div className="mt-4 border-t border-white/[0.07] pt-5">
               <h5 className="text-sm font-semibold text-[#FAFAFA]">
                 {activeRole.recommendedProject.title}
               </h5>

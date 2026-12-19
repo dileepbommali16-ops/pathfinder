@@ -414,7 +414,8 @@ class TestAPIEndpoints(unittest.TestCase):
 
         live_prompt = get_das_system_instruction("madam")
         self.assertIn("Vangaveeti Mohana Ranga", live_prompt)
-        self.assertIn("UNRESTRICTED GENERAL KNOWLEDGE", live_prompt)
+        self.assertIn("STRICT ENTITY ACCURACY", live_prompt)
+        self.assertNotIn("UNRESTRICTED GENERAL KNOWLEDGE", live_prompt)
 
         fallback_reply = generate_smart_fallback_reply(
             "who is vangaveeti mohana ranga?",

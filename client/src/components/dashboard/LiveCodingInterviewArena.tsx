@@ -15,6 +15,16 @@ import {
 import { audioEngine, startListening } from "@/agent/audioIO";
 import { recordProgressEvent } from "@/lib/progressTracker";
 import { runCodeWithParallelFallback } from "@/lib/compileRace";
+import {
+  isStarterOrBlank,
+  loadActiveSnapshot,
+  saveActiveSnapshot,
+  loadChallengeSnapshot,
+  saveChallengeSnapshot,
+  customChallengeId,
+  type ArenaVerdict,
+  type ArenaRunStatus,
+} from "@/lib/arenaSession";
 import { toast } from "sonner";
 import { Loader2, AlertCircle } from "lucide-react";
 
@@ -388,27 +398,24 @@ export const ARENA_CHALLENGES: ArenaChallenge[] = [
   },
 ];
 
-function stripCodeForCheck(src: string): string {
-  return (src || "")
-    .replace(/#[^\r\n]*/g, "")
-    .replace(/\/\/[^\r\n]*/g, "")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/\s+/g, "");
-}
-
-function isStarterOrBlank(candidate: string, starter: string, genericStarter?: string): boolean {
-  const cNorm = stripCodeForCheck(candidate);
-  if (!cNorm) return true;
-  if (starter && cNorm === stripCodeForCheck(starter)) return true;
-  if (genericStarter && cNorm === stripCodeForCheck(genericStarter)) return true;
-  return false;
-}
-
 function verifyExpectedOutput(actualOutput: string, expectedTokens: string[]): boolean {
   const cleanOut = (actualOutput || "").trim();
   if (!cleanOut || /no standard output|no output|unavailable|error/i.test(cleanOut)) return false;
   if (!expectedTokens.length) return cleanOut.length > 0;
   return expectedTokens.every((tok) => cleanOut.includes(tok));
+}
+
+// Guards challenges restored from sessionStorage before they reach render code.
+function isRestorableChallenge(c: ArenaChallenge): boolean {
+  return (
+    ARENA_TRACKS.some((t) => t.id === c.track) &&
+    typeof c.title === "string" &&
+    typeof c.question === "string" &&
+    typeof c.starterPython === "string" &&
+    typeof c.solutionPython === "string" &&
+    Array.isArray(c.expectedOutputTokens) &&
+    Array.isArray(c.expectedKeywords)
+  );
 }
 
 interface LiveCodingInterviewArenaProps {
@@ -429,13 +436,31 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
   onAskCoach,
   customChallenge,
 }) => {
-  const [challenges, setChallenges] = useState<ArenaChallenge[]>(ARENA_CHALLENGES);
-  const [activeTrack, setActiveTrack] = useState<ArenaTrackId>("Amazon");
-  const [selectedId, setSelectedId] = useState<string>(ARENA_CHALLENGES[0].id);
-  const [language, setLanguage] = useState<string>("python");
-  const [code, setCode] = useState<string>(ARENA_CHALLENGES[0].starterPython);
-  const [compilerOutput, setCompilerOutput] = useState<string>("");
-  const [runStatus, setRunStatus] = useState<"idle" | "empty" | "error" | "wrong_output" | "passed">("idle");
+  // Restore the last session (slide switches unmount this component).
+  const [initialSession] = useState(() => {
+    const active = loadActiveSnapshot<ArenaChallenge>();
+    const builtInIds = new Set(ARENA_CHALLENGES.map((c) => c.id));
+    const extras = (active?.extraChallenges || []).filter(
+      (c) => !builtInIds.has(c.id) && isRestorableChallenge(c)
+    );
+    const all = [...ARENA_CHALLENGES, ...extras];
+    const selected = all.find((c) => c.id === active?.selectedId) || ARENA_CHALLENGES[0];
+    return {
+      challenges: all,
+      selected,
+      solvedIds: active?.solvedIds || [],
+      appliedCustomId: active?.appliedCustomId,
+      snapshot: loadChallengeSnapshot(selected.id),
+    };
+  });
+  const [challenges, setChallenges] = useState<ArenaChallenge[]>(initialSession.challenges);
+  const [activeTrack, setActiveTrack] = useState<ArenaTrackId>(initialSession.selected.track);
+  const [selectedId, setSelectedId] = useState<string>(initialSession.selected.id);
+  const [language, setLanguage] = useState<string>(initialSession.snapshot?.language || "python");
+  const [code, setCode] = useState<string>(initialSession.snapshot?.code ?? initialSession.selected.starterPython);
+  const [compilerOutput, setCompilerOutput] = useState<string>(initialSession.snapshot?.compilerOutput || "");
+  const [runStatus, setRunStatus] = useState<ArenaRunStatus>(initialSession.snapshot?.runStatus || "idle");
+  const appliedCustomIdRef = useRef<string | undefined>(initialSession.appliedCustomId);
   const [isCompiling, setIsCompiling] = useState<boolean>(false);
   const [runElapsedSec, setRunElapsedSec] = useState<number>(0);
   const languageRef = useRef<string>(language);
@@ -462,25 +487,37 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
   }, [isCompiling]);
   const [isGeneratingProblem, setIsGeneratingProblem] = useState<boolean>(false);
   const [showCorrectProgram, setShowCorrectProgram] = useState<boolean>(false);
-  const [solvedIds, setSolvedIds] = useState<string[]>([]);
+  const [solvedIds, setSolvedIds] = useState<string[]>(initialSession.solvedIds);
 
-  // NEVER pre-fill candidate viva answers (zero-fake policy)
-  const [explanation, setExplanation] = useState<string>("");
+  // NEVER pre-fill candidate viva answers (zero-fake policy); only restore what the candidate typed.
+  const [explanation, setExplanation] = useState<string>(initialSession.snapshot?.explanation || "");
   const [isListeningVoice, setIsListeningVoice] = useState<boolean>(false);
   const [stopListenerFn, setStopListenerFn] = useState<(() => void) | null>(null);
 
   const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
-  const [verdictResult, setVerdictResult] = useState<{
-    overallScore: number;
-    codeScore: number;
-    vivaScore: number;
-    decision: string;
-    verdictText: string;
-    codeFeedback: string;
-    vivaFeedback: string;
-    matchedKeywords: string[];
-    missingKeywords: string[];
-  } | null>(null);
+  const [verdictResult, setVerdictResult] = useState<ArenaVerdict | null>(initialSession.snapshot?.verdict || null);
+
+  // Persist per-challenge work so leaving and re-entering the slide restores it.
+  useEffect(() => {
+    saveChallengeSnapshot(selectedId, {
+      language,
+      code,
+      explanation,
+      compilerOutput,
+      runStatus,
+      verdict: verdictResult,
+    });
+  }, [selectedId, language, code, explanation, compilerOutput, runStatus, verdictResult]);
+
+  useEffect(() => {
+    const builtInIds = new Set(ARENA_CHALLENGES.map((c) => c.id));
+    saveActiveSnapshot<ArenaChallenge>({
+      selectedId,
+      extraChallenges: challenges.filter((c) => !builtInIds.has(c.id)),
+      solvedIds,
+      appliedCustomId: appliedCustomIdRef.current,
+    });
+  }, [selectedId, challenges, solvedIds]);
 
   const trackChallenges = useMemo(
     () => challenges.filter((c) => c.track === activeTrack),
@@ -501,20 +538,21 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
   }, [trackChallenges, activeChallenge.id]);
 
   const resetForChallenge = (ch: ArenaChallenge) => {
+    const saved = loadChallengeSnapshot(ch.id);
     setActiveTrack(ch.track);
     setSelectedId(ch.id);
-    setLanguage("python");
-    setCode(ch.starterPython);
-    setExplanation("");
-    setCompilerOutput("");
-    setRunStatus("idle");
+    setLanguage(saved?.language || "python");
+    setCode(saved?.code ?? ch.starterPython);
+    setExplanation(saved?.explanation || "");
+    setCompilerOutput(saved?.compilerOutput || "");
+    setRunStatus(saved?.runStatus || "idle");
     setShowCorrectProgram(false);
-    setVerdictResult(null);
+    setVerdictResult(saved?.verdict || null);
   };
 
   useEffect(() => {
     if (customChallenge) {
-      const customId = `custom-${Date.now()}`;
+      const customId = customChallengeId(customChallenge.company, customChallenge.question);
       const matchedTrack =
         ARENA_TRACKS.find((t) =>
           customChallenge.company.toLowerCase().includes(t.id.toLowerCase())
@@ -537,7 +575,11 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
         expectedKeywords: customChallenge.expectedKeywords || ["O(n)", "complexity"],
       };
       setChallenges((prev) => [...prev.filter((c) => !c.id.startsWith("custom-")), customObj]);
-      resetForChallenge(customObj);
+      // A remount re-delivers the same prop: keep the candidate where they were.
+      if (appliedCustomIdRef.current !== customId) {
+        appliedCustomIdRef.current = customId;
+        resetForChallenge(customObj);
+      }
     }
   }, [customChallenge]);
 
@@ -655,14 +697,9 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
   }> => {
     const targetLang = normalizeLanguage(overrideLang || languageRef.current);
     const targetCode = typeof overrideCode === "string" ? overrideCode : codeRef.current;
-    const langSpec = SUPPORTED_LANGUAGES.find((l) => l.id === targetLang);
     const blankCheck =
       overrideCode === undefined &&
-      isStarterOrBlank(
-        targetCode,
-        targetLang === "python" ? activeChallenge.starterPython : "",
-        langSpec?.starter
-      );
+      isStarterOrBlank(targetCode, targetLang === "python" ? activeChallenge.starterPython : "", targetLang);
 
     if (blankCheck) {
       const msg =

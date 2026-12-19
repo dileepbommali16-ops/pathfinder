@@ -111,7 +111,7 @@ export const AnimatedMetric: React.FC<AnimatedMetricProps> = ({
 };
 
 /**
- * Architectural silver top-light shader + faint masked coordinate grid (zero purple/pink).
+ * Architectural silver top-light glow (no grid lines, zero purple/pink).
  */
 export const ShaderBackdrop: React.FC<{ className?: string }> = ({ className = "" }) => {
   return (
@@ -124,16 +124,6 @@ export const ShaderBackdrop: React.FC<{ className?: string }> = ({ className = "
         style={{
           background:
             "radial-gradient(ellipse 75% 42% at 50% -6%, rgba(255,255,255,0.09), rgba(255,255,255,0.02) 48%, transparent 80%)",
-        }}
-      />
-      <div
-        className="absolute inset-0 h-[520px] opacity-35"
-        style={{
-          backgroundImage:
-            "linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px)",
-          backgroundSize: "32px 32px",
-          WebkitMaskImage: "radial-gradient(ellipse 65% 50% at 50% 0%, black 20%, transparent 78%)",
-          maskImage: "radial-gradient(ellipse 65% 50% at 50% 0%, black 20%, transparent 78%)",
         }}
       />
     </div>

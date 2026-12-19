@@ -63,3 +63,66 @@ export function dedupeLiveTranscript(text: string): string {
 
   return (deduplicatedParts.join("") + trailingWhitespace).trimStart();
 }
+
+// Words that mean the user actually asked to move around the website (mirrors backend live_proxy).
+const NAVIGATION_INTENT_RX =
+  /\b(?:open|go to|goto|show|navigate|switch|next|previous|prev|back to|slides?|tour|take me|walk me through|present|demo|scroll|focus|dashboard|chupinchu|vellu)\b/;
+
+const SLIDE_CHANGING_ACTIONS = new Set([
+  "navigate",
+  "guided_tour",
+  "front_to_back",
+  "back_to_front",
+  "next_slide",
+  "prev_slide",
+  "previous_slide",
+  "first_slide",
+  "last_slide",
+  "focus_das",
+  "show_dashboard",
+]);
+
+export const NAV_NOT_REQUESTED = Object.freeze({ ok: false, reason: "navigation not requested" });
+
+export const DAS_RECONNECTING_MESSAGE = "DAS is reconnecting, one moment…";
+
+/** True when the latest user utterance asks to open, switch, or tour slides. */
+export function isNavigationRequest(text: string | null | undefined): boolean {
+  const clean = (text || "").toLowerCase().replace(/\s+/g, " ").trim();
+  return NAVIGATION_INTENT_RX.test(clean);
+}
+
+/** True for model tool calls that would switch the visible slide or start a tour. */
+export function isSlideChangingToolCall(name: string, args: Record<string, unknown> | null | undefined): boolean {
+  if (name === "navigate_dashboard_tab" || name === "return_to_dashboard") return true;
+  if (name !== "control_website" && name !== "navigate_ui") return false;
+  const action = String(args?.action ?? "").toLowerCase().trim();
+  return SLIDE_CHANGING_ACTIONS.has(action) || String(args?.route ?? "").trim().length > 0;
+}
+
+/** Guard for model-initiated slide changes: allowed only when the user asked to navigate. */
+export function shouldBlockModelNavigation(
+  name: string,
+  args: Record<string, unknown> | null | undefined,
+  latestUserUtterance: string | null | undefined
+): boolean {
+  return isSlideChangingToolCall(name, args) && !isNavigationRequest(latestUserUtterance);
+}
+
+export interface HudTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/** Earlier HUD turns, without the trailing turns the HUD already shows as the live "You"/"DAS" rows. */
+export function getEarlierHudTurns(
+  history: readonly HudTurn[],
+  currentUser: string,
+  currentAgent: string,
+  max = 6
+): HudTurn[] {
+  const shown = new Set([currentUser.trim(), currentAgent.trim()].filter(Boolean));
+  let end = history.length;
+  while (end > 0 && history.length - end < 2 && shown.has(history[end - 1].content.trim())) end--;
+  return history.slice(0, end).filter((t) => t.content.trim()).slice(-max);
+}
