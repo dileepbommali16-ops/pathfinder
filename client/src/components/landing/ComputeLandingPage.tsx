@@ -336,10 +336,10 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                   id="btn-watch-launch-film"
                   type="button"
                   onClick={() => setShowDemoModal(true)}
-                  aria-label="Open Pathfinder 2.0 55-second product walkthrough with sound"
+                  aria-label="Open Pathfinder 2.0 product walkthrough with sound"
                   className="inline-flex h-10 items-center justify-center rounded-lg border border-white/25 bg-black/80 px-4 text-xs font-medium text-white transition-colors hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:text-[13px]"
                 >
-                  Watch 55s walkthrough
+                  Watch walkthrough
                 </button>
                 <span className="hidden font-mono text-[11px] text-[#A0A0AB] sm:inline-block">
                   Click video or button to open with sound
@@ -426,7 +426,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                     ))}
                   </div>
                   <div className="rounded-lg border border-white/[0.06] bg-black/50 px-3.5 py-2.5 font-mono text-[11px] text-[#A1A1AA]">
-                    "Walk me through your idempotency strategy at 3,000 RPS."
+                    Sample question: "Walk me through your idempotency strategy at 3,000 RPS."
                   </div>
                 </div>
               </div>

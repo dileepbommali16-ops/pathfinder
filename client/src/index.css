@@ -45,6 +45,10 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+:root {
+  --das-hud-reserve: 16rem;
+}
+
 :root,
 .dark {
   /* ==========================================================================
@@ -537,6 +541,10 @@ code {
     height: 44vh !important;
     opacity: 0.14 !important;
     transform: none !important;
+  }
+
+  :root {
+    --das-hud-reserve: calc(min(46dvh, 390px) + 2.5rem);
   }
 
   #das-bottom-hud {

@@ -623,33 +623,22 @@ export class PathfinderGeminiLive {
       }
 
       if (!replyText) {
-        const salutation = isBoss
-          ? "Boss"
-          : honorific === "Madam"
-            ? "Madam"
-            : honorific === "Guest"
-              ? getRememberedGuestName() || "there"
-              : "Sir";
-        replyText = isBoss
-          ? `Boss, I am connected and ready. Tell me which section or tool to open!`
-          : `Hi ${salutation}, I am connected and ready. How can I help you today?`;
+        replyText = "I could not reach the server just now. Please try again in a few seconds.";
       }
+
+
+
     } catch (e: any) {
       console.error("[DAS] sendTurn error:", e);
       if (offlineSlideReply) {
         replyText = offlineSlideReply;
+
+
       } else {
-        const salutation = isBoss
-          ? "Boss"
-          : honorific === "Madam"
-            ? "Madam"
-            : honorific === "Guest"
-              ? getRememberedGuestName() || "there"
-              : "Sir";
-        replyText = isBoss
-          ? `Boss, I am online. Tell me which dashboard tab or tool to open!`
-          : `Hi ${salutation}, I am online. Tell me which dashboard tab or tool to open!`;
+        replyText = "I could not reach the server just now. Please try again in a few seconds.";
       }
+
+
     }
 
     emit(replyText);

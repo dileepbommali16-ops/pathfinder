@@ -2558,7 +2558,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
       {/* Main Container (reserves right stage width only in docked mode on xl: 1280px+) */}
       <main
-        className={`relative z-10 mx-auto w-full px-4 pt-7 pb-64 sm:px-6 lg:px-8 lg:pt-9 transition-[padding] duration-200 ${dasLayoutMode === "docked" && isStageDockedOpen && !focusOnDas
+        className={`relative z-10 mx-auto w-full px-4 pt-7 pb-[var(--das-hud-reserve,16rem)] sm:px-6 lg:px-8 lg:pt-9 transition-[padding] duration-200 ${dasLayoutMode === "docked" && isStageDockedOpen && !focusOnDas
           ? "max-w-[1920px] xl:pr-[396px] 2xl:pr-[436px]"
           : "max-w-[1760px]"
           }`}
