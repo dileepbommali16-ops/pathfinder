@@ -23,6 +23,36 @@ interface CompanyBenchmark {
   hiringCycle: "Typical Campus Season" | "Campus & Off-Campus" | "National Qualifier (NQT)";
 }
 
+const RADAR_SKILL_ALIASES: Record<string, string> = {
+  "node.js": "node",
+  nodejs: "node",
+  golang: "go",
+  js: "javascript",
+  ts: "typescript",
+  "react.js": "react",
+  reactjs: "react",
+  postgres: "sql",
+  postgresql: "sql",
+  mysql: "sql",
+  dsa: "data structures",
+  k8s: "kubernetes",
+};
+
+const normaliseRadarSkill = (raw: string): string => {
+  const key = raw.trim().toLowerCase();
+  return RADAR_SKILL_ALIASES[key] ?? key;
+};
+
+const tokeniseRequirement = (requirement: string): string[] =>
+  requirement
+    .toLowerCase()
+    .split(/[\/&(),+]/)
+    .map((token) => token.trim())
+    .filter(Boolean);
+
+const softFloor = (value: number): number =>
+  value >= 15 ? value : Math.max(1, 15 - (15 - value) * 0.1);
+
 const BENCHMARKS: CompanyBenchmark[] = [
   {
     id: "google",
@@ -153,13 +183,12 @@ export const CompanyPlacementRadar: React.FC<CompanyPlacementRadarProps> = ({
 
     score += ((predictionChance ?? 0) / 100) * 10;
 
-    const studentSkills = (profile.technicalSkills || profile.skills || [])
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
-    const matchedSkills = comp.requiredSkills.filter((req) => {
-      const r = req.toLowerCase();
-      return studentSkills.some((s) => r.includes(s) || s.includes(r));
-    }).length;
+    const studentSkills = new Set(
+      (profile.technicalSkills || profile.skills || []).map(normaliseRadarSkill).filter(Boolean)
+    );
+    const matchedSkills = comp.requiredSkills.filter((req) =>
+      tokeniseRequirement(req).some((token) => studentSkills.has(token))
+    ).length;
     score += (matchedSkills / comp.requiredSkills.length) * 8 - 4;
 
     const tierCap: Record<CompanyBenchmark["category"], number> = {
@@ -168,7 +197,7 @@ export const CompanyPlacementRadar: React.FC<CompanyPlacementRadarProps> = ({
       "Enterprise Cloud": 91,
       "Premier Campus Drive": 94,
     };
-    return Math.max(15, Math.min(tierCap[comp.category], Math.round(score)));
+    return Math.max(1, Math.min(tierCap[comp.category], Math.round(softFloor(score))));
   };
 
   const getStatusLabel = (score: number | null, comp: CompanyBenchmark) => {

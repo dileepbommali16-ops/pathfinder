@@ -3021,15 +3021,6 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                   baselineChance={prediction.chance ?? undefined}
                   apiBase={API_BASE}
                   onAskCoach={(q) => handleAskCoach(q, "projects", "What-If & GitHub Proof")}
-                  onGitHubVerified={(gh) => {
-                    const merged = {
-                      ...profile,
-                      githubUrl: profile.githubUrl || gh.repoUrl || (gh.username ? `https://github.com/${gh.username}` : ""),
-                      githubVerifiedScore: gh.authenticityScore,
-                    };
-                    setProfile(merged);
-                    void handleSaveProfile(merged);
-                  }}
                 />
               </motion.div>
             )}

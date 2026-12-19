@@ -142,6 +142,46 @@ def get_cross_validation_accuracy(force_refresh: bool = False) -> Optional[float
             return None
 
 
+_SKILL_ALIASES: Dict[str, str] = {
+    "k8s": "kubernetes",
+    "node.js": "nodejs",
+    "node js": "nodejs",
+    "nextjs": "next.js",
+    "reactjs": "react",
+    "react.js": "react",
+    "postgres": "postgresql",
+    "golang": "go",
+    "cpp": "c++",
+    "js": "javascript",
+    "ts": "typescript",
+    "cicd": "ci/cd",
+    "ci-cd": "ci/cd",
+    "amazon web services": "aws",
+    "google cloud": "gcp",
+    "dsa": "data structures",
+    "sklearn": "scikit-learn",
+}
+
+_RECOGNISED_SKILLS = frozenset({
+    "dsa", "data structures", "algorithms", "leetcode", "competitive programming", "dynamic programming",
+    "sql", "mysql", "postgresql", "mongodb", "redis", "dbms", "database", "kafka",
+    "fastapi", "django", "flask", "node", "nodejs", "express", "spring", "spring boot",
+    "rest", "graphql", "microservices", "api",
+    "docker", "kubernetes", "aws", "azure", "gcp", "ci/cd", "git", "linux", "devops",
+    "java", "c++", "python", "typescript", "javascript", "go", "rust", "react", "next.js",
+    "system design", "machine learning", "deep learning", "pytorch", "tensorflow", "scikit-learn",
+})
+
+_POINTS_PER_SKILL = 1.5
+_MAX_SKILL_POINTS = 21.0
+
+
+def _normalise_skill(raw: Any) -> str:
+    key = " ".join(str(raw).strip().lower().split())
+    return _SKILL_ALIASES.get(key, key)
+
+
+
 def _evaluate_senior_hiring_calibration(
     cgpa: float,
     backlogs: float,
@@ -164,7 +204,7 @@ def _evaluate_senior_hiring_calibration(
     evidence rubric so inflated self-rated sliders without verified proof never
     yield artificial 90%+ scores or flattering 'no blockers' verdicts.
     """
-    normalized_skills = {str(s).strip().lower() for s in (skills or []) if str(s).strip()}
+    normalized_skills = {_normalise_skill(s) for s in (skills or []) if str(s).strip()}
     certs_list = [str(c).strip() for c in (certifications or []) if str(c).strip()]
     has_github = bool((github_url or "").strip())
     has_leetcode = bool((leetcode_url or "").strip())
@@ -193,15 +233,8 @@ def _evaluate_senior_hiring_calibration(
 
     # 2. Evidence-Backed Technical & DSA Evaluation (sliders alone cap at 62)
     slider_coding_pts = min(62.0, max(0.0, coding) * 6.2)
-    core_buckets = [
-        ("dsa", {"dsa", "data structures", "algorithms", "leetcode", "competitive programming", "dynamic programming"}),
-        ("db", {"sql", "mysql", "postgresql", "postgres", "mongodb", "redis", "dbms", "database"}),
-        ("backend", {"fastapi", "django", "flask", "node", "nodejs", "express", "spring", "spring boot", "rest", "graphql", "microservices", "api"}),
-        ("cloud", {"docker", "kubernetes", "aws", "azure", "gcp", "ci/cd", "git", "linux", "devops"}),
-        ("lang_or_ui", {"java", "c++", "python", "typescript", "javascript", "go", "rust", "react", "next.js"}),
-    ]
-    matched_buckets = sum(1 for _, kws in core_buckets if any(any(k in s for k in kws) for s in normalized_skills))
-    stack_pts = matched_buckets * 4.2  # max +21.0
+    recognised_count = len(normalized_skills & _RECOGNISED_SKILLS)
+    stack_pts = min(_MAX_SKILL_POINTS, recognised_count * _POINTS_PER_SKILL)
     coding_proof_pts = (10.0 if has_leetcode else 0.0) + (7.0 if has_github else 0.0)
     coding_score = min(96.0, round(slider_coding_pts + stack_pts + coding_proof_pts, 1))
 
@@ -294,7 +327,7 @@ def _evaluate_senior_hiring_calibration(
     elif coding >= 7 and has_leetcode:
         strengths.append(f"Coding Confidence Backed by Profile Link ({coding:.1f}/10)")
     elif coding >= 7 and not has_leetcode:
-        priorities.append(f"Coding self-rating {coding:.1f}/10 has no proof yet: link a LeetCode/CodeChef profile.")    
+        priorities.append(f"Coding self-rating {coding:.1f}/10 has no proof yet: link a LeetCode/CodeChef profile.")
     elif coding < 7:
         priorities.append("Strengthen core DSA patterns (Sliding Window, Trees, Graphs, DP) toward >= 150 solved problems.")
 
@@ -455,6 +488,7 @@ def predict_placement(
         is_estimated = True
 
     blended = (raw_rf_chance * 0.35) + (evidence_score * 0.65)
+    uncapped_blend = blended
     # Apply strict Senior Hiring Manager caps for unverified claims & backlogs
     if profile.backlogs >= 2:
         blended = min(blended, 42.0)
@@ -464,6 +498,12 @@ def predict_placement(
         blended = min(blended, 64.0)
     elif not has_github and not has_leetcode:
         blended = min(blended, 74.0)
+
+    if uncapped_blend - blended >= 0.5:
+        priorities = [
+            f"Score cap active: readiness is held at {blended:.0f}% (uncapped {uncapped_blend:.0f}%). "
+            "Clear active backlogs and link verified GitHub/LeetCode proof to lift it."
+        ] + priorities[:5]
 
     chance = round(float(max(0.0, min(100.0, blended))), 1)
 

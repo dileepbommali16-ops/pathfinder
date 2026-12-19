@@ -80,7 +80,6 @@ interface WhatIfGitHubSimulatorProps {
     baselineChance?: number;
     apiBase: string;
     onAskCoach?: (prompt: string) => void;
-    onGitHubVerified?: (result: { username: string; repoUrl?: string; authenticityScore: number; isVerified: boolean }) => void;
 }
 
 const HIGH_IMPACT_SKILLS = [
@@ -117,19 +116,62 @@ function escapeHtml(text: string): string {
         .replace(/"/g, "&quot;");
 }
 
+function formatDelta(delta: number): string {
+    const text = `${delta.toFixed(1)}%`;
+    return delta > 0 ? `+${text}` : text;
+}
+
+function deltaTone(delta: number): string {
+    if (delta > 0) return "border-emerald-500/25 bg-emerald-500/10 text-emerald-300";
+    if (delta < 0) return "border-rose-500/25 bg-rose-500/10 text-rose-300";
+    return "border-white/10 bg-white/[0.04] text-[#A1A1AA]";
+}
+
+const LANGUAGE_ALIASES: Record<string, string> = {
+    js: "javascript",
+    ts: "typescript",
+    cpp: "c++",
+    golang: "go",
+    "node.js": "javascript",
+    nodejs: "javascript",
+};
+
+const FRAMEWORK_LANGUAGES: Record<string, string[]> = {
+    react: ["typescript", "javascript"],
+    "react.js": ["typescript", "javascript"],
+    reactjs: ["typescript", "javascript"],
+    "next.js": ["typescript", "javascript"],
+    nextjs: ["typescript", "javascript"],
+    vite: ["typescript", "javascript"],
+    fastapi: ["python"],
+    django: ["python"],
+    flask: ["python"],
+    pytorch: ["python"],
+    tensorflow: ["python"],
+    spring: ["java"],
+    "spring boot": ["java"],
+};
+
+const CI_SKILLS = new Set(["ci/cd", "ci", "cicd", "github actions"]);
+
+function normaliseLanguage(raw: string): string {
+    const key = raw.trim().toLowerCase();
+    return LANGUAGE_ALIASES[key] ?? key;
+}
+
 export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
     profile,
     baselineChance,
     apiBase,
     onAskCoach,
-    onGitHubVerified,
 }) => {
-    const initialCgpa = Math.max(5.0, Math.min(10.0, Number(profile?.cgpa || 8.1)));
-    const initialCoding = Math.max(1.0, Math.min(10.0, Number(profile?.codingScore ?? profile?.coding ?? 8.0) || 8.0));
-    const initialComm = Math.max(1.0, Math.min(10.0, Number(profile?.communicationScore ?? profile?.communication ?? 7.0) || 7.0));
-    const initialInternships = Math.max(0, Math.min(5, Number(profile?.internships ?? 1)));
-    const initialProjects = Math.max(0, Math.min(10, Number(profile?.projectsCount ?? profile?.projects ?? 3)));
-    const initialBacklogs = Math.max(0, Math.min(5, Number(profile?.backlogs ?? profile?.activeBacklogs ?? 0)));
+    const hasProfileBaseline = Number(profile?.cgpa) > 0;
+    const initialCgpa = Math.max(5.0, Math.min(10.0, Number(profile?.cgpa) || 5.0));
+    const initialCoding = Math.max(1.0, Math.min(10.0, Number(profile?.codingScore ?? profile?.coding) || 1.0));
+    const initialComm = Math.max(1.0, Math.min(10.0, Number(profile?.communicationScore ?? profile?.communication) || 1.0));
+    const initialInternships = Math.max(0, Math.min(5, Number(profile?.internships) || 0));
+    const initialProjects = Math.max(0, Math.min(10, Number(profile?.projectsCount ?? profile?.projects) || 0));
+    const initialBacklogs = Math.max(0, Math.min(5, Number(profile?.backlogs ?? profile?.activeBacklogs) || 0));
     const baseSkills = useMemo(() => extractBaseSkills(profile), [profile]);
 
     const [cgpa, setCgpa] = useState<number>(initialCgpa);
@@ -164,6 +206,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
     const [ghResult, setGhResult] = useState<GitHubVerifyResponse | null>(null);
 
     const debounceRef = useRef<number | null>(null);
+    const verifyRequestRef = useRef(0);
 
     const combinedSkills = useMemo(() => {
         return Array.from(new Set([...baseSkills, ...extraSkills]));
@@ -216,6 +259,11 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
     );
 
     const runLiveSimulation = useCallback(async () => {
+        if (!hasProfileBaseline) {
+            setSimResult(null);
+            setSimError("");
+            return;
+        }
         setSimLoading(true);
         setSimError("");
         try {
@@ -233,7 +281,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
         } finally {
             setSimLoading(false);
         }
-    }, [apiBase, buildPredictPayload]);
+    }, [apiBase, buildPredictPayload, hasProfileBaseline]);
 
     useEffect(() => {
         if (debounceRef.current) window.clearTimeout(debounceRef.current);
@@ -324,10 +372,12 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
     const runGitHubVerify = async (e?: React.FormEvent) => {
         e?.preventDefault();
         const cleaned = githubInput.trim();
+        setGhResult(null);
         if (!cleaned) {
             setGhError("Enter a GitHub username (e.g. octocat) or repository URL.");
             return;
         }
+        const requestId = ++verifyRequestRef.current;
         setGhLoading(true);
         setGhError("");
         try {
@@ -341,17 +391,14 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                 throw new Error(errData?.detail || `GitHub verifier returned ${res.status}`);
             }
             const data: GitHubVerifyResponse = await res.json();
+            if (requestId !== verifyRequestRef.current) return;
             setGhResult(data);
-            onGitHubVerified?.({
-                username: data.username,
-                repoUrl: data.repoUrl,
-                authenticityScore: data.authenticityScore,
-                isVerified: data.isVerified,
-            });
         } catch (err) {
+            if (requestId !== verifyRequestRef.current) return;
+            setGhResult(null);
             setGhError(err instanceof Error ? err.message : "Failed to verify GitHub profile/repo.");
         } finally {
-            setGhLoading(false);
+            if (requestId === verifyRequestRef.current) setGhLoading(false);
         }
     };
 
@@ -383,23 +430,21 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
 
     const skillCrossCheck = useMemo(() => {
         if (!ghResult) return { proven: [] as string[], unproven: [] as string[] };
-        const langs = topLangLabels.map((l) => l.toLowerCase());
+        const langs = new Set(topLangLabels.map(normaliseLanguage));
+        const hasDocker = Boolean(ghResult.repoMetrics?.hasDocker) || langs.has("dockerfile");
+        const hasCi = Boolean(ghResult.repoMetrics?.hasCi);
         const proven: string[] = [];
         const unproven: string[] = [];
 
         for (const skill of baseSkills) {
-            const s = skill.toLowerCase();
-            const matchedLang = langs.some((l) => l.includes(s) || s.includes(l));
-            const matchedDocker = s.includes("docker") && Boolean(ghResult.repoMetrics?.hasDocker);
-            const matchedCi = s.includes("ci") && Boolean(ghResult.repoMetrics?.hasCi);
-            const matchedReactOrTs =
-                (s.includes("react") || s.includes("next") || s.includes("vite")) &&
-                (langs.includes("typescript") || langs.includes("javascript"));
-            const matchedFastApi =
-                (s.includes("fastapi") || s.includes("django") || s.includes("flask") || s.includes("ml")) &&
-                langs.includes("python");
-
-            if (matchedLang || matchedDocker || matchedCi || matchedReactOrTs || matchedFastApi) {
+            const key = normaliseLanguage(skill);
+            const frameworkLangs = FRAMEWORK_LANGUAGES[key] ?? [];
+            const isProven =
+                langs.has(key) ||
+                frameworkLangs.some((lang) => langs.has(lang)) ||
+                (key === "docker" && hasDocker) ||
+                (CI_SKILLS.has(key) && hasCi);
+            if (isProven) {
                 proven.push(skill);
             } else {
                 unproven.push(skill);
@@ -573,21 +618,15 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                     <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
                         <div>
                             <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8A8A92]">
-                                Live Simulated Placement Probability
+                                Live Simulated Readiness Score
                             </p>
                             <div className="mt-1.5 flex items-baseline gap-3">
                                 <span className="text-4xl font-semibold tabular-nums tracking-tight text-[#FAFAFA]">
                                     {liveChance.toFixed(1)}%
                                 </span>
-                                <span
-                                    className={`rounded-md border px-2 py-0.5 font-mono text-xs font-medium ${deltaFromBase > 0
-                                        ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                                        : deltaFromBase < 0
-                                            ? "border-rose-500/25 bg-rose-500/10 text-rose-300"
-                                            : "border-white/10 bg-white/[0.04] text-[#A1A1AA]"
-                                        }`}
-                                >
-                                    {deltaFromBase > 0 ? `+${deltaFromBase.toFixed(1)}%` : `${deltaFromBase.toFixed(1)}%`} vs current
+                                <span className={`rounded-md border px-2 py-0.5 font-mono text-xs font-medium ${deltaTone(deltaFromBase)}`}>
+                                    <span className="sr-only">Change: </span>
+                                    {formatDelta(deltaFromBase)}{" "}vs current
                                 </span>
                             </div>
                             <p className="mt-1.5 text-xs text-[#8A8A92]">
@@ -600,7 +639,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                         <button
                             type="button"
                             onClick={runCounterfactualOptimizer}
-                            disabled={optimizing}
+                            disabled={optimizing || !hasProfileBaseline}
                             className="pf-btn-primary inline-flex h-10 items-center rounded-xl bg-[#FAFAFA] px-4 text-xs font-semibold text-[#09090B] transition-opacity hover:opacity-90 disabled:opacity-50"
                         >
                             {optimizing ? "Running ML Scenarios..." : "Find Fastest Path to 75%+"}
@@ -630,6 +669,12 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                     {simError && (
                         <p className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
                             {simError}
+                        </p>
+                    )}
+
+                    {!hasProfileBaseline && (
+                        <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300">
+                            Complete your Profile (CGPA and branch) to run the simulator on your real numbers.
                         </p>
                     )}
 
@@ -689,6 +734,9 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
                                         key={skill}
                                         type="button"
                                         disabled={alreadyInProfile}
+                                        title={alreadyInProfile ? "Already on your profile, so it is counted in your baseline" : `Simulate adding ${skill}`}
+                                        aria-label={alreadyInProfile ? `${skill} is already on your profile` : `Simulate adding ${skill}`}
+                                        aria-pressed={active}
                                         onClick={() => toggleSkill(skill)}
                                         className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${alreadyInProfile
                                             ? "border-white/20 bg-white/[0.08] text-[#D4D4D8] opacity-80"
