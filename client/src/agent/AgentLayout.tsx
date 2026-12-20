@@ -2447,73 +2447,52 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   id="das-bottom-hud"
                   className="shrink-0 border-t border-white/[0.08] bg-[#09090D] px-3 py-2.5 flex flex-col gap-1.5"
                 >
-                  {(earlierHudTurns.length > 0 || userTranscript || transcript) && (
-                    <div
-                      ref={compactTranscriptRef}
-                      onScroll={(e) => handleTranscriptScroll(e.currentTarget, compactStickBottomRef)}
-                      data-testid="das-hud-history"
-                      aria-label="DAS conversation"
-                      className={`flex flex-col gap-1 rounded-xl px-2.5 py-1.5 max-h-32 overflow-y-auto das-scrollbar border border-white/[0.08] bg-[#121216] leading-snug text-[#E4E4E7] ${focusMode ? "text-xs sm:text-sm" : "text-xs"}`}
-                    >
-                      {earlierHudTurns.map((turn, i) => (
-                        <div key={`${i}-${turn.role}`} className="whitespace-pre-wrap">
-                          <span className="font-semibold">{turn.role === "user" ? "You" : "DAS"}:</span> {turn.content}
-                        </div>
-                      ))}
-                      {userTranscript && (
-                        <div className="whitespace-pre-wrap">
-                          <span className="font-semibold">You:</span> {userTranscript}
-                        </div>
-                      )}
-                      {transcript && (
-                        <div className="whitespace-pre-wrap">
-                          <span className="font-semibold">DAS:</span> {transcript}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  <div
+                    id="das-bottom-hud"
+                    className="shrink-0 border-t border-white/[0.08] bg-[#09090D] px-3 py-2.5 flex flex-col gap-1.5"
+                  >
+                    {renderHudChat(dockedTranscriptRef, dockedStickBottomRef, "max-h-40")}
 
-                  {renderHudChat(dockedTranscriptRef, dockedStickBottomRef, "max-h-40")}
-
-                  {/* Live Microphone Signal & Warning Bar */}
-                  {micActive && (
-                    <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[11px] border border-white/[0.08] bg-[#121216]">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#FAFAFA] shrink-0">
-                          {micSilentWarning ? (
-                            <>
-                              <AlertCircle className="h-3.5 w-3.5 text-[#D4D4D8]" />
-                              <span>NO MIC SIGNAL</span>
-                            </>
-                          ) : (
-                            <>
-                              <AudioLines className="h-3.5 w-3.5 text-[#FAFAFA]" />
-                              <span>MIC LIVE</span>
-                            </>
-                          )}
-                        </span>
-                        <div className="w-16 h-1.5 rounded-full bg-black/60 overflow-hidden shrink-0">
-                          <div
-                            ref={micBarRef}
-                            className="h-full bg-[#FAFAFA] transition-[width] duration-75"
-                            style={{ width: "4%" }}
-                          />
+                    {/* Live Microphone Signal & Warning Bar */}
+                    {micActive && (
+                      <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[11px] border border-white/[0.08] bg-[#121216]">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-[#FAFAFA] shrink-0">
+                            {micSilentWarning ? (
+                              <>
+                                <AlertCircle className="h-3.5 w-3.5 text-[#D4D4D8]" />
+                                <span>NO MIC SIGNAL</span>
+                              </>
+                            ) : (
+                              <>
+                                <AudioLines className="h-3.5 w-3.5 text-[#FAFAFA]" />
+                                <span>MIC LIVE</span>
+                              </>
+                            )}
+                          </span>
+                          <div className="w-16 h-1.5 rounded-full bg-black/60 overflow-hidden shrink-0">
+                            <div
+                              ref={micBarRef}
+                              className="h-full bg-[#FAFAFA] transition-[width] duration-75"
+                              style={{ width: "4%" }}
+                            />
+                          </div>
+                          <span className="text-[10px] text-[#A1A1AA] truncate">
+                            {micSilentWarning
+                              ? micHealthHint || "Voice faint or muted — raise volume or check earphones"
+                              : activeMicLabel || "Capturing 16kHz PCM"}
+                          </span>
                         </div>
-                        <span className="text-[10px] text-[#A1A1AA] truncate">
-                          {micSilentWarning
-                            ? micHealthHint || "Voice faint or muted — raise volume or check earphones"
-                            : activeMicLabel || "Capturing 16kHz PCM"}
-                        </span>
+                        <button
+                          type="button"
+                          onClick={toggleMic}
+                          className="text-[10px] text-[#FAFAFA] hover:text-[#D4D4D8] font-semibold ml-2 cursor-pointer shrink-0"
+                        >
+                          Mute
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={toggleMic}
-                        className="text-[10px] text-[#FAFAFA] hover:text-[#D4D4D8] font-semibold ml-2 cursor-pointer shrink-0"
-                      >
-                        Mute
-                      </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
 
                   {/* Command & Control Bar */}
                   <form onSubmit={handleSendText} autoComplete="off" className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
