@@ -2168,24 +2168,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                     </div>
                   </div>
 
-                  {hudHistoryList}
-
-                  {userTranscript && (
-                    <div className="flex items-start gap-2 text-[11px] text-[#FAFAFA] rounded-xl px-2.5 py-1 max-h-10 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-relaxed border border-white/[0.08] bg-[#121216]">
-                      <User className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#A1A1AA]" />
-                      <span>You: {userTranscript}</span>
-                    </div>
-                  )}
-
-                  <div
-                    ref={compactTranscriptRef}
-                    onScroll={(e) => handleTranscriptScroll(e.currentTarget, compactStickBottomRef)}
-                    className={`flex items-start gap-2 rounded-xl px-2.5 py-1 max-h-14 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-snug border border-white/[0.08] bg-[#121216] ${focusMode ? "text-xs sm:text-sm text-[#FAFAFA]" : "text-xs text-[#E4E4E7]"
-                      }`}
-                  >
-                    <Volume2 className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#A1A1AA]" />
-                    <span>{focusMode ? transcript : `DAS: ${transcript}`}</span>
-                  </div>
+                  {renderHudChat(compactTranscriptRef, compactStickBottomRef, "max-h-28")}
 
                   {micActive && (
                     <div className="flex items-center justify-between px-2.5 py-1 rounded-xl text-[11px] border border-white/[0.08] bg-[#121216]">
@@ -2430,27 +2413,35 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   id="das-bottom-hud"
                   className="shrink-0 border-t border-white/[0.08] bg-[#09090D] px-3 py-2.5 flex flex-col gap-1.5"
                 >
-                  {hudHistoryList}
-
-                  {/* User Voice / Input Transcript */}
-                  {userTranscript && (
-                    <div className="flex items-start gap-2 text-[11px] text-[#FAFAFA] rounded-xl px-2.5 py-1.5 max-h-12 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-relaxed border border-white/[0.08] bg-[#121216]">
-                      <User className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#A1A1AA]" />
-                      <span>You: {userTranscript}</span>
-                    </div>
-                  )}
-
-                  {/* Agent Spoken Response Transcript */}
-                  {!focusMode && (
+                  {(earlierHudTurns.length > 0 || userTranscript || transcript) && (
                     <div
-                      ref={dockedTranscriptRef}
-                      onScroll={(e) => handleTranscriptScroll(e.currentTarget, dockedStickBottomRef)}
-                      className="flex items-start gap-2 text-xs text-[#E4E4E7] rounded-xl px-2.5 py-1.5 max-h-24 overflow-y-auto das-scrollbar whitespace-pre-wrap leading-relaxed border border-white/[0.08] bg-[#121216]"
+                      ref={compactTranscriptRef}
+                      onScroll={(e) => handleTranscriptScroll(e.currentTarget, compactStickBottomRef)}
+                      data-testid="das-hud-history"
+                      aria-label="DAS conversation"
+                      className={`flex flex-col gap-1 rounded-xl px-2.5 py-1.5 max-h-32 overflow-y-auto das-scrollbar border border-white/[0.08] bg-[#121216] leading-snug text-[#E4E4E7] ${focusMode ? "text-xs sm:text-sm" : "text-xs"}`}
                     >
-                      <Volume2 className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[#A1A1AA]" />
-                      <span>DAS: {transcript}</span>
+                      {earlierHudTurns.map((turn, i) => (
+                        <div key={`${i}-${turn.role}`} className="whitespace-pre-wrap">
+                          <span className="font-semibold">{turn.role === "user" ? "You" : "DAS"}:</span> {turn.content}
+                        </div>
+                      ))}
+                      {userTranscript && (
+                        <div className="whitespace-pre-wrap">
+                          <span className="font-semibold">You:</span> {userTranscript}
+                        </div>
+                      )}
+                      {transcript && (
+                        <div className="whitespace-pre-wrap">
+                          <span className="font-semibold">DAS:</span> {transcript}
+                        </div>
+                      )}
                     </div>
                   )}
+
+
+
+                  }
 
                   {/* Live Microphone Signal & Warning Bar */}
                   {micActive && (
