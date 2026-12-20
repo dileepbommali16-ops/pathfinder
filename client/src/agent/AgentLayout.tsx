@@ -412,6 +412,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       setInputText("");
       setCodeTask(null);
       chatHistoryRef.current = [];
+      lastHudUserRef.current = "";
       syncHudHistory();
       spokenGreetingKeyRef.current = "";
       hiGreetCountRef.current = 0;
@@ -1737,7 +1738,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     } else {
       prevDockedNodeRef.current = null;
     }
-  }, [transcript, showAgent, activeLayout, hudCollapsed, focusMode]);
+  }, [transcript, userTranscript, hudHistory, showAgent, activeLayout, hudCollapsed, focusMode]);
 
   // Live voice turns never pass through the typed dispatch path: when a new utterance starts, record the
   // previous You/DAS pair so the HUD history also covers voice conversations.
@@ -2472,8 +2473,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                     </div>
                   )}
 
-
-
+                  {renderHudChat(dockedTranscriptRef, dockedStickBottomRef, "max-h-40")}
 
                   {/* Live Microphone Signal & Warning Bar */}
                   {micActive && (
