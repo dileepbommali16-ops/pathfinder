@@ -35,6 +35,11 @@ declare module "vite" {
     [key: string]: any;
   }
   export function defineConfig(config: any): any;
+  export function loadEnv(
+    mode: string,
+    envDir: string,
+    prefixes?: string | string[]
+  ): Record<string, string>;
 }
 
 declare module "node:path" {

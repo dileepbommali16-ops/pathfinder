@@ -199,15 +199,19 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     const tokenSrc = fs.readFileSync(path.join(repoRoot, "api/edge-live-token.js"), "utf-8");
     const edgeTtsSrc = fs.readFileSync(path.join(repoRoot, "api/edge-tts.js"), "utf-8");
 
-    expect(pkgJson.dependencies["@google/genai"]).toMatch(/^\^3\.[2-9]|^\^3\.\d{2,}/);
+    expect(pkgJson.dependencies["@google/genai"]).toBeUndefined();
     expect(socketSrc).toContain('"models/gemini-4-live"');
     expect(socketSrc).toContain('"models/gemini-3.8-live"');
     expect(socketSrc).toContain('voiceName: "Puck"');
     expect(socketSrc).toContain("sendFallbackAudioEndIfNeeded");
 
-    expect(geminiLiveSrc).toContain('apiVersion: "v1beta"');
+    expect(geminiLiveSrc).not.toContain("VITE_GEMINI_API_KEY");
+    expect(geminiLiveSrc).not.toContain("@google/genai");
+    expect(geminiLiveSrc).not.toContain("resolveSessionKey");
+    expect(geminiLiveSrc).not.toContain("doConnect");
+    expect(geminiLiveSrc).not.toContain("textClient");
+    expect(geminiLiveSrc).toContain("/api/edge-chat");
     expect(geminiLiveSrc).toContain("gemini-4-live");
-    expect(geminiLiveSrc).toContain("gemini-3.8-live");
     expect(geminiLiveSrc).not.toMatch(/sendRealtimeInput\(\{\s*media:/);
 
     expect(layoutSrc).toContain("sendFallbackAudioEndIfNeeded()");

@@ -1,6 +1,29 @@
 // client/src/agent/toolRunner.ts
-import { Type, FunctionDeclaration } from "@google/genai";
 import { codingStudioController, normalizeLanguage } from "./codingStudioController";
+
+export const ToolSchemaType = {
+  OBJECT: "OBJECT",
+  STRING: "STRING",
+  NUMBER: "NUMBER",
+  BOOLEAN: "BOOLEAN",
+} as const;
+
+type ToolSchemaTypeValue = (typeof ToolSchemaType)[keyof typeof ToolSchemaType];
+
+interface ToolSchemaProperty {
+  type: ToolSchemaTypeValue;
+  description?: string;
+}
+
+export interface FunctionDeclaration {
+  name: string;
+  description: string;
+  parameters: {
+    type: ToolSchemaTypeValue;
+    properties: Record<string, ToolSchemaProperty>;
+    required?: string[];
+  };
+}
 import {
   DEFAULT_PROJECT_CATALOG,
   findBestMatchingBlueprint,
@@ -848,10 +871,10 @@ export const PATHFINDER_TOOLS: { functionDeclarations: FunctionDeclaration[] }[]
         name: "navigate_dashboard_tab",
         description: "Switches the active tab inside the Pathfinder dashboard.",
         parameters: {
-          type: Type.OBJECT,
+          type: ToolSchemaType.OBJECT,
           properties: {
             tabName: {
-              type: Type.STRING,
+              type: ToolSchemaType.STRING,
               description:
                 "'overview', 'projects', 'defense', 'interview', 'resume', 'roadmap', 'skill-gap', 'what-if', 'branches', 'roles', 'missions', 'profile', or 'cohort'."
             }
@@ -863,8 +886,8 @@ export const PATHFINDER_TOOLS: { functionDeclarations: FunctionDeclaration[] }[]
         name: "open_blueprint",
         description: "Opens and scrolls to one of the 28 capstone blueprints (1 to 28) with its 5-step build guide.",
         parameters: {
-          type: Type.OBJECT,
-          properties: { blueprintNumber: { type: Type.NUMBER, description: "Blueprint 1 to 28" } },
+          type: ToolSchemaType.OBJECT,
+          properties: { blueprintNumber: { type: ToolSchemaType.NUMBER, description: "Blueprint 1 to 28" } },
           required: ["blueprintNumber"]
         }
       },
@@ -873,14 +896,14 @@ export const PATHFINDER_TOOLS: { functionDeclarations: FunctionDeclaration[] }[]
         description:
           "Recommends a matching portfolio project idea (small/starter, intermediate, advanced, software, RAG, hardware, or by branch/topic) with architecture and build steps, and opens Slide 04 What-If & GitHub Proof so the student can simulate adding it and verify their GitHub repository proof-of-work.",
         parameters: {
-          type: Type.OBJECT,
+          type: ToolSchemaType.OBJECT,
           properties: {
             query: {
-              type: Type.STRING,
+              type: ToolSchemaType.STRING,
               description: "Search or scope query such as 'small', 'starter', 'rag', 'hardware', 'CSE', or project title/id",
             },
             project_id: {
-              type: Type.STRING,
+              type: ToolSchemaType.STRING,
               description: "Optional exact project blueprint id, e.g. 'proj-sde-1'",
             },
           },
@@ -890,14 +913,14 @@ export const PATHFINDER_TOOLS: { functionDeclarations: FunctionDeclaration[] }[]
       {
         name: "list_clickables",
         description: "Lists visible buttons, links, tabs and inputs on the current page.",
-        parameters: { type: Type.OBJECT, properties: {} }
+        parameters: { type: ToolSchemaType.OBJECT, properties: {} }
       },
       {
         name: "click_element",
         description: "Clicks a button, link or tab on the page by its visible text.",
         parameters: {
-          type: Type.OBJECT,
-          properties: { label: { type: Type.STRING, description: "Visible text on button" } },
+          type: ToolSchemaType.OBJECT,
+          properties: { label: { type: ToolSchemaType.STRING, description: "Visible text on button" } },
           required: ["label"]
         }
       },
@@ -905,11 +928,11 @@ export const PATHFINDER_TOOLS: { functionDeclarations: FunctionDeclaration[] }[]
         name: "type_text",
         description: "Types text into an input box on the page.",
         parameters: {
-          type: Type.OBJECT,
+          type: ToolSchemaType.OBJECT,
           properties: {
-            text: { type: Type.STRING },
-            target: { type: Type.STRING },
-            submit: { type: Type.BOOLEAN }
+            text: { type: ToolSchemaType.STRING },
+            target: { type: ToolSchemaType.STRING },
+            submit: { type: ToolSchemaType.BOOLEAN }
           },
           required: ["text"]
         }
@@ -918,25 +941,25 @@ export const PATHFINDER_TOOLS: { functionDeclarations: FunctionDeclaration[] }[]
         name: "scroll_page",
         description: "Scrolls the page: up, down, top or bottom.",
         parameters: {
-          type: Type.OBJECT,
-          properties: { direction: { type: Type.STRING } },
+          type: ToolSchemaType.OBJECT,
+          properties: { direction: { type: ToolSchemaType.STRING } },
           required: ["direction"]
         }
       },
       {
         name: "read_page",
         description: "Reads visible headings and text of the current page.",
-        parameters: { type: Type.OBJECT, properties: {} }
+        parameters: { type: ToolSchemaType.OBJECT, properties: {} }
       },
       {
         name: "update_student_profile",
         description:
           "Directly updates the student's live Pathfinder profile fields (cgpa, branch, backlogs, coding, communication, internships, targetRole) and recalculates placement readiness.",
         parameters: {
-          type: Type.OBJECT,
+          type: ToolSchemaType.OBJECT,
           properties: {
-            field: { type: Type.STRING, description: "Profile field: cgpa, branch, backlogs, coding, communication, internships, or targetRole" },
-            value: { type: Type.STRING, description: "New value, e.g. '8.9' or 'AIML'" }
+            field: { type: ToolSchemaType.STRING, description: "Profile field: cgpa, branch, backlogs, coding, communication, internships, or targetRole" },
+            value: { type: ToolSchemaType.STRING, description: "New value, e.g. '8.9' or 'AIML'" }
           },
           required: ["field", "value"]
         }

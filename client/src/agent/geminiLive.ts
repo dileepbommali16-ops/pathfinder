@@ -1,15 +1,11 @@
 // client/src/agent/geminiLive.ts
-import { GoogleGenAI, Modality } from "@google/genai";
-import { API_BASE } from "@/lib/apiClient";
+import { API_BASE, getSessionId } from "@/lib/apiClient";
 import { audioEngine } from "./audioIO";
 import { JUDGE_FAQ_PROMPT } from "./judgeFaq";
 import { dasSocket } from "./agentSocket";
-import { shouldBlockModelNavigation } from "./transcriptUtils";
 import {
-  PATHFINDER_TOOLS,
-  executeWebsiteTool,
-  extractRequestedSlides,
   executeWebsiteControl,
+  extractRequestedSlides,
   getOfflineSlideExplanation,
   type VoicePipelineStage
 } from "./toolRunner";
@@ -43,14 +39,12 @@ export interface GeminiLiveCallbacks {
 }
 
 const ENV = import.meta.env as Record<string, string | undefined>;
-// Primary Gemini 4 Live with Gemini 3.8 Live fallback, locked strictly to Puck voice
+// Primary Gemini 4 Live (server-managed ephemeral token flow via /api/edge-live-token)
 const rawLive = ENV.VITE_GEMINI_LIVE_MODEL?.trim() || "";
 const LIVE_MODEL =
   rawLive && !rawLive.includes("2.0-flash-exp")
     ? rawLive
     : "gemini-4-live";
-const VOICE_NAME = "Puck";
-const TEXT_MODEL = ENV.VITE_GEMINI_TEXT_MODEL || ENV.VITE_GEMINI_MODEL || "gemini-3.1-flash-lite";
 
 type MicUi = "off" | "connecting" | "listening" | "speaking" | "thinking";
 
@@ -72,7 +66,9 @@ function resolveUserHonorific(): { honorific: HonorificTitle; isBoss: boolean } 
 
 const LANGUAGE_RULE = `LANGUAGE: Always reply in the SAME language the user speaks (Telugu, Hindi, Tamil, English, or a natural mix like Tenglish/Hinglish). If they mix languages, mix the same way. Speak naturally like a real person, never translate word by word.`;
 
-function getMasterPrompt(): string {
+export const GEMINI_LIVE_MODEL = LIVE_MODEL;
+
+export function getMasterPrompt(): string {
   const { honorific, isBoss } = resolveUserHonorific();
   const guestName = getRememberedGuestName();
   const roleInstruction = isBoss
@@ -125,14 +121,10 @@ CONTROLLING THE WEBSITE
 
 export class PathfinderGeminiLive {
   private session: any = null;
-  private connecting: Promise<any> | null = null;
   private cb: GeminiLiveCallbacks = {};
-  private resolvedKey = "";
 
   private handsFreeActive = false;
   private isAgentSpeaking = false;
-  private agentText = "";
-  private turnWaiter: (() => void) | null = null;
 
   // Mic (16kHz PCM)
   private micStream: MediaStream | null = null;
@@ -280,25 +272,6 @@ export class PathfinderGeminiLive {
   }
 
   /* ---------------- Server-Side Persistent WebSocket Connection ---------------- */
-  private async resolveSessionKey(): Promise<string> {
-    if (this.resolvedKey) return this.resolvedKey;
-    if (ENV.VITE_GEMINI_API_KEY) {
-      this.resolvedKey = ENV.VITE_GEMINI_API_KEY;
-      return ENV.VITE_GEMINI_API_KEY;
-    }
-    try {
-      const res = await fetch(`${API_BASE}/api/gemini-live-key`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.status === "ready") {
-          this.resolvedKey = "backend_managed";
-          return "backend_managed";
-        }
-      }
-    } catch { }
-    return "backend_managed";
-  }
-
   async connect(callbacks?: GeminiLiveCallbacks) {
     if (callbacks) this.cb = callbacks;
     const { honorific } = resolveUserHonorific();
@@ -323,164 +296,85 @@ export class PathfinderGeminiLive {
     return dasSocket;
   }
 
-  private async doConnect() {
+  private readAuthToken(): string {
+    if (typeof window === "undefined") return "";
     try {
-      this.cb.onStatusChange?.("connecting");
-      const key = await this.resolveSessionKey();
-      if (!key) throw new Error("VITE_GEMINI_API_KEY missing");
-      this.resolvedKey = key;
+      return localStorage.getItem("pathfinder_token") || sessionStorage.getItem("pathfinder_token") || "";
+    } catch (err) {
+      console.warn("[DAS] Unable to read session token:", err);
+      return "";
+    }
+  }
 
-      const liveAi = new GoogleGenAI({ apiKey: key, httpOptions: { apiVersion: "v1beta" } });
-
-      const candidateModels = Array.from(
-        new Set(
-          [
-            LIVE_MODEL,
-            "gemini-4-live",
-            "gemini-3.8-live",
-          ].filter(Boolean) as string[]
-        )
+  private async requestServerChat(
+    queryPrompt: string,
+    honorific: HonorificTitle,
+    isBoss: boolean,
+    history?: Array<{ role: string; content: string }>,
+    signal?: AbortSignal
+  ): Promise<string> {
+    const canUseSameOriginEdge =
+      typeof window !== "undefined" &&
+      !ENV.DEV &&
+      Boolean(
+        window.location?.hostname &&
+        window.location.hostname !== "localhost" &&
+        window.location.hostname !== "127.0.0.1"
       );
 
-      let lastErr: any = null;
-      for (const m of candidateModels) {
-        try {
-          this.session = await liveAi.live.connect({
-            model: m,
-            config: {
-              responseModalities: [Modality.AUDIO],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: {
-                    voiceName: VOICE_NAME // Strictly "Puck" (Male Voice)
-                  }
-                }
-              },
-              systemInstruction: { parts: [{ text: getMasterPrompt() }] },
-              tools: PATHFINDER_TOOLS
+    const token = this.readAuthToken();
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "X-Session-ID": getSessionId(),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+
+    const endpoints = [
+      ...(canUseSameOriginEdge
+        ? [
+          {
+            url: "/api/edge-chat",
+            body: {
+              message: queryPrompt,
+              history,
+              page_context: { honorific, isBoss },
             },
-            callbacks: {
-              onopen: () => this.cb.onStatusChange?.("connected"),
-              onmessage: (msg: any) => void this.handleLiveMessage(msg),
-              onerror: (e: any) => {
-                console.error("[DAS] Live WebSocket error:", e);
-                this.cb.onStatusChange?.("error");
-              },
-              onclose: () => {
-                this.session = null;
-                this.cb.onStatusChange?.("disconnected");
-                if (this.handsFreeActive) this.stopHandsFreeVoice();
-              }
-            }
-          });
-          if (this.session) {
-            console.log(`[DAS] Live WebSocket connected with model ${m}`);
-            break;
-          }
-        } catch (connErr) {
-          lastErr = connErr;
-          console.warn(`[DAS] Live model ${m} handshake notice:`, connErr);
-        }
-      }
+          },
+        ]
+        : []),
+      {
+        url: `${API_BASE}/api/chat`,
+        body: {
+          message: queryPrompt,
+          history,
+          user_context: { honorific, isBoss },
+        },
+      },
+    ];
 
-      if (!this.session && lastErr) throw lastErr;
-      return this.session;
-    } catch (e: any) {
-      console.error(`[DAS] Live connect failed:`, e);
-      this.session = null;
-      this.cb.onStatusChange?.("error");
-      return null;
-    }
-  }
-
-  private sendText(text: string) {
-    if (!this.session) return;
-    try {
-      this.session.sendClientContent({
-        turns: [{ role: "user", parts: [{ text }] }],
-        turnComplete: true
-      });
-    } catch (e) {
-      console.error("[DAS] sendText failed:", e);
-    }
-  }
-
-  private setUi(state: MicUi) {
-    if (this.handsFreeActive) this.updateMicButtonUI(state);
-  }
-
-  private async handleLiveMessage(msg: any) {
-    const sc = msg.serverContent;
-
-    if (sc?.interrupted) {
-      this.stopPlayback();
-      this.agentText = "";
-      this.isAgentSpeaking = false;
-      this.cb.onInterrupted?.();
-      this.cb.onStageChange?.("interrupted");
-      this.setUi("listening");
-    }
-
-    for (const part of sc?.modelTurn?.parts || []) {
-      const data = part.inlineData?.data;
-      if (data) {
-        this.isAgentSpeaking = true;
-        this.setUi("speaking");
-        this.cb.onStageChange?.("speaking");
-        this.playChunk(data);
-        this.cb.onAudioChunk?.(data);
-      }
-      if (part.text) {
-        this.agentText += part.text;
-        this.cb.onTranscript?.(part.text, "agent");
-        this.cb.onToken?.(this.agentText);
+    for (const endpoint of endpoints) {
+      if (signal?.aborted) break;
+      try {
+        const res = await fetch(endpoint.url, {
+          method: "POST",
+          headers,
+          signal,
+          body: JSON.stringify(endpoint.body),
+        });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const text =
+          (typeof data?.reply === "string" && data.reply.trim()) ||
+          (typeof data?.message === "string" && data.message.trim()) ||
+          (typeof data?.text === "string" && data.text.trim()) ||
+          "";
+        if (text) return text;
+      } catch (err) {
+        if (signal?.aborted) break;
+        console.warn(`[DAS] Server chat proxy (${endpoint.url}) notice:`, err);
       }
     }
-
-    if (sc?.turnComplete) {
-      this.agentText = "";
-      this.turnWaiter?.();
-      this.turnWaiter = null;
-    }
-
-    const calls = msg.toolCall?.functionCalls;
-    if (calls?.length) await this.handleToolCalls(calls);
-  }
-
-  private async handleToolCalls(calls: any[]) {
-    const functionResponses = await Promise.all(
-      calls.map(async (call) => {
-        const name: string = call.name || "";
-        const args: Record<string, any> = call.args || {};
-        this.cb.onToolCall?.(name, args);
-        let output: any;
-        try {
-          output = await this.runOneTool(name, args);
-        } catch (e: any) {
-          output = { ok: false, explain: `Tool error: ${e?.message || e}` };
-        }
-        return { id: call.id, name, response: { output } };
-      })
-    );
-    try {
-      await this.session?.sendToolResponse({ functionResponses });
-    } catch (e) {
-      console.error("[DAS] sendToolResponse failed:", e);
-    }
-  }
-
-  private async runOneTool(name: string, args: Record<string, any>) {
-    return executeWebsiteTool(name, args);
-  }
-
-  private textClient(): GoogleGenAI | null {
-    const key = ENV.VITE_GEMINI_API_KEY;
-    if (!key) return null;
-    try {
-      return new GoogleGenAI({ apiKey: key, httpOptions: { apiVersion: "v1beta" } });
-    } catch {
-      return null;
-    }
+    return "";
   }
 
   /* ---------------- Speak strictly via Gemini Puck 24kHz Audio ---------------- */
@@ -547,78 +441,13 @@ export class PathfinderGeminiLive {
         }
       }
 
-      await this.resolveSessionKey();
-
-      const queryPrompt = trimmed;
-
-      let generated = false;
-
-      const client = this.textClient();
-      if (client) {
-        const textCandidates = Array.from(
-          new Set([
-            TEXT_MODEL,
-            "gemini-3.8-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-flash-latest",
-          ].filter(Boolean) as string[])
-        );
-
-        for (const tm of textCandidates) {
-          try {
-            const response: any = await client.models.generateContent({
-              model: tm,
-              contents: queryPrompt,
-              config: {
-                systemInstruction: options?.systemPrompt || getMasterPrompt(),
-                tools: PATHFINDER_TOOLS,
-                temperature: 0.4,
-                maxOutputTokens: 350
-              }
-            });
-
-            if (response.functionCalls?.length) {
-              for (const call of response.functionCalls) {
-                const callArgs = (call.args as Record<string, any>) || {};
-                // Model-initiated slide changes run only when the typed message asked to navigate.
-                if (shouldBlockModelNavigation(call.name || "", callArgs, trimmed)) continue;
-                options?.onToolCall?.(call.name || "", callArgs);
-                await executeWebsiteTool(call.name || "", callArgs);
-              }
-            }
-
-            if (response.text?.trim()) {
-              replyText = response.text.trim();
-              generated = true;
-              break;
-            }
-          } catch (clientErr) {
-            console.warn(`[DAS] Direct Gemini SDK text generation with ${tm} notice:`, clientErr);
-          }
-        }
-      }
-
-      // If client SDK was missing key in bundle or blocked, route to Render backend chat proxy
-      if (!generated) {
-        try {
-          const backendRes = await fetch(`${API_BASE}/api/chat`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: options?.signal,
-            body: JSON.stringify({
-              message: queryPrompt,
-              history: options?.history,
-              user_context: { honorific, isBoss }
-            })
-          });
-          if (backendRes.ok) {
-            const data = await backendRes.json();
-            replyText = data?.reply || data?.message || data?.text || "";
-          }
-        } catch (backendErr) {
-          console.warn("[DAS] Backend chat proxy notice:", backendErr);
-        }
-      }
+      replyText = await this.requestServerChat(
+        trimmed,
+        honorific,
+        isBoss,
+        options?.history,
+        options?.signal
+      );
 
       if (
         offlineSlideReply &&
