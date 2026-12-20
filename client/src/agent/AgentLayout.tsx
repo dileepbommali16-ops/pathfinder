@@ -1791,6 +1791,39 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       </div>
     ) : null;
 
+  const renderHudChat = (
+    boxRef: React.RefObject<HTMLDivElement | null>,
+    stickRef: React.MutableRefObject<boolean>,
+    maxHeightClass: string
+  ) =>
+    earlierHudTurns.length > 0 || userTranscript || transcript ? (
+      <div
+        ref={boxRef}
+        onScroll={(e) => handleTranscriptScroll(e.currentTarget, stickRef)}
+        data-testid="das-hud-history"
+        aria-label="DAS conversation"
+        className={`flex flex-col gap-1 rounded-xl px-2.5 py-1.5 ${maxHeightClass} overflow-y-auto das-scrollbar border border-white/[0.08] bg-[#121216] leading-snug text-[#E4E4E7] ${focusMode ? "text-xs sm:text-sm" : "text-xs"}`}
+      >
+        {earlierHudTurns.map((turn, i) => (
+          <div key={`${i}-${turn.role}`} className="whitespace-pre-wrap">
+            <span className="font-semibold">{turn.role === "user" ? "You" : "DAS"}:</span> {turn.content}
+          </div>
+        ))}
+        {userTranscript && (
+          <div className="whitespace-pre-wrap">
+            <span className="font-semibold">You:</span> {userTranscript}
+          </div>
+        )}
+        {transcript && (
+          <div className="whitespace-pre-wrap">
+            <span className="font-semibold">DAS:</span> {transcript}
+          </div>
+        )}
+      </div>
+    ) : null;
+
+
+
   const bgFaceOpacityClass = focusMode
     ? "opacity-100"
     : hudCollapsed
@@ -2441,7 +2474,6 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
 
 
-                  }
 
                   {/* Live Microphone Signal & Warning Bar */}
                   {micActive && (
