@@ -331,15 +331,8 @@ export function createEdgeIdentityRateGuard(
     }
 
     const authHeader = request.headers.get("authorization") || "";
-    const hasAuthorization = authHeader.trim().length > 0;
-    const userId = hasAuthorization ? verifySession(authHeader) : null;
-
-    if (hasAuthorization && !userId) {
-      return Response.json(
-        { status: "unauthorized", detail: "Invalid or expired session." },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
-      );
-    }
+    // Guest and email logins hold unsigned tokens: they get guest limits, not a 401.
+    const userId = verifySession(authHeader);
 
     const ip = (
       request.headers.get("x-real-ip") ||

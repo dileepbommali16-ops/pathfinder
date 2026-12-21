@@ -323,36 +323,9 @@ function getOverrideMap(): Record<string, HonorificTitle> {
   }
 }
 
-export function isOwnerAccount(email?: string, username?: string): boolean {
-  const e = (email || "").toLowerCase().trim();
-  const u = (username || "").toLowerCase().replace(/\s+/g, " ").trim();
-
-  // 1. Direct verified Gmail or GitHub noreply/handle email
-  if (OWNER_EMAILS.includes(e)) return true;
-  if (e && (e.startsWith("dileepbommali16@") || e.startsWith("dileepbommali16-ops@") || e.includes("dileepbommali16"))) {
-    return true;
-  }
-
-  // 2. Never escalate guest sessions or clearly female accounts
-  if (isGuestAccount(e, u)) return false;
-  if (e && isFemaleAccount(e, u)) return false;
-
-  // 3. Verified GitHub handle or Dileep's full name on a non-guest account
-  if (
-    u === OWNER_GITHUB_HANDLE ||
-    u === "dileepbommali16" ||
-    u === "dileep bommali" ||
-    u === "bommali dileep" ||
-    u === "dileep das" ||
-    u.includes("dileepbommali16")
-  ) {
-    return true;
-  }
-  // Standalone "dileep" name when no conflicting non-Dileep email is attached
-  if (u === "dileep" && (!e || e.includes("dileep") || e.endsWith("@github.local") || e.endsWith("@users.noreply.github.com"))) {
-    return true;
-  }
-  return false;
+export function isOwnerAccount(email?: string, _username?: string): boolean {
+  // UI hint only: exact email match. Names and handles can be typed by anyone.
+  return OWNER_EMAILS.includes((email || "").toLowerCase().trim());
 }
 
 export function isFemaleAccount(email?: string, username?: string): boolean {

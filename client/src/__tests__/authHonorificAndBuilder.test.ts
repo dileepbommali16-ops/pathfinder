@@ -68,11 +68,12 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     installMemoryBrowserGlobals();
   });
 
-  it("recognizes Boss via Dileep's Gmail, GitHub account, or full name while isolating non-owner accounts", () => {
+  it("recognizes Boss via Dileep's Gmail, verified email only, while isolating non-owner accounts", () => {
     expect(isOwnerAccount("dileepbommali16@gmail.com")).toBe(true);
     expect(isOwnerAccount("DILEEPBOMMALI16@GMAIL.COM")).toBe(true);
     expect(isOwnerAccount("dileepbommali16-ops@users.noreply.github.com", "dileepbommali16-ops")).toBe(true);
-    expect(isOwnerAccount("any@github.local", "Dileep Bommali")).toBe(true);
+    expect(isOwnerAccount("any@github.local", "Dileep Bommali")).toBe(false);
+    expect(isOwnerAccount("dileepbommali16x@evil.com")).toBe(false);
     expect(isOwnerAccount("dileep@pathfinder.ai")).toBe(false);
     expect(isOwnerAccount("priyankabommali2@gmail.com", "indala gayatri")).toBe(false);
     expect(isOwnerAccount("guest@pathfinder.ai", "Guest Student")).toBe(false);

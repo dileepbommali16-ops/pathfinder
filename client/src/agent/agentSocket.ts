@@ -628,7 +628,7 @@ class DasAgentSocket {
               });
 
               try {
-                const token = localStorage.getItem("sessionToken");
+                const token = localStorage.getItem("pathfinder_token");
                 if (token) {
                   headers.set("Authorization", `Bearer ${token}`);
                 }
