@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import {
   callGeminiGenerateContent,
-  createEdgeRequestGuard,
+  createEdgeIdentityRateGuard,
   createGeminiKeyPool,
   handleEdgeOptions as OPTIONS,
   raceGeminiModels,
@@ -67,7 +67,10 @@ const OWNER_EMAILS = new Set(
 );
 const JWT_SECRET = (process.env.JWT_SECRET || "").trim();
 const keyPool = createGeminiKeyPool(45000);
-const guardRequest = createEdgeRequestGuard(60000);
+const guardRequest = createEdgeIdentityRateGuard(
+  60000,
+  "Too many Puck TTS requests. Please slow down."
+);
 
 export { OPTIONS };
 
@@ -284,7 +287,10 @@ function buildSystemPrompt(honorific, activeTab, profile = {}, pageContext = {},
 
 export async function POST(request) {
   try {
-    const blocked = guardRequest(request, 30);
+    const blocked = guardRequest(request, {
+      guestLimit: 12,
+      authenticatedLimit: 40,
+    });
     if (blocked) return blocked;
     const body = await request.json().catch(() => ({}));
     const message = String(body?.message || "").trim().slice(0, 2000);

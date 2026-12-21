@@ -622,7 +622,23 @@ class DasAgentSocket {
         try {
           const resp = await fetch("/api/edge-live-token", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: (() => {
+              const headers = new Headers({
+                "Content-Type": "application/json",
+              });
+
+              try {
+                const token = localStorage.getItem("sessionToken");
+                if (token) {
+                  headers.set("Authorization", `Bearer ${token}`);
+                }
+              } catch {
+                // Guest users continue without an Authorization header.
+              }
+
+              return headers;
+            })(),
+
             body: JSON.stringify({ startIndex: this.directLiveNextKeyIndex }),
             signal: ac.signal,
           });

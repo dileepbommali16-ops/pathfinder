@@ -1,22 +1,27 @@
 import {
-  createEdgeRequestGuard,
+  createEdgeIdentityRateGuard,
   createGeminiKeyPool,
   handleEdgeOptions as OPTIONS,
 } from "./_shared.js";
 
 const keyPool = createGeminiKeyPool(60000);
-const guardRequest = createEdgeRequestGuard(60000, "Too many token requests. Please slow down.");
+const guardRequest = createEdgeIdentityRateGuard(
+  60000,
+  "Too many Live token requests. Please slow down."
+);
 
 export { OPTIONS };
 
 /**
- * Mints a single-use, short-lived Gemini Live API Ephemeral Token (v1beta/auth_tokens)
- * so browsers connect directly to models/gemini-4-live (with models/gemini-3.8-live fallback)
- * with zero API key exposure and zero Render-Singapore geo-blocking.
+ * Mints a single-use, short-lived Gemini Live API Ephemeral Token.
+ * Guest access is allowed; verified OAuth sessions receive a higher limit.
  */
 export async function POST(request) {
   try {
-    const blocked = guardRequest(request, 10);
+    const blocked = guardRequest(request, {
+      guestLimit: 4,
+      authenticatedLimit: 10,
+    });
     if (blocked) return blocked;
 
     const payload = await request.json().catch(() => ({}));
@@ -24,11 +29,19 @@ export async function POST(request) {
     const startIndex = Number.isSafeInteger(requestedStartIndex)
       ? Math.max(0, requestedStartIndex)
       : 0;
-    const { candidates: keys, total, retryAfterSeconds } = keyPool.getRotatedHealthyCandidates(startIndex);
+
+    const {
+      candidates: keys,
+      total,
+      retryAfterSeconds,
+    } = keyPool.getRotatedHealthyCandidates(startIndex);
 
     if (total === 0) {
       return Response.json(
-        { status: "unavailable", detail: "Gemini Live API keys are not configured." },
+        {
+          status: "unavailable",
+          detail: "Gemini Live API keys are not configured.",
+        },
         { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
@@ -56,54 +69,74 @@ export async function POST(request) {
 
     for (const candidate of keys) {
       const apiKey = candidate.key;
+
       try {
-        const resp = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
-          signal: AbortSignal.timeout(4500),
-          body: JSON.stringify({
-            uses: 1,
-            expireTime,
-            newSessionExpireTime,
-          }),
-        });
+        const resp = await fetch(
+          "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
+            signal: AbortSignal.timeout(4500),
+            body: JSON.stringify({
+              uses: 1,
+              expireTime,
+              newSessionExpireTime,
+            }),
+          }
+        );
 
         if (!resp.ok) {
           const errTxt = await resp.text().catch(() => "");
+
           if (resp.status === 429) {
             const retryHeader = Number(resp.headers.get("retry-after"));
-            const cooldownMs = Number.isFinite(retryHeader) && retryHeader > 0
-              ? Math.min(retryHeader * 1000, 5 * 60 * 1000)
-              : 60000;
+            const cooldownMs =
+              Number.isFinite(retryHeader) && retryHeader > 0
+                ? Math.min(retryHeader * 1000, 5 * 60 * 1000)
+                : 60000;
+
             keyPool.markRateLimited(apiKey, cooldownMs);
-            console.warn(`[edge-live-token] HTTP 429; rotating candidate ${candidate.index + 1}/${total}.`);
+            console.warn(
+              `[edge-live-token] HTTP 429; rotating candidate ${candidate.index + 1}/${total}.`
+            );
             continue;
           }
+
           if (
             resp.status === 401 ||
             resp.status === 403 ||
             (resp.status === 400 && /api key not valid/i.test(errTxt))
           ) {
             keyPool.markRateLimited(apiKey, 3600000);
-            console.warn(`[edge-live-token] HTTP ${resp.status}; skipping candidate ${candidate.index + 1}/${total}.`);
+            console.warn(
+              `[edge-live-token] HTTP ${resp.status}; skipping candidate ${candidate.index + 1}/${total}.`
+            );
             continue;
           }
-          console.warn(`[edge-live-token] HTTP ${resp.status}: ${errTxt.slice(0, 160)}`);
+
+          console.warn(
+            `[edge-live-token] HTTP ${resp.status}: ${errTxt.slice(0, 160)}`
+          );
           continue;
         }
 
         const data = await resp.json();
-        const tokenName = typeof data?.name === "string" ? data.name.trim() : "";
+        const tokenName =
+          typeof data?.name === "string" ? data.name.trim() : "";
+
         if (tokenName) {
           return Response.json(
             {
               status: "ok",
               token: tokenName,
               model: "models/gemini-4-live",
-              fallback_models: ["models/gemini-4-live", "models/gemini-3.8-live"],
+              fallback_models: [
+                "models/gemini-4-live",
+                "models/gemini-3.8-live",
+              ],
               ws_url:
                 "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained",
               expire_time: expireTime,
@@ -113,16 +146,25 @@ export async function POST(request) {
           );
         }
       } catch (err) {
-        console.warn("[edge-live-token] retry notice:", err?.name || "request_failed");
+        console.warn(
+          "[edge-live-token] retry notice:",
+          err?.name || "request_failed"
+        );
       }
     }
 
     return Response.json(
-      { status: "unavailable", detail: "Could not mint Live API ephemeral token from the available keys." },
+      {
+        status: "unavailable",
+        detail: "Could not mint Live API ephemeral token from the available keys.",
+      },
       { status: 503, headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
-    console.error("[edge-live-token] Unhandled error:", err?.message || err);
+    console.error(
+      "[edge-live-token] Unhandled error:",
+      err?.message || err
+    );
     return Response.json(
       { status: "error", detail: "Internal ephemeral token error." },
       { status: 500, headers: { "Cache-Control": "no-store" } }

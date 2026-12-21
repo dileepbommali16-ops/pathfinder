@@ -1,5 +1,5 @@
 import {
-  createEdgeRequestGuard,
+  createEdgeIdentityRateGuard,
   createGeminiKeyPool,
   handleEdgeOptions as OPTIONS,
   handleGeminiHttpError,
@@ -7,7 +7,7 @@ import {
 } from "./_shared.js";
 
 const keyPool = createGeminiKeyPool(45000);
-const guardRequest = createEdgeRequestGuard(60000);
+const guardRequest = createEdgeIdentityRateGuard(60000);
 const modelKeyCooldownUntil = new Map();
 const ttsPcmCache = new Map();
 const TTS_CACHE_MAX = 48;
@@ -129,7 +129,10 @@ function dedupeRepeatedSentences(text) {
 
 export async function POST(request) {
   try {
-    const blocked = guardRequest(request, 40);
+    const blocked = guardRequest(request, {
+      guestLimit: 12,
+      authenticatedLimit: 40,
+    });
     if (blocked) return blocked;
     const body = await request.json().catch(() => ({}));
     const rawText = String(body?.text || "").trim().slice(0, 1500);
@@ -150,9 +153,9 @@ export async function POST(request) {
     const text =
       cleanedText.length > 1100
         ? (() => {
-            const cut = cleanedText.lastIndexOf(".", 1100);
-            return cut >= 320 ? cleanedText.slice(0, cut + 1).trim() : cleanedText.slice(0, 1100).trim();
-          })()
+          const cut = cleanedText.lastIndexOf(".", 1100);
+          return cut >= 320 ? cleanedText.slice(0, cut + 1).trim() : cleanedText.slice(0, 1100).trim();
+        })()
         : cleanedText;
     if (!text) {
       return Response.json({ status: "error", detail: "Text is required." }, { status: 400 });
@@ -352,7 +355,7 @@ export async function POST(request) {
           clearTimeout(timer);
           try {
             ws.close();
-          } catch {}
+          } catch { }
           if (ok) resolve(resultOrErr);
           else reject(resultOrErr);
         };

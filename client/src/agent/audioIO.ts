@@ -14,6 +14,31 @@ import {
   type VisemeWeights,
 } from "./viseme";
 
+
+function getPuckTtsHeaders(url: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+
+  if (!url.includes("/api/edge-tts")) return headers;
+
+  try {
+    const token =
+      localStorage.getItem("pathfinder_token") ||
+      sessionStorage.getItem("pathfinder_token") ||
+      "";
+
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // Guest requests remain allowed when browser storage is unavailable.
+  }
+
+  return headers;
+}
+
+
 function clampInt16Sample(value: number): number {
   const scaled = Math.round(Math.max(-1, Math.min(1, value)) * 32767);
   return Math.max(-32768, Math.min(32767, scaled));
@@ -1693,7 +1718,7 @@ class AudioEngine {
         try {
           resp = await fetch(prefetchUrl, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getPuckTtsHeaders(prefetchUrl),
             signal: ac.signal,
             body: JSON.stringify({ text: cleaned, voice: "Puck" }),
           });
@@ -1706,7 +1731,7 @@ class AudioEngine {
             prefetchUrl = "/api/edge-tts";
             const edgeResp = await fetch(prefetchUrl, {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: getPuckTtsHeaders(prefetchUrl),
               body: JSON.stringify({ text: cleaned, voice: "Puck" }),
             });
             if (!edgeResp.ok) break;
@@ -1728,7 +1753,7 @@ class AudioEngine {
           prefetchUrl = "/api/edge-tts";
           const edgeResp = await fetch(prefetchUrl, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getPuckTtsHeaders(prefetchUrl),
             body: JSON.stringify({ text: cleaned, voice: "Puck" }),
           });
           if (!edgeResp.ok) break;
@@ -1837,7 +1862,7 @@ class AudioEngine {
       try {
         const resp = await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getPuckTtsHeaders(url),
           signal: localAc.signal,
           body: JSON.stringify({ text: cleaned, voice: "Puck" }),
         });

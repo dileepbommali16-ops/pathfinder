@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 const GEMINI_KEY_ENV_NAMES = [
   "GEMINI_API_KEY",
   "GOOGLE_API_KEY",
@@ -162,15 +163,15 @@ export async function callGeminiGenerateContent({
   const effectiveContents =
     isGemma && systemText
       ? [
-          {
-            role: "user",
-            parts: [
-              { text: `${systemText}\n\n` },
-              ...(Array.isArray(contents[0]?.parts) ? contents[0].parts : []),
-            ],
-          },
-          ...contents.slice(1),
-        ]
+        {
+          role: "user",
+          parts: [
+            { text: `${systemText}\n\n` },
+            ...(Array.isArray(contents[0]?.parts) ? contents[0].parts : []),
+          ],
+        },
+        ...contents.slice(1),
+      ]
       : contents;
 
   const payload = {
@@ -257,48 +258,132 @@ export function isSameOriginRequest(request) {
   }
 }
 
+
 /**
- * Creates a same-origin + best-effort per-IP sliding-window request guard.
+ * Same-origin guard with separate guest and verified OAuth session limits.
+ * Limits are per Vercel function instance, not globally shared.
  */
-export function createEdgeRequestGuard(
+export function createEdgeIdentityRateGuard(
   rateWindowMs = 60000,
   rateLimitDetail = "Too many requests. Please slow down."
 ) {
   const rateBuckets = new Map();
+  const jwtSecret = (process.env.JWT_SECRET || "").trim();
 
-  const isRateLimited = (request, maxPerWindow) => {
-    const ip = (request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for") || "unknown")
-      .split(",")[0]
-      .trim();
-    const now = Date.now();
-    if (rateBuckets.size > 5000) {
-      for (const [k, v] of rateBuckets) if (v.reset <= now) rateBuckets.delete(k);
-    }
-    const bucket = rateBuckets.get(ip);
-    if (!bucket || bucket.reset <= now) {
-      rateBuckets.set(ip, { count: 1, reset: now + rateWindowMs });
-      return false;
-    }
-    bucket.count += 1;
-    return bucket.count > maxPerWindow;
-  };
+  function verifySession(authHeader) {
+    if (!jwtSecret) return null;
 
-  return (request, maxPerWindow) => {
+    const match = /^Bearer\s+(\S+)$/i.exec(authHeader || "");
+    if (!match) return null;
+
+    const token = match[1].trim();
+    if (!token.startsWith("pf1.")) return null;
+
+    const rest = token.slice(4);
+    const dotIndex = rest.indexOf(".");
+    if (dotIndex <= 0 || rest.indexOf(".", dotIndex + 1) !== -1) {
+      return null;
+    }
+
+    try {
+      const body = rest.slice(0, dotIndex);
+      const signature = rest.slice(dotIndex + 1);
+      const expected = crypto
+        .createHmac("sha256", jwtSecret)
+        .update(`session.${body}`)
+        .digest();
+      const provided = Buffer.from(signature, "base64url");
+
+      if (
+        expected.length !== provided.length ||
+        !crypto.timingSafeEqual(expected, provided)
+      ) {
+        return null;
+      }
+
+      const payload = JSON.parse(
+        Buffer.from(body, "base64url").toString("utf-8")
+      );
+
+      if (
+        !payload ||
+        typeof payload !== "object" ||
+        !payload.exp ||
+        Number(payload.exp) <= Date.now() / 1000 ||
+        !["google", "github"].includes(String(payload.prv || "").toLowerCase()) ||
+        !String(payload.uid || "").trim()
+      ) {
+        return null;
+      }
+
+      return String(payload.uid).trim();
+    } catch {
+      return null;
+    }
+  }
+
+  return (request, { guestLimit, authenticatedLimit }) => {
     if (!isSameOriginRequest(request)) {
       return Response.json(
         { status: "forbidden", detail: "Same-origin request required." },
         { status: 403, headers: { "Cache-Control": "no-store" } }
       );
     }
-    if (isRateLimited(request, maxPerWindow)) {
+
+    const authHeader = request.headers.get("authorization") || "";
+    const hasAuthorization = authHeader.trim().length > 0;
+    const userId = hasAuthorization ? verifySession(authHeader) : null;
+
+    if (hasAuthorization && !userId) {
       return Response.json(
-        { status: "rate_limited", detail: rateLimitDetail },
-        { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } }
+        { status: "unauthorized", detail: "Invalid or expired session." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
       );
     }
+
+    const ip = (
+      request.headers.get("x-real-ip") ||
+      request.headers.get("x-forwarded-for") ||
+      "unknown"
+    ).split(",")[0].trim();
+
+    const bucketKey = userId ? `user:${userId}` : `guest:${ip}`;
+    const limit = userId ? authenticatedLimit : guestLimit;
+    const now = Date.now();
+
+    if (rateBuckets.size > 5000) {
+      for (const [key, bucket] of rateBuckets) {
+        if (bucket.reset <= now) rateBuckets.delete(key);
+      }
+    }
+
+    const bucket = rateBuckets.get(bucketKey);
+    if (!bucket || bucket.reset <= now) {
+      rateBuckets.set(bucketKey, {
+        count: 1,
+        reset: now + rateWindowMs,
+      });
+      return null;
+    }
+
+    bucket.count += 1;
+    if (bucket.count > limit) {
+      return Response.json(
+        { status: "rate_limited", detail: rateLimitDetail },
+        {
+          status: 429,
+          headers: {
+            "Cache-Control": "no-store",
+            "Retry-After": String(Math.ceil((bucket.reset - now) / 1000)),
+          },
+        }
+      );
+    }
+
     return null;
   };
 }
+
 
 /**
  * Strips emoji code points and speech-breaking markdown characters in a single normalized pass.
