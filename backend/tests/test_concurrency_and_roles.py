@@ -21,15 +21,49 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
     def setUpClass(cls):
         cls.client = TestClient(app)
 
-    def test_strict_owner_identity_only_primary_gmail(self):
-        self.assertTrue(is_owner_user(email="dileepbommali16@gmail.com"))
-        self.assertTrue(is_owner_user(email="  DILEEPBOMMALI16@GMAIL.COM  "))
-        self.assertTrue(is_owner_user(email="dileepbommali16-ops@users.noreply.github.com", username="dileepbommali16-ops"))
-        self.assertTrue(is_owner_user(username="Dileep Bommali"))
-        self.assertFalse(is_owner_user(email="dileep@pathfinder.ai"))
-        self.assertFalse(is_owner_user(email="dileepbommali2005@gmail.com"))
-        self.assertFalse(is_owner_user(email="priyankabommali2@gmail.com"))
-        self.assertFalse(is_owner_user(email="guest@pathfinder.ai", username="Dileep Bommali"))
+    def test_strict_owner_identity_only_verified_provider(self):
+        self.assertTrue(
+            is_owner_user(
+            email="dileepbommali16@gmail.com",
+            provider="google",
+            )
+        )
+
+        self.assertTrue(
+            is_owner_user(
+                email="DILEEPBOMMALI16@GMAIL.COM",
+                provider="github",
+            )
+        )
+
+        self.assertFalse(
+            is_owner_user(
+                email="dileepbommali16@gmail.com",
+                provider="credentials",
+            )
+        )
+
+        self.assertFalse(
+            is_owner_user(
+                email="",
+                provider="google",
+            )
+        )
+
+        self.assertFalse(
+            is_owner_user(
+                email="someone-dileepbommali16@gmail.com",
+                provider="google",
+            )
+        )
+        self.assertFalse(
+            is_owner_user(
+                email="guest@pathfinder.ai",
+                provider="google",
+            )
+        )
+
+
 
         # Spoofed honorific="boss" for non-owner MUST be downgraded
         self.assertEqual(

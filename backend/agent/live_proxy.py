@@ -888,37 +888,34 @@ def _pcm16_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 16000) -> bytes:
     return header + payload
 
 
-async def _verify_ws_token_identity(ws_token: str) -> tuple[str, str]:
-    verified_email = ""
-    verified_name = ""
+
+async def _verify_ws_token_identity(
+    ws_token: str,
+) -> tuple[str, str, str]:
+    """
+    Verify Pathfinder signed OAuth session.
+    Return verified email, username and provider.
+    """
     if not ws_token:
-        return verified_email, verified_name
+        return "", "", ""
+
     from backend.oauth import verify_signed_session_token
-    oauth_sess = verify_signed_session_token(ws_token)
-    if oauth_sess and oauth_sess.email:
-        verified_email = oauth_sess.email.strip().lower()
-        verified_name = (getattr(oauth_sess, "name", None) or getattr(oauth_sess, "username", None) or "").strip()
-    if not verified_email and ws_token.count(".") == 2:
-        try:
-            from backend.config.settings import get_settings
-            settings = get_settings()
-            h_b64, p_b64, s_b64 = ws_token.split(".")
-            expected_sig = base64.urlsafe_b64encode(
-                hmac.new(
-                    settings.jwt_secret.encode("utf-8"),
-                    f"{h_b64}.{p_b64}".encode("utf-8"),
-                    hashlib.sha256,
-                ).digest()
-            ).rstrip(b"=").decode("ascii")
-            if hmac.compare_digest(expected_sig, s_b64):
-                padded = p_b64 + "=" * (-len(p_b64) % 4)
-                payload = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
-                if not payload.get("exp") or float(payload["exp"]) > time.time():
-                    verified_email = str(payload.get("email") or payload.get("sub") or "").strip().lower()
-                    verified_name = str(payload.get("username") or payload.get("name") or "").strip()
-        except Exception:
-            verified_email = ""
-    return verified_email, verified_name
+
+    session = verify_signed_session_token(ws_token)
+
+    if not session or not session.is_authenticated:
+        return "", "", ""
+
+    provider = (session.auth_provider or "").strip().lower()
+
+    if provider not in {"google", "github"}:
+        return "", "", ""
+
+    return (
+        (session.email or "").strip().lower(),
+        (session.username or "").strip(),
+        provider,
+    )
 
 
 def _resolve_ws_identity(
@@ -927,28 +924,40 @@ def _resolve_ws_identity(
     raw_ws_name: str,
     verified_email: str,
     verified_name: str,
+    verified_provider: str,
 ) -> tuple[str, bool, bool, str]:
     from backend.owner_profile import is_owner_user
+
     clean_email = (user_email or "").strip().lower()
     clean_role = (raw_role or "guest").lower().strip()
     clean_name = (raw_ws_name or "").strip()
+
     guest_name = (
         ""
-        if clean_name.lower() in ("", "guest", "guest student", "sample student", "student", "visitor", "candidate")
+        if clean_name.lower() in (
+            "",
+            "guest",
+            "guest student",
+            "sample student",
+            "student",
+            "visitor",
+            "candidate",
+        )
         else clean_name
     )
-    # Owner ("boss") status is granted only from a server-verified session token.
-    # Client-supplied email/name query params or session_auth fields can be forged.
-    is_owner = bool(
-        (verified_email or verified_name)
-        and is_owner_user(email=verified_email or None, username=verified_name or None)
+
+    is_owner = is_owner_user(
+        email=verified_email,
+        provider=verified_provider,
     )
+
     is_guest = (
         not clean_email
         or clean_email == "guest@pathfinder.ai"
         or clean_email.startswith("guest@")
         or clean_email.endswith("@guest.local")
     )
+
     if is_owner:
         user_role = "boss"
     elif is_guest or clean_role == "guest":
@@ -957,7 +966,9 @@ def _resolve_ws_identity(
         user_role = "madam"
     else:
         user_role = "sir"
+
     return user_role, is_owner, is_guest, guest_name
+
 
 
 @router.websocket("/agent/ws")
@@ -983,10 +994,20 @@ async def das_multimodal_live_ws(websocket: WebSocket):
     user_email = str(websocket.query_params.get("email", "")).strip().lower()
     raw_ws_name = str(websocket.query_params.get("name", "")).strip()
     ws_token = str(websocket.query_params.get("token", "")).strip()
-    verified_email, verified_name = await _verify_ws_token_identity(ws_token)
-    user_role, is_owner, is_guest, guest_name = _resolve_ws_identity(
-        raw_role, user_email, raw_ws_name, verified_email, verified_name
+    verified_email, verified_name, verified_provider = (
+        await _verify_ws_token_identity(ws_token)
     )
+
+
+    user_role, is_owner, is_guest, guest_name = _resolve_ws_identity(
+        raw_role,
+        user_email,
+        raw_ws_name,
+        verified_email,
+        verified_name,
+        verified_provider,
+    )
+
     session_auth_ready = asyncio.Event()
     if verified_email or user_email:
         session_auth_ready.set()
@@ -2804,9 +2825,16 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         if msg_type == "session_auth":
                             auth_email = str(msg.get("email", "")).strip().lower()
                             auth_token = str(msg.get("token", "")).strip()
-                            v_email, v_name = await _verify_ws_token_identity(auth_token)
+                            v_email, v_name, v_provider = await _verify_ws_token_identity(auth_token)
+
+
                             new_role, new_owner, new_guest, new_guest_name = _resolve_ws_identity(
-                                req_role, auth_email, req_name, v_email, v_name
+                                req_role,
+                                auth_email,
+                                req_name,
+                                v_email,
+                                v_name,
+                                v_provider,
                             )
                             is_owner = new_owner
                             is_guest = new_guest

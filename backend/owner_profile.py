@@ -10,7 +10,7 @@ For any other user, only OWNER_PUBLIC_BIO below may be shared.
 """
 
 import os
-from typing import Optional, Any
+from typing import Optional
 
 OWNER_PROFILE = {
     "full_name": "Dileep Bommali",
@@ -47,85 +47,49 @@ OWNER_PUBLIC_BIO = (
 )
 
 
+
 PRIMARY_OWNER_EMAIL = "dileepbommali16@gmail.com"
-OWNER_GITHUB_HANDLE = "dileepbommali16-ops"
-OWNER_KNOWN_EMAILS = (
-    PRIMARY_OWNER_EMAIL,
-    f"{OWNER_GITHUB_HANDLE}@users.noreply.github.com",
-    f"{OWNER_GITHUB_HANDLE}@github.local",
-    "dileepbommali16@users.noreply.github.com",
-)
-OWNER_EXACT_NAMES = {
-    "dileepbommali16-ops",
-    "dileepbommali16",
-    "dileep bommali",
-    "bommali dileep",
-    "dileep das",
-}
 
 
-def get_owner_emails() -> list[str]:
-    """Returns Dileep's verified owner accounts (primary Gmail, GitHub noreply/handle, plus OWNER_EMAIL env)."""
-    owners = list(OWNER_KNOWN_EMAILS)
-    env_owner = os.getenv("OWNER_EMAIL", "").strip().lower()
-    if env_owner and env_owner not in owners:
-        owners.append(env_owner)
-    return owners
-
-
-def is_owner_user(user: Optional[Any] = None, email: Optional[str] = None, username: Optional[str] = None) -> bool:
+def get_owner_emails() -> set[str]:
     """
-    Server-side Boss check supporting Dileep's primary Gmail (dileepbommali16@gmail.com),
-    GitHub handle/noreply email (dileepbommali16-ops), and full owner name (Dileep Bommali / Bommali Dileep / Dileep Das),
-    while blocking guest sessions and unrelated friend accounts.
+    Return explicitly configured owner email addresses.
+    Exact email matching only.
     """
-    owner_emails = set(get_owner_emails())
+    configured = (
+        os.getenv("OWNER_EMAILS", "").strip()
+        or os.getenv("OWNER_EMAIL", "").strip()
+        or PRIMARY_OWNER_EMAIL
+    )
 
-    check_emails: list[str] = []
-    check_names: list[str] = []
-    if email:
-        for part in str(email).split(","):
-            clean_p = part.strip().lower()
-            if clean_p:
-                check_emails.append(clean_p)
-    if username:
-        clean_u = " ".join(str(username).strip().lower().split())
-        if clean_u:
-            check_names.append(clean_u)
+    return {
+        email.strip().lower()
+        for email in configured.split(",")
+        if email.strip()
+    }
 
-    if user:
-        if isinstance(user, dict):
-            if user.get("email"):
-                check_emails.append(str(user["email"]).strip().lower())
-            for k in ("username", "full_name", "name", "github_username"):
-                if user.get(k):
-                    check_names.append(" ".join(str(user[k]).strip().lower().split()))
-        else:
-            if hasattr(user, "email") and user.email:
-                check_emails.append(str(user.email).strip().lower())
-            for k in ("username", "full_name", "name"):
-                val = getattr(user, k, None)
-                if val:
-                    check_names.append(" ".join(str(val).strip().lower().split()))
 
-    for val in check_emails:
-        if val in owner_emails or "dileepbommali16" in val:
-            return True
+def is_owner_user(
+    email: Optional[str] = None,
+    provider: Optional[str] = None,
+) -> bool:
+    """
+    Owner identity requires a verified Google or GitHub session
+    and an exact configured email match.
+    Names and usernames are never used for authentication.
+    """
+    normalized_provider = (provider or "").strip().lower()
 
-    # Never escalate guest accounts via username
-    if any(e == "guest@pathfinder.ai" or e.startswith("guest@") or e.endswith("@guest.local") for e in check_emails):
+    if normalized_provider not in {"google", "github"}:
         return False
 
-    for nm in check_names:
-        if nm in OWNER_EXACT_NAMES or "dileepbommali16" in nm:
-            return True
-        if nm == "dileep" and (
-            not check_emails
-            or any("dileep" in e or e.endswith("@github.local") or e.endswith("@users.noreply.github.com") for e in check_emails)
-        ):
-            return True
+    normalized_email = (email or "").strip().lower()
 
-    return False
+    if not normalized_email:
+        return False
+
+    return normalized_email in get_owner_emails()
+
 
 
 def get_context_for_user(is_owner: bool) -> str:

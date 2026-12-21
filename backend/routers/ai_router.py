@@ -71,8 +71,20 @@ def _bind_verified_owner(user_context: Any, request: Request) -> Dict[str, Any]:
             from backend.oauth import verify_signed_session_token
             from backend.owner_profile import is_owner_user
             sess = verify_signed_session_token(token)
-            if sess and sess.email and is_owner_user(email=sess.email.strip().lower()):
+
+            if (
+                sess
+                and sess.is_authenticated
+                and sess.auth_provider in {"google", "github"}
+                and is_owner_user(
+                    email=sess.email,
+                    provider=sess.auth_provider,
+                )
+            ):
                 ctx[VERIFIED_OWNER_CTX_KEY] = True
+
+
+
         except Exception:
             pass
     return ctx

@@ -55,33 +55,88 @@ function normalizeEdgeCommandQuery(text) {
   return trimTrailingPunct(rest).trim();
 }
 
-const OWNER_EMAIL = (process.env.OWNER_EMAIL || "").trim().toLowerCase();
+const OWNER_EMAILS = new Set(
+  (
+    process.env.OWNER_EMAILS ||
+    process.env.OWNER_EMAIL ||
+    "dileepbommali16@gmail.com"
+  )
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean)
+);
 const JWT_SECRET = (process.env.JWT_SECRET || "").trim();
 const keyPool = createGeminiKeyPool(45000);
 const guardRequest = createEdgeRequestGuard(60000);
 
 export { OPTIONS };
 
-function verifySignedSessionEmail(authHeader = "") {
-  if (!JWT_SECRET || !authHeader || !authHeader.toLowerCase().startsWith("bearer ")) return "";
+
+function verifySignedSession(authHeader = "") {
+  if (
+    !JWT_SECRET ||
+    !authHeader ||
+    !authHeader.toLowerCase().startsWith("bearer ")
+  ) {
+    return null;
+  }
+
   const token = authHeader.slice(7).trim();
-  if (!token.startsWith("pf1.")) return "";
+
+  if (!token.startsWith("pf1.")) {
+    return null;
+  }
+
   const rest = token.slice(4);
   const dotIdx = rest.indexOf(".");
-  if (dotIdx <= 0 || rest.indexOf(".", dotIdx + 1) !== -1) return "";
+
+  if (dotIdx <= 0 || rest.indexOf(".", dotIdx + 1) !== -1) {
+    return null;
+  }
+
   try {
     const body = rest.slice(0, dotIdx);
     const sig = rest.slice(dotIdx + 1);
-    const expected = crypto.createHmac("sha256", JWT_SECRET).update(`session.${body}`).digest();
+
+    const expected = crypto
+      .createHmac("sha256", JWT_SECRET)
+      .update(`session.${body}`)
+      .digest();
+
     const provided = Buffer.from(sig, "base64url");
-    if (expected.length !== provided.length || !crypto.timingSafeEqual(expected, provided)) return "";
-    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf-8"));
-    if (!payload || typeof payload !== "object" || !payload.exp || Number(payload.exp) < Date.now() / 1000) {
-      return "";
+
+    if (
+      expected.length !== provided.length ||
+      !crypto.timingSafeEqual(expected, provided)
+    ) {
+      return null;
     }
-    return String(payload.eml || "").trim().toLowerCase();
+
+    const payload = JSON.parse(
+      Buffer.from(body, "base64url").toString("utf-8")
+    );
+
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      !payload.exp ||
+      Number(payload.exp) <= Date.now() / 1000
+    ) {
+      return null;
+    }
+
+    const provider = String(payload.prv || "").toLowerCase();
+
+    if (!["google", "github"].includes(provider)) {
+      return null;
+    }
+
+    return {
+      email: String(payload.eml || "").trim().toLowerCase(),
+      provider,
+    };
   } catch {
-    return "";
+    return null;
   }
 }
 
@@ -125,22 +180,27 @@ function extractGuestName(message = "", history = [], pageContext = {}, profile 
   return "";
 }
 
-function resolveHonorific(pageContext = {}, verifiedEmail = "") {
+
+function resolveHonorific(pageContext = {}, verifiedSession = null) {
   const email = String(pageContext.userEmail || "").trim().toLowerCase();
-  const userName = String(pageContext.userName || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const userName = String(pageContext.userName || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+
   const rawHon = String(pageContext.honorific || "").trim().toLowerCase();
-  const isOwnerEmail = (e) =>
-    Boolean(e && (e === OWNER_EMAIL || e.includes("dileepbommali16")));
-  const isOwnerName = (n) =>
-    ["dileepbommali16-ops", "dileepbommali16", "dileep bommali", "bommali dileep", "dileep das"].includes(n) ||
-    (n === "dileep" && (!email || email.includes("dileep") || email.endsWith("@github.local") || email.endsWith("@users.noreply.github.com")));
-  // Owner ("Boss") status must come from a server-verified session when signing is configured;
-  // client-supplied pageContext email/name can be forged by anyone.
-  if (JWT_SECRET) {
-    if (isOwnerEmail(verifiedEmail)) return "Boss";
-  } else if (isOwnerEmail(email) || (!email.startsWith("guest@") && email !== "guest@pathfinder.ai" && isOwnerName(userName))) {
+
+  const verifiedEmail = verifiedSession?.email || "";
+  const verifiedProvider = verifiedSession?.provider || "";
+
+  const isOwner =
+    ["google", "github"].includes(verifiedProvider) &&
+    OWNER_EMAILS.has(verifiedEmail);
+
+  if (isOwner) {
     return "Boss";
   }
+
   if (
     !email ||
     email === "guest@pathfinder.ai" ||
@@ -152,7 +212,11 @@ function resolveHonorific(pageContext = {}, verifiedEmail = "") {
   ) {
     return "Guest";
   }
-  if (rawHon === "madam" || rawHon === "mam" || rawHon === "ma'am") return "Madam";
+
+  if (["madam", "mam", "ma'am"].includes(rawHon)) {
+    return "Madam";
+  }
+
   return "Sir";
 }
 
@@ -236,8 +300,11 @@ export async function POST(request) {
 
     const pageContext = body?.page_context && typeof body.page_context === "object" ? body.page_context : {};
     const profile = body?.profile && typeof body.profile === "object" ? body.profile : {};
-    const verifiedEmail = verifySignedSessionEmail(request.headers.get("authorization") || "");
-    const honorific = resolveHonorific(pageContext, verifiedEmail);
+    const verifiedSession = verifySignedSession(
+      request.headers.get("authorization") || ""
+    );
+
+    const honorific = resolveHonorific(pageContext, verifiedSession);
     const activeTab = String(body?.active_tab || pageContext.activeTab || "overview").slice(0, 40);
 
     const history = Array.isArray(body?.history) ? body.history.slice(-8) : [];
