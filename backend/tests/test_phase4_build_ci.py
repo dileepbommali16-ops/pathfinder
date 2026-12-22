@@ -2,6 +2,7 @@
 
 import backend.tests  # noqa: F401
 
+import json
 import os
 import unittest
 from pathlib import Path
@@ -18,6 +19,17 @@ class TestPhase4BuildAndDeploy(unittest.TestCase):
         self.assertNotIn("chunkSizeWarningLimit: 3000", vite_src)
         self.assertNotIn('Origin: "https://pathfinder-client-fzom.vercel.app"', vite_src)
         self.assertIn('norm.includes("/node_modules/react/")', vite_src)
+
+    def test_4_2_vercel_csp_allows_wasm_for_3d_face_agent_without_unsafe_eval(self):
+        vercel_cfg = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
+        csp = ""
+        for rule in vercel_cfg.get("headers", []):
+            for header in rule.get("headers", []):
+                if header.get("key") == "Content-Security-Policy":
+                    csp = header.get("value", "")
+        self.assertIn("'wasm-unsafe-eval'", csp)
+        self.assertNotIn("'unsafe-eval'", csp)
+        self.assertIn("connect-src 'self' blob: data:", csp)
 
     def test_4_3_tests_use_isolated_temp_database(self):
         from backend import database
