@@ -1,9 +1,4 @@
-"""
-Pathfinder 2.0 - Production Database Layer
-Implements persistent SQL storage with ACID compliance, Write-Ahead Logging (WAL),
-connection pooling, and database indexes for high-throughput queries.
-Supports SQLite (local / Render persistent disk) and PostgreSQL (via DATABASE_URL).
-"""
+"""SQLite WAL persistence layer for user profiles, readiness history, and cohort records."""
 
 import os
 import json

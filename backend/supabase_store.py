@@ -1,9 +1,4 @@
-"""
-Pathfinder 2.0 - Permanent Cloud Persistence Layer (Supabase PostgreSQL via PostgREST HTTPS)
-Provides durable cloud storage & cold-boot hydration for user profiles, readiness history,
-student memory, and cohort analytics records over IPv4 HTTPS, backing the sub-millisecond
-local SQLite WAL cache so Render container restarts never lose student state.
-"""
+"""Supabase PostgREST persistence and hydration helpers for profiles and cohort records."""
 
 from __future__ import annotations
 

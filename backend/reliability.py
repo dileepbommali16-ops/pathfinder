@@ -1,8 +1,4 @@
-"""
-Reliability: Circuit Breaker, Exponential Backoff Retries & Resilience
-Protects the platform against cascading failures, API timeouts, and network outages
-when communicating with external services (e.g., Google Gemini AI, OAuth providers).
-"""
+"""Circuit breaker, retry helpers, and Gemini region geo-block detection."""
 
 import time
 from enum import Enum

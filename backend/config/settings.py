@@ -1,8 +1,4 @@
-"""
-Backend Fundamentals: Application Configuration & Environment Settings
-Centralizes configuration management with Pydantic validation, default values,
-and type safety across environments (Development, Testing, Render Production).
-"""
+"""Application configuration and environment settings for the Pathfinder 2.0 backend."""
 
 import os
 import secrets
@@ -71,6 +67,10 @@ class Settings:
                 cleaned = re.sub(r'^https?:/*(?=[^/])', 'https://', cleaned)
                 if cleaned and cleaned not in origins:
                     origins.append(cleaned)
+        if not self.is_production:
+            for dev_origin in ("http://localhost:5173", "http://127.0.0.1:5173"):
+                if dev_origin not in origins:
+                    origins.append(dev_origin)
         self.allowed_origins: List[str] = origins
 
         # Public URLs

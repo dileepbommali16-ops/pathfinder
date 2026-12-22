@@ -1,3 +1,4 @@
+import backend.tests  # noqa: F401
 import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
@@ -55,7 +56,11 @@ class TestAPIEndpoints(unittest.TestCase):
         response = self.client.get("/api/cohort?year=2026&branch=CSE")
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertTrue(isinstance(data, dict))
+        self.assertIsInstance(data, dict)
+        self.assertGreater(data.get("total_records", 0), 0)
+        self.assertIn("placement_rate", data)
+        self.assertIn("avg_package", data)
+        self.assertIsInstance(data.get("records"), list)
 
     def test_defense_evaluation_scores_zero_on_non_answer(self):
         payload = {

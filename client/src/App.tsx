@@ -1,21 +1,27 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AgentLayout } from "./agent/AgentLayout";
 import Home from "./pages/Home";
-import BlueprintDetail from "./pages/BlueprintDetail";
-import AtsResumeStudio from "./pages/AtsResumeStudio";
-import MockInterview from "./pages/MockInterview";
 import { Toaster } from "@/components/ui/sonner";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
+
+const BlueprintDetail = lazy(() => import("./pages/BlueprintDetail"));
+const AtsResumeStudio = lazy(() => import("./pages/AtsResumeStudio"));
+const MockInterview = lazy(() => import("./pages/MockInterview"));
+
+const RouteFallback = () => (
+  <div className="min-h-dvh bg-[#050507]" aria-busy="true" aria-label="Loading view" />
+);
 
 export default function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light">
-          <Toaster />
-          <BrowserRouter>
-            <AgentLayout>
+        <Toaster />
+        <BrowserRouter>
+          <AgentLayout>
+            <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/login" element={<Home initialAuthView="login" />} />
@@ -26,8 +32,9 @@ export default function App() {
                 <Route path="/mock-interview" element={<MockInterview />} />
                 <Route path="*" element={<Home />} />
               </Routes>
-            </AgentLayout>
-          </BrowserRouter>
+            </Suspense>
+          </AgentLayout>
+        </BrowserRouter>
       </ThemeProvider>
     </ErrorBoundary>
   );

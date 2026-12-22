@@ -1,8 +1,4 @@
-"""
-Performance & Scalability: In-Memory TTL & LRU Caching System
-Provides high-throughput thread-safe caching for database queries,
-expensive cohort aggregations, and AI prompt results.
-"""
+"""Thread-safe in-memory TTL/LRU cache for backend queries and aggregates."""
 
 import time
 import threading

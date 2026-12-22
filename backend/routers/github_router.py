@@ -5,6 +5,7 @@ official GitHub REST API with Senior Engineering Manager calibration.
 Never fabricates fake green scores when a repository is small or GitHub is unreachable.
 """
 
+import asyncio
 import os
 import re
 from datetime import datetime, timezone
@@ -13,6 +14,7 @@ from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Body, HTTPException, Request
+from backend.security import ai_budget_manager, get_client_ip, get_session_or_client_key, rate_limiter
 
 github_router = APIRouter(tags=["GitHub Verification & Fraud Shield"])
 
@@ -144,7 +146,6 @@ async def _audit_single_repo(client: httpx.AsyncClient, owner: str, repo: str) -
     owner_info = repo_data.get("owner") or {}
 
     # Parallel real inspection calls
-    import asyncio
     lang_task = client.get(f"https://api.github.com/repos/{owner}/{repo}/languages")
     commits_task = client.get(f"https://api.github.com/repos/{owner}/{repo}/commits?per_page=30")
     contents_task = client.get(f"https://api.github.com/repos/{owner}/{repo}/contents")
@@ -526,7 +527,6 @@ async def verify_github_footprint(request: Request, payload: Dict[str, Any] = Bo
     Audits either a specific GitHub repository URL or a GitHub user profile URL/handle
     against Senior Engineering Manager criteria using live GitHub REST API data.
     """
-    from backend.security import rate_limiter, ai_budget_manager, get_client_ip, get_session_or_client_key
     client_ip = get_client_ip(request)
     session_key = get_session_or_client_key(request)
     allowed, _ = rate_limiter.check(f"verify_github:{session_key}", max_requests=15, window_seconds=60)

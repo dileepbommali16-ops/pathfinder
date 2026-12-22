@@ -2,7 +2,6 @@ FROM python:3.11-slim
 
 # System dependencies install cheyyadam
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
     curl \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system appuser \

@@ -5,6 +5,8 @@ Phase 2 Honesty & Transparency verification tests:
 - Task 2.5: Live `/api/health` ml_service accuracy metadata consistency.
 """
 
+import backend.tests  # noqa: F401
+
 import inspect
 import os
 import sys

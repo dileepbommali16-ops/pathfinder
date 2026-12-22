@@ -1,3 +1,4 @@
+import backend.tests  # noqa: F401
 import os
 import sqlite3
 import sys

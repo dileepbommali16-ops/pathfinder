@@ -1,8 +1,4 @@
-"""
-Backend Fundamentals: Structured Logging & Correlation ID Tracking
-Provides standardized logging formats, request tracing, and correlation ID tracking
-across all backend modules, API handlers, and cloud environments.
-"""
+"""Structured logging configuration and request correlation ID helpers."""
 
 import sys
 import logging

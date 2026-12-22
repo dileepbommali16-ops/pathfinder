@@ -29,24 +29,18 @@ export default defineConfig(({ mode }: { mode: string }) => {
     publicDir: path.resolve(rootDir, "client/public"),
     server: {
       host: true,
-      allowedHosts: true,
+      allowedHosts: ["localhost", "127.0.0.1"],
       proxy: {
         "/api": {
           target: "https://pathfinder-backend-sg.onrender.com",
           changeOrigin: true,
           secure: true,
-          headers: {
-            Origin: "https://pathfinder-client-fzom.vercel.app",
-          },
         },
         "/agent/ws": {
           target: "wss://pathfinder-backend-sg.onrender.com",
           ws: true,
           changeOrigin: true,
           secure: true,
-          headers: {
-            Origin: "https://pathfinder-client-fzom.vercel.app",
-          },
         },
       },
     },
@@ -54,24 +48,38 @@ export default defineConfig(({ mode }: { mode: string }) => {
       outDir: path.resolve(rootDir, "dist"),
       emptyOutDir: true,
       sourcemap: false,
-      chunkSizeWarningLimit: 3000,
       rollupOptions: {
         output: {
           manualChunks(id: string) {
-            if (id.includes("node_modules")) {
-              if (id.includes("three") || id.includes("@react-three") || id.includes("@pixiv/three-vrm")) {
-                return "vendor-three";
-              }
-              if (id.includes("recharts") || id.includes("d3-")) {
-                return "vendor-charts";
-              }
-              if (id.includes("lucide-react") || id.includes("framer-motion") || id.includes("@radix-ui")) {
-                return "vendor-ui";
-              }
-              if (id.includes("react-router-dom") || id.includes("react") || id.includes("react-dom")) {
-                return "vendor-react";
-              }
+            const norm = id.replace(/\\/g, "/");
+            if (!norm.includes("/node_modules/")) return undefined;
+            if (
+              norm.includes("/node_modules/three/") ||
+              norm.includes("/node_modules/@react-three/") ||
+              norm.includes("/node_modules/@pixiv/three-vrm/")
+            ) {
+              return "vendor-three";
             }
+            if (norm.includes("/node_modules/recharts/") || norm.includes("/node_modules/d3-")) {
+              return "vendor-charts";
+            }
+            if (
+              norm.includes("/node_modules/lucide-react/") ||
+              norm.includes("/node_modules/framer-motion/") ||
+              norm.includes("/node_modules/@radix-ui/")
+            ) {
+              return "vendor-ui";
+            }
+            if (
+              norm.includes("/node_modules/react-router-dom/") ||
+              norm.includes("/node_modules/react-router/") ||
+              norm.includes("/node_modules/react-dom/") ||
+              norm.includes("/node_modules/react/") ||
+              norm.includes("/node_modules/scheduler/")
+            ) {
+              return "vendor-react";
+            }
+            return undefined;
           },
         },
       },

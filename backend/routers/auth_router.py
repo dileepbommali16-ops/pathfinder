@@ -118,7 +118,7 @@ def _credentials_user_id(email_norm: str, device_key: Optional[str]) -> str:
 @auth_router.post("/api/auth/login", response_model=LoginResponse)
 def login_endpoint(payload: LoginRequest, request: Request):
     """Enforces login rate limiting, bot protection, and creates authenticated user session."""
-    # Bot Protection / Honeypot verification (Point 11)
+    # Bot Protection / Honeypot verification
     if not check_bot_protection(payload.honeypot):
         logger.warning(f"[BOT BLOCKED] Automated bot trap triggered on login from IP: {get_client_ip(request)}")
         raise HTTPException(

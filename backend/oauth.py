@@ -108,11 +108,21 @@ _FALLBACK_SECRET = secrets.token_bytes(32)
 _warned_missing_secret = False
 
 
+def validate_production_jwt_secret() -> None:
+    """Fail fast in production when JWT_SECRET is not configured."""
+    env = os.getenv("ENVIRONMENT", "").strip().lower()
+    if env == "production" and not os.getenv("JWT_SECRET", "").strip():
+        raise RuntimeError(
+            "JWT_SECRET environment variable must be set when ENVIRONMENT=production."
+        )
+
+
 def _signing_key() -> bytes:
     global _warned_missing_secret
     secret = os.getenv("JWT_SECRET", "").strip()
     if secret:
         return secret.encode("utf-8")
+    validate_production_jwt_secret()
     if not _warned_missing_secret:
         _warned_missing_secret = True
         logger.warning("[oauth] JWT_SECRET is not set: signed state/sessions will not survive a restart. Set JWT_SECRET.")
@@ -657,26 +667,18 @@ async def google_oauth_callback(
                 logger.error("[Google OAuth] Missing access_token in Google response")
                 return _error_redirect(frontend_base, "google_failed")
 
-            userinfo = None
-            id_token = token_json.get("id_token")
-            if id_token and id_token.count(".") == 2:
-                try:
-                    import base64, json as _json
-                    p_b64 = id_token.split(".")[1]
-                    padded = p_b64 + "=" * (-len(p_b64) % 4)
-                    userinfo = _json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
-                except Exception:
-                    userinfo = None
-            if not userinfo:
-                userinfo_resp = await client.get(
-                    "https://www.googleapis.com/oauth2/v3/userinfo",
-                    headers={"Authorization": f"Bearer {access_token}"}
-                )
-                timer.step("profile_fetch", status=userinfo_resp.status_code)
-                if userinfo_resp.status_code != 200:
-                    logger.error(f"[Google OAuth] Userinfo fetch failed ({userinfo_resp.status_code})")
-                    return _error_redirect(frontend_base, "google_failed")
-                userinfo = userinfo_resp.json()
+            userinfo_resp = await client.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            timer.step("profile_fetch", status=userinfo_resp.status_code)
+            if userinfo_resp.status_code != 200:
+                logger.error(f"[Google OAuth] Userinfo fetch failed ({userinfo_resp.status_code})")
+                return _error_redirect(frontend_base, "google_failed")
+            userinfo = userinfo_resp.json()
+            if not isinstance(userinfo, dict):
+                logger.error("[Google OAuth] Unexpected non-object userinfo payload")
+                return _error_redirect(frontend_base, "google_failed")
     except httpx.TimeoutException:
         logger.error("[Google OAuth] Timed out talking to Google")
         timer.step("timeout")

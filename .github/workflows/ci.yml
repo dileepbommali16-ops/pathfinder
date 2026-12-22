@@ -26,14 +26,18 @@ jobs:
         run: |
           python3 -m venv .venv
           .venv/bin/pip install --upgrade pip
-          .venv/bin/pip install -r requirements.txt
+          .venv/bin/pip install -r requirements.txt -r requirements-dev.txt coverage
+
+      - name: Lint Backend (Fatal Errors & Undefined Names)
+        run: .venv/bin/ruff check --select E9,F63,F7,F82 backend
 
       - name: Run Backend Tests
         env:
           PYTHONPATH: "."
+          ENVIRONMENT: "test"
+          DATABASE_PATH: "${{ runner.temp }}/test.db"
         run: |
-          .venv/bin/pip install coverage
-          .venv/bin/coverage run --source=backend -m unittest discover backend/tests
+          .venv/bin/coverage run --source=backend -m pytest -q backend/tests
           .venv/bin/coverage xml -o coverage.xml
 
   client-verify:
@@ -60,8 +64,15 @@ jobs:
       - name: Type Check (tsc --noEmit)
         run: pnpm run check
 
-      - name: Run Client Vitest
+      - name: Run Client & Edge Vitest
         run: pnpm run test
 
       - name: Production Client Build
         run: pnpm run build
+
+      - name: Verify No Embedded Google API Keys in Dist Bundle
+        run: |
+          if grep -rnE "AIza[0-9A-Za-z_-]{30,}" dist/; then
+            echo "ERROR: Embedded Google API key detected in dist/ bundle!" >&2
+            exit 1
+          fi

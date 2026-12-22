@@ -1,14 +1,4 @@
-"""
-Pathfinder 2.0 - Core Backend Application (v2.0.1 Gemini Live key reload)
-Implements modern enterprise FastAPI architecture across all 7 engineering pillars:
-1. Backend Fundamentals (Lifespan, Typed Config, Structured Logging, Uniform Error Envelopes)
-2. APIs & Communication (Modular Routers, Versioning v1, SSE Streaming, CORS)
-3. Databases (ACID SQLite WAL Mode, Repositories, Auto-migration & Seeding)
-4. Database Performance (Composite Indexes, PRAGMA Page Cache, Query Profiling)
-5. Performance & Scalability (In-Memory LRU/TTL Cache, GZip Compression, Background Tasks)
-6. Reliability (Circuit Breakers, Liveness/Readiness Probes, Graceful Lifespan Shutdown)
-7. Security & Essentials (JWT/Session Verification, RBAC, Sliding Rate Limiting, OWASP Headers)
-"""
+"""Pathfinder 2.0 FastAPI backend application (v2.0.0)."""
 
 import asyncio
 import os
@@ -40,8 +30,10 @@ from backend.cache import cache
 # 3. Security
 from backend.security import (
     SECURITY_HEADERS,
+    ai_budget_manager,
     get_client_ip,
-    rate_limiter
+    get_session_or_client_key,
+    rate_limiter,
 )
 
 # 4. Database & Repositories
@@ -67,8 +59,11 @@ from backend.models import (
 
 # 7. OAuth Store
 from backend.oauth import (
-    oauth_router
+    oauth_router,
+    validate_production_jwt_secret,
 )
+from backend.compiler_engine import execute_code_live
+from backend.supabase_rag import query_semantic_rag
 
 # 8. Modular Routers
 from backend.routers.health_router import health_router
@@ -98,6 +93,7 @@ settings = get_settings()
 async def lifespan(app: FastAPI):
     """Manages application lifecycle: fast port-bind startup with background cache warming."""
     logger.info("Initializing Pathfinder 2.0 backend services...")
+    validate_production_jwt_secret()
     try:
         # Initialize database tables and composite indexes synchronously (fast)
         init_database()
@@ -207,7 +203,7 @@ async def security_and_timing_middleware(request: Request, call_next):
     return response
 
 
-# Response GZip Compression (Pillar 5: Performance & Scalability)
+# Response GZip Compression
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Strict Cross-Origin Resource Sharing (CORS) Configuration
@@ -227,7 +223,7 @@ app.add_middleware(
 
 
 # ============================================================================
-# EXCEPTION HANDLERS (Pillar 1: Backend Fundamentals)
+# EXCEPTION HANDLERS
 # ============================================================================
 
 app.add_exception_handler(PathfinderException, pathfinder_exception_handler)
@@ -256,7 +252,7 @@ async def global_unhandled_exception_handler(request: Request, exc: Exception):
 
 
 # ============================================================================
-# MOUNT MODULAR ROUTERS (Pillar 2: APIs & Communication)
+# MOUNT MODULAR ROUTERS
 # ============================================================================
 
 # Core API Routers (Original Paths for Full Frontend Compatibility)
@@ -321,7 +317,6 @@ async def test_live_debug(admin_user: UserSession = Depends(require_admin)):
 @app.post("/api/rag/search")
 async def rag_search_endpoint(request: Request, payload: Dict[str, Any] = Body(...)):
     """Centralized Supabase pgvector semantic search endpoint."""
-    from backend.security import ai_budget_manager, get_session_or_client_key
     client_ip = get_client_ip(request)
     session_key = get_session_or_client_key(request)
     allowed, _ = rate_limiter.check(f"rag_search:{session_key}", max_requests=30, window_seconds=60)
@@ -334,20 +329,16 @@ async def rag_search_endpoint(request: Request, payload: Dict[str, Any] = Body(.
             status_code=429,
             detail=f"Daily AI usage budget ({limit} requests/day) reached. Please try again tomorrow.",
         )
-    from backend.supabase_rag import query_semantic_rag
     query = payload.get("query", "")
     top_k = max(1, min(10, int(payload.get("top_k", 3))))
     results = await query_semantic_rag(query, top_k=top_k)
     return {"results": results, "count": len(results)}
 
 
-from backend.compiler_engine import execute_code_live
-
 
 @app.post("/api/compile")
 async def compile_code_endpoint(request: Request, payload: Dict[str, Any] = Body(...)):
     """Universal code execution endpoint for C, C++, Python, JS, TS, SQL, Rust, Go."""
-    from backend.security import get_session_or_client_key
     client_ip = get_client_ip(request)
     session_key = get_session_or_client_key(request)
     allowed, _ = rate_limiter.check(f"compile:{session_key}", max_requests=30, window_seconds=60)

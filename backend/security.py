@@ -280,13 +280,13 @@ SECURITY_HEADERS = {
 
 
 # ==========================================
-# 8. WEBHOOK SIGNATURE VERIFICATION (Point 19)
+# 8. WEBHOOK SIGNATURE VERIFICATION
 # ==========================================
 
 import hmac
 
 # ==========================================
-# 9. BOT PROTECTION & HONEYPOT (Point 11)
+# 9. BOT PROTECTION & HONEYPOT
 # ==========================================
 
 def check_bot_protection(honeypot_value: Optional[str] = None) -> bool:
@@ -301,7 +301,7 @@ def check_bot_protection(honeypot_value: Optional[str] = None) -> bool:
 
 
 # ==========================================
-# 10. ADMIN ACTION AUDIT LOGGING (Point 12)
+# 10. ADMIN ACTION AUDIT LOGGING
 # ==========================================
 
 import logging
@@ -318,6 +318,6 @@ def log_admin_action(admin_identifier: str, action: str, target: str = "", detai
 
 
 # ==========================================
-# 11. PRIVATE STORAGE ACCESS VERIFICATION (Point 13)
+# 11. PRIVATE STORAGE ACCESS VERIFICATION
 # ==========================================
 
