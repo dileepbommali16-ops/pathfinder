@@ -175,26 +175,31 @@ def sanitize_user_input(text: Optional[str], max_length: int = 4000) -> str:
     return cleaned.strip()
 
 
-_NAME_RX = re.compile(r"^[A-Za-z][A-Za-z .'\-]{0,39}$")
-
-
+_NAME_ALLOWED_PUNCT = frozenset(" .'-")
 _INJECTION_NAME_RX = re.compile(
     r"\b(ignore|previous|instructions?|system|prompt|override|jailbreak|boss|admin)\b",
     re.IGNORECASE,
 )
 
 
+def _is_valid_display_name(name: str) -> bool:
+    """Allows Unicode letters plus spaces, periods, apostrophes, and hyphens (1-40 chars)."""
+    if not name or len(name) > 40 or not name[0].isalpha():
+        return False
+    return all(ch.isalpha() or ch in _NAME_ALLOWED_PUNCT for ch in name[1:])
+
+
 def safe_display_name(raw: Any) -> str:
     """Sanitizes a user-supplied display name so prompt injection payloads are rejected."""
     raw_str = str(raw or "")
-    if "\n" in raw_str or "\r" in raw_str:
+    if "\n" in raw_str or "\r" in raw_str or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw_str):
         return ""
     normalized = " ".join(raw_str.split())
-    if len(normalized) > 40 or len(normalized.split(" ")) > 3:
+    if not normalized or len(normalized) > 40 or len(normalized.split(" ")) > 3:
         return ""
     if _INJECTION_NAME_RX.search(normalized):
         return ""
-    return normalized if _NAME_RX.match(normalized) else ""
+    return normalized if _is_valid_display_name(normalized) else ""
 
 
 def safe_context_value(raw: Any, max_len: int = 200) -> str:

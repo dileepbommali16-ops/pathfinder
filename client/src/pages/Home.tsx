@@ -1274,6 +1274,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
     // Inspect prior session BEFORE overwriting pathfinder_user so OAuth provider/tokens stay intact
     let prevAuthProvider = "";
+    let prevIsOwner = false;
     try {
       const prevUser = JSON.parse(localStorage.getItem("pathfinder_user") || "{}");
       if (
@@ -1281,6 +1282,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         String(prevUser.email).toLowerCase() === user.email.toLowerCase()
       ) {
         prevAuthProvider = String(prevUser.auth_provider || "");
+        prevIsOwner = Boolean(prevUser.is_owner);
       }
     } catch { }
     const isOAuth =
@@ -1325,12 +1327,16 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     }
 
     // 1b. Immediately persist user session synchronously for instant dashboard entry
-    const role = handleAuthLoginDetected(user.email, user.username, undefined, Boolean((user as any)?.is_owner));
+    const verifiedOwner = isOAuth
+      ? Boolean((user as any)?.is_owner ?? prevIsOwner)
+      : false;
+    const role = handleAuthLoginDetected(user.email, user.username, undefined, verifiedOwner);
     const userObj: Record<string, any> = {
       username: user.username,
       email: user.email,
       role: role,
       is_new_user: Boolean(user.isNewUser),
+      is_owner: verifiedOwner,
     };
     if (isOAuth && prevAuthProvider) {
       userObj.auth_provider = prevAuthProvider;
@@ -2474,6 +2480,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     void fetchWithTimeout(`${API_BASE}/api/auth/logout`, { method: "POST" }, 2000).catch(() => { });
     localStorage.removeItem("pathfinder_user");
     clearToken();
+    setServerIsOwner(false);
     localStorage.removeItem("pathfinder_profile");
     localStorage.removeItem("pathfinder_profile_draft");
     localStorage.removeItem(DEMO_FLAG_KEY);

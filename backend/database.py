@@ -791,8 +791,25 @@ def save_google_workspace_tokens(
     final_refresh = (refresh_token or "").strip() or existing.get("refresh_token", "")
     final_scope = (scope or "").strip() or existing.get("scope", "")
 
+    return _persist_google_workspace_tokens(
+        clean_email,
+        access_token=access_token,
+        refresh_token=final_refresh,
+        expires_at=float(expires_at or 0.0),
+        scope=final_scope,
+    )
+
+
+def _persist_google_workspace_tokens(
+    clean_email: str,
+    access_token: str,
+    refresh_token: str = "",
+    expires_at: float = 0.0,
+    scope: str = "",
+) -> Dict[str, Any]:
+    """Encrypts and persists Google Workspace OAuth tokens without calling get_google_workspace_tokens."""
     enc_access = _enc_token(access_token)
-    enc_refresh = _enc_token(final_refresh) if final_refresh else ""
+    enc_refresh = _enc_token(refresh_token) if refresh_token else ""
 
     def _op(conn):
         cur = conn.cursor()
@@ -807,7 +824,7 @@ def save_google_workspace_tokens(
                 scope = CASE WHEN excluded.scope != '' THEN excluded.scope ELSE google_oauth_tokens.scope END,
                 updated_at = CURRENT_TIMESTAMP;
             """,
-            (clean_email, enc_access, enc_refresh, float(expires_at or 0.0), final_scope),
+            (clean_email, enc_access, enc_refresh, float(expires_at or 0.0), scope),
         )
         conn.commit()
 
@@ -817,9 +834,9 @@ def save_google_workspace_tokens(
         payload_json = json.dumps(
             {
                 "access_token": access_token,
-                "refresh_token": final_refresh,
+                "refresh_token": refresh_token,
                 "expires_at": float(expires_at or 0.0),
-                "scope": final_scope,
+                "scope": scope,
             },
             separators=(",", ":"),
         )
@@ -827,7 +844,7 @@ def save_google_workspace_tokens(
             f"oauth_google:{clean_email}",
             goals=[],
             weak_areas=[],
-            topics=final_scope.split() if final_scope else [],
+            topics=scope.split() if scope else [],
             last_summary=f"ws2:{_enc_token(payload_json)}",
         )
     except Exception as exc:
@@ -836,9 +853,9 @@ def save_google_workspace_tokens(
     return {
         "email": clean_email,
         "access_token": access_token,
-        "refresh_token": final_refresh,
+        "refresh_token": refresh_token,
         "expires_at": float(expires_at or 0.0),
-        "scope": final_scope,
+        "scope": scope,
     }
 
 
@@ -884,7 +901,7 @@ def get_google_workspace_tokens(email: str) -> Optional[Dict[str, Any]]:
 
         if isinstance(decoded, dict) and decoded.get("access_token"):
             if os.getenv("TOKEN_ENCRYPTION_KEY", "").strip():
-                save_google_workspace_tokens(
+                _persist_google_workspace_tokens(
                     clean_email,
                     access_token=decoded["access_token"],
                     refresh_token=decoded.get("refresh_token", ""),

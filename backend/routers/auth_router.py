@@ -43,11 +43,11 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> UserSession
         token = authorization.split("Bearer ", 1)[-1].strip()
 
     now = time.time()
-    if token and token in _active_sessions:
-        session = _active_sessions[token]
+    session = _active_sessions.get(token) if token else None
+    if session is not None:
         # Inactivity check: 30 minutes (1800 seconds)
         if session.last_active_at and (now - session.last_active_at > 1800):
-            del _active_sessions[token]
+            _active_sessions.pop(token, None)
             revoke_signed_session_token(token)
             return UserSession(
                 user_id="usr_anonymous",
@@ -59,7 +59,10 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> UserSession
             )
         session.last_active_at = now
         if hasattr(_active_sessions, "move_to_end"):
-            _active_sessions.move_to_end(token)
+            try:
+                _active_sessions.move_to_end(token)
+            except KeyError:
+                pass
         return session
 
     signed_session = verify_signed_session_token(token)
@@ -143,7 +146,7 @@ def login_endpoint(payload: LoginRequest, request: Request):
     is_admin = bool(
         configured_key
         and admin_header
-        and hmac.compare_digest(admin_header, configured_key)
+        and hmac.compare_digest(admin_header.encode("utf-8"), configured_key.encode("utf-8"))
     )
     role = "admin" if is_admin else "student"
     email_norm = (email or "").strip().lower()
