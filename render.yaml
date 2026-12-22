@@ -32,7 +32,11 @@ services:
         value: https://pathfinder-backend-sg.onrender.com
       - key: FRONTEND_URL
         value: https://pathfinder-client-fzom.vercel.app
-      - key: OWNER_EMAIL
+      - key: OWNER_EMAILS
+        sync: false
+      - key: ADMIN_KEY
+        sync: false
+      - key: TOKEN_ENCRYPTION_KEY
         sync: false
       - key: SUPABASE_URL
         sync: false

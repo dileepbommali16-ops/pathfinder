@@ -257,6 +257,7 @@ class UserSession(BaseModel):
     role: str = "student"
     auth_provider: str = "credentials"
     is_authenticated: bool = True
+    is_owner: bool = False
     token: Optional[str] = None
     last_active_at: Optional[float] = None
 

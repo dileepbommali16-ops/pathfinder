@@ -10,4 +10,6 @@ export declare const api: {
   put: (path: string, body?: any, options?: RequestInit) => Promise<any>;
   delete: (path: string, options?: RequestInit) => Promise<any>;
 };
-
+export declare const getToken: () => string;
+export declare const setToken: (token: string | null | undefined) => void;
+export declare const clearToken: () => void;

@@ -1,5 +1,5 @@
 import {
-  createEdgeIdentityRateGuard,
+  createEdgeRateLimiter,
   createGeminiKeyPool,
   handleEdgeOptions as OPTIONS,
   handleGeminiHttpError,
@@ -7,7 +7,11 @@ import {
 } from "./_shared.js";
 
 const keyPool = createGeminiKeyPool(45000);
-const guardRequest = createEdgeIdentityRateGuard(60000);
+const guardRequest = createEdgeRateLimiter({
+  endpoint: "edge-tts",
+  windowSec: 60,
+  rateLimitDetail: "Too many voice synthesis requests. Please slow down.",
+});
 const modelKeyCooldownUntil = new Map();
 const ttsPcmCache = new Map();
 const TTS_CACHE_MAX = 48;
@@ -129,11 +133,11 @@ function dedupeRepeatedSentences(text) {
 
 export async function POST(request) {
   try {
-    const blocked = guardRequest(request, {
-      guestLimit: 12,
-      authenticatedLimit: 40,
+    const { error } = await guardRequest(request, {
+      requireAuth: true,
+      authenticatedLimit: 20,
     });
-    if (blocked) return blocked;
+    if (error) return error;
     const body = await request.json().catch(() => ({}));
     const rawText = String(body?.text || "").trim().slice(0, 1500);
     const spokenPrep = rawText

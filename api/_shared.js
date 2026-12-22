@@ -259,128 +259,298 @@ export function isSameOriginRequest(request) {
 }
 
 
+const _SAFE_NAME_RX = /^[A-Za-z][A-Za-z .'\-]{0,39}$/;
+let _warnedUpstashFallback = false;
+
 /**
- * Same-origin guard with separate guest and verified OAuth session limits.
- * Limits are per Vercel function instance, not globally shared.
+ * Sanitizes a user-supplied display name so prompt injection payloads are rejected.
  */
-export function createEdgeIdentityRateGuard(
-  rateWindowMs = 60000,
-  rateLimitDetail = "Too many requests. Please slow down."
-) {
-  const rateBuckets = new Map();
+const _INJECTION_NAME_RX = /\b(ignore|previous|instructions?|system|prompt|override|jailbreak|boss|admin)\b/i;
+
+export function safeDisplayName(raw) {
+  const rawStr = String(raw || "");
+  if (/[\r\n]/.test(rawStr)) return "";
+  const normalized = rawStr.replace(/\s+/g, " ").trim();
+  if (!normalized || normalized.length > 40 || normalized.split(" ").length > 3) {
+    return "";
+  }
+  if (_INJECTION_NAME_RX.test(normalized)) return "";
+  return _SAFE_NAME_RX.test(normalized) ? normalized : "";
+}
+
+/**
+ * Strips CR/LF control characters and truncates untrusted context values.
+ */
+export function safeContextValue(raw, maxLen = 200) {
+  return String(raw || "")
+    .replace(/[\r\n]+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+/**
+ * Verifies a server-signed `pf1.<body>.<sig>` session token using JWT_SECRET.
+ * Accepts verified providers: google, github, credentials.
+ * Returns { uid, email, provider } or null.
+ */
+export function verifySessionToken(authHeader = "") {
   const jwtSecret = (process.env.JWT_SECRET || "").trim();
+  if (!jwtSecret) return null;
 
-  function verifySession(authHeader) {
-    if (!jwtSecret) return null;
+  const match = /^Bearer\s+(\S+)$/i.exec(String(authHeader || "").trim());
+  if (!match) return null;
 
-    const match = /^Bearer\s+(\S+)$/i.exec(authHeader || "");
-    if (!match) return null;
+  const token = match[1].trim();
+  if (!token.startsWith("pf1.")) return null;
 
-    const token = match[1].trim();
-    if (!token.startsWith("pf1.")) return null;
-
-    const rest = token.slice(4);
-    const dotIndex = rest.indexOf(".");
-    if (dotIndex <= 0 || rest.indexOf(".", dotIndex + 1) !== -1) {
-      return null;
-    }
-
-    try {
-      const body = rest.slice(0, dotIndex);
-      const signature = rest.slice(dotIndex + 1);
-      const expected = crypto
-        .createHmac("sha256", jwtSecret)
-        .update(`session.${body}`)
-        .digest();
-      const provided = Buffer.from(signature, "base64url");
-
-      if (
-        expected.length !== provided.length ||
-        !crypto.timingSafeEqual(expected, provided)
-      ) {
-        return null;
-      }
-
-      const payload = JSON.parse(
-        Buffer.from(body, "base64url").toString("utf-8")
-      );
-
-      if (
-        !payload ||
-        typeof payload !== "object" ||
-        !payload.exp ||
-        Number(payload.exp) <= Date.now() / 1000 ||
-        !["google", "github"].includes(String(payload.prv || "").toLowerCase()) ||
-        !String(payload.uid || "").trim()
-      ) {
-        return null;
-      }
-
-      return String(payload.uid).trim();
-    } catch {
-      return null;
-    }
+  const rest = token.slice(4);
+  const dotIndex = rest.indexOf(".");
+  if (dotIndex <= 0 || rest.indexOf(".", dotIndex + 1) !== -1) {
+    return null;
   }
 
-  return (request, { guestLimit, authenticatedLimit }) => {
-    if (!isSameOriginRequest(request)) {
-      return Response.json(
-        { status: "forbidden", detail: "Same-origin request required." },
-        { status: 403, headers: { "Cache-Control": "no-store" } }
+  try {
+    const body = rest.slice(0, dotIndex);
+    const signature = rest.slice(dotIndex + 1);
+    const expected = crypto
+      .createHmac("sha256", jwtSecret)
+      .update(`session.${body}`)
+      .digest();
+    const provided = Buffer.from(signature, "base64url");
+
+    if (
+      expected.length !== provided.length ||
+      !crypto.timingSafeEqual(expected, provided)
+    ) {
+      return null;
+    }
+
+    const payload = JSON.parse(
+      Buffer.from(body, "base64url").toString("utf-8")
+    );
+
+    const provider = String(payload?.prv || "").trim().toLowerCase();
+    const uid = String(payload?.uid || "").trim();
+    const email = String(payload?.eml || "").trim().toLowerCase();
+
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      !payload.exp ||
+      Number(payload.exp) <= Date.now() / 1000 ||
+      !["google", "github", "credentials"].includes(provider) ||
+      !uid
+    ) {
+      return null;
+    }
+
+    return { uid, email, provider };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Enforces a valid signed session on protected paid Edge endpoints.
+ */
+export function requireSession(request) {
+  const sess = verifySessionToken(request.headers.get("authorization") || "");
+  if (!sess) {
+    return {
+      error: Response.json(
+        { status: "unauthorized", detail: "Sign in required." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      ),
+    };
+  }
+  return { sess };
+}
+
+function getEdgeClientIp(request) {
+  return (
+    request.headers.get("x-real-ip") ||
+    request.headers.get("x-forwarded-for") ||
+    "unknown"
+  )
+    .split(",")[0]
+    .trim();
+}
+
+async function upstashIncrementWindow(key, windowSec) {
+  const url = (process.env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\/+$/, "");
+  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
+  if (!url || !token) return null;
+
+  const resp = await fetch(`${url}/pipeline`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify([
+      ["INCR", key],
+      ["EXPIRE", key, String(windowSec), "NX"],
+      ["TTL", key],
+    ]),
+  });
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  const count = Number(data?.[0]?.result ?? 0);
+  const ttl = Number(data?.[2]?.result ?? windowSec);
+  return { count, retryAfter: Math.max(1, ttl > 0 ? ttl : windowSec) };
+}
+
+/**
+ * Durable Upstash Redis rate limiter with automatic in-memory fallback + global daily cap.
+ */
+export function createEdgeRateLimiter({
+  endpoint,
+  windowSec = 60,
+  rateLimitDetail = "Too many requests. Please slow down.",
+  defaultDailyCap = 3000,
+}) {
+  const localBuckets = new Map();
+
+  const checkLocal = (bucketKey, limit, winSec) => {
+    const now = Date.now();
+    const winMs = winSec * 1000;
+    if (localBuckets.size > 5000) {
+      for (const [k, b] of localBuckets) {
+        if (b.reset <= now) localBuckets.delete(k);
+      }
+    }
+    const existing = localBuckets.get(bucketKey);
+    if (!existing || existing.reset <= now) {
+      localBuckets.set(bucketKey, { count: 1, reset: now + winMs });
+      return { allowed: true, retryAfter: winSec };
+    }
+    existing.count += 1;
+    if (existing.count > limit) {
+      return {
+        allowed: false,
+        retryAfter: Math.max(1, Math.ceil((existing.reset - now) / 1000)),
+      };
+    }
+    return { allowed: true, retryAfter: winSec };
+  };
+
+  const hitCounter = async (redisKey, limit, winSec) => {
+    const hasUpstash = Boolean(
+      (process.env.UPSTASH_REDIS_REST_URL || "").trim() &&
+        (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim()
+    );
+    if (hasUpstash) {
+      try {
+        const res = await upstashIncrementWindow(redisKey, winSec);
+        if (res) {
+          return { allowed: res.count <= limit, retryAfter: res.retryAfter };
+        }
+      } catch (err) {
+        console.warn(`[edge-ratelimit:${endpoint}] Upstash fallback:`, err?.message || err);
+      }
+    } else if (!_warnedUpstashFallback) {
+      _warnedUpstashFallback = true;
+      console.warn(
+        "[edge-ratelimit] UPSTASH_REDIS_REST_URL not configured; falling back to per-instance in-memory rate limits."
       );
+    }
+    return checkLocal(redisKey, limit, winSec);
+  };
+
+  return async (
+    request,
+    { requireAuth = false, authenticatedLimit = 20, guestLimit = 8, guestDailyLimit = 40 }
+  ) => {
+    if (!isSameOriginRequest(request)) {
+      return {
+        error: Response.json(
+          { status: "forbidden", detail: "Same-origin request required." },
+          { status: 403, headers: { "Cache-Control": "no-store" } }
+        ),
+      };
     }
 
     const authHeader = request.headers.get("authorization") || "";
     const hasAuthorization = authHeader.trim().length > 0;
-    const userId = hasAuthorization ? verifySession(authHeader) : null;
+    const sess = hasAuthorization ? verifySessionToken(authHeader) : null;
 
-    if (hasAuthorization && !userId) {
-      return Response.json(
-        { status: "unauthorized", detail: "Invalid or expired session." },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
-      );
+    if (requireAuth && !sess) {
+      return {
+        error: Response.json(
+          { status: "unauthorized", detail: "Sign in required." },
+          { status: 401, headers: { "Cache-Control": "no-store" } }
+        ),
+      };
+    }
+    if (hasAuthorization && !sess) {
+      return {
+        error: Response.json(
+          { status: "unauthorized", detail: "Invalid or expired session." },
+          { status: 401, headers: { "Cache-Control": "no-store" } }
+        ),
+      };
     }
 
-    const ip = (
-      request.headers.get("x-real-ip") ||
-      request.headers.get("x-forwarded-for") ||
-      "unknown"
-    ).split(",")[0].trim();
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const dailyCap = Math.max(
+      1,
+      Number(process.env.EDGE_DAILY_CAP || defaultDailyCap) || defaultDailyCap
+    );
+    const globalRes = await hitCounter(`pf:daily:${endpoint}:${dayKey}`, dailyCap, 86400);
+    if (!globalRes.allowed) {
+      return {
+        error: Response.json(
+          { status: "rate_limited", detail: "Daily edge capacity reached. Please try again tomorrow." },
+          {
+            status: 429,
+            headers: { "Cache-Control": "no-store", "Retry-After": String(globalRes.retryAfter) },
+          }
+        ),
+      };
+    }
 
-    const bucketKey = userId ? `user:${userId}` : `guest:${ip}`;
-    const limit = userId ? authenticatedLimit : guestLimit;
-    const now = Date.now();
+    const ip = getEdgeClientIp(request);
+    const actorKey = sess ? `uid:${sess.uid}` : `ip:${ip}`;
+    const limit = sess ? authenticatedLimit : guestLimit;
+    const windowRes = await hitCounter(`pf:rl:${endpoint}:${actorKey}`, limit, windowSec);
+    if (!windowRes.allowed) {
+      return {
+        error: Response.json(
+          { status: "rate_limited", detail: rateLimitDetail },
+          {
+            status: 429,
+            headers: { "Cache-Control": "no-store", "Retry-After": String(windowRes.retryAfter) },
+          }
+        ),
+      };
+    }
 
-    if (rateBuckets.size > 5000) {
-      for (const [key, bucket] of rateBuckets) {
-        if (bucket.reset <= now) rateBuckets.delete(key);
+    if (!sess && guestDailyLimit > 0) {
+      const guestCap = Math.max(
+        1,
+        Number(process.env.EDGE_GUEST_DAILY_CAP || guestDailyLimit) || guestDailyLimit
+      );
+      const guestDailyRes = await hitCounter(`pf:gday:${endpoint}:${ip}:${dayKey}`, guestCap, 86400);
+      if (!guestDailyRes.allowed) {
+        return {
+          error: Response.json(
+            {
+              status: "rate_limited",
+              detail: "Guest daily chat limit reached. Sign in to continue.",
+            },
+            {
+              status: 429,
+              headers: {
+                "Cache-Control": "no-store",
+                "Retry-After": String(guestDailyRes.retryAfter),
+              },
+            }
+          ),
+        };
       }
     }
 
-    const bucket = rateBuckets.get(bucketKey);
-    if (!bucket || bucket.reset <= now) {
-      rateBuckets.set(bucketKey, {
-        count: 1,
-        reset: now + rateWindowMs,
-      });
-      return null;
-    }
-
-    bucket.count += 1;
-    if (bucket.count > limit) {
-      return Response.json(
-        { status: "rate_limited", detail: rateLimitDetail },
-        {
-          status: 429,
-          headers: {
-            "Cache-Control": "no-store",
-            "Retry-After": String(Math.ceil((bucket.reset - now) / 1000)),
-          },
-        }
-      );
-    }
-
-    return null;
+    return { sess };
   };
 }
 

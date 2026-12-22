@@ -2,7 +2,7 @@ import { audioEngine } from "./audioIO";
 import { JUDGE_FAQ_PROMPT } from "./judgeFaq";
 import { codingStudioController } from "./codingStudioController";
 import { presenterEngine } from "./presenterEngine";
-import { API_BASE } from "@/lib/apiClient";
+import { API_BASE, getToken } from "@/lib/apiClient";
 import {
   getRememberedGuestName,
   setRememberedGuestName,
@@ -733,10 +733,7 @@ class DasAgentSocket {
           const storedName =
             typeof window !== "undefined" ? localStorage.getItem("userName") || "" : "";
           const effectiveName = authRole === "guest" ? getRememberedGuestName() : storedName;
-          const token =
-            typeof window !== "undefined"
-              ? localStorage.getItem("pathfinder_token") || sessionStorage.getItem("pathfinder_token") || ""
-              : "";
+          const token = getToken();
           ws.send(
             JSON.stringify({
               type: "session_auth",
@@ -860,7 +857,7 @@ CORE AUTONOMOUS CAPABILITIES:
 - Pathfinder 2.0 has EXACTLY 6 numbered slides(01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena, 04 What - If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress) plus Profile & Settings in the top - right user badge.NEVER call Slide 04 'Project Blueprints' or mention 'Slide 07'.
    - Provide honest Tier - 1 ATS resume reviews calibrated to Google's X-Y-Z formula: "Accomplished [X] as measured by [Y] by doing [Z]".
   - Explain clearly what comes after a blueprint problem statement(VS Code / Antigravity / Cursor / Claude Code + picking models, VS Code folder / file layout for LLM + RAG apps, deploying frontend on Vercel / Cloudflare and backend on Render, Image & Video AI tools like Google Imagen / Veo / Flux / Midjourney / Runway / Sora, and ChatGPT vs Gemini AI vs Claude AI).
-- Monitor[Live Screen Context: ...] so you always know who is signed in (Boss ONLY for dileepbommali16@gmail.com, Madam for female accounts, Sir for others), what slide is active, and what card / project is focused.
+- Monitor[Live Screen Context: ...] so you always know who is signed in (Boss ONLY for server-verified owner, Madam for female accounts, Sir for others), what slide is active, and what card / project is focused.
    - CAPABILITIES & NO - PPT RULE: When asked "what can you do?", "what you do?", or "how can you help?", answer naturally in at most 2 short spoken sentences summarizing your abilities WITHOUT calling control_website, navigate_dashboard_tab, or switching slides.ONLY switch slides or start a guided tour when explicitly asked to open, switch to, or explain a slide or tour.
 5. RETURN TO YOUR DASHBOARD(DIRECT RESPONSE):
    When asked to return to dashboard or close compiler, immediately reply warmly("Okay ${this.roleHonorific}, returning to your dashboard.") and dismiss any open compiler drawers.

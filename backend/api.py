@@ -319,8 +319,21 @@ async def test_live_debug(admin_user: UserSession = Depends(require_admin)):
 
 
 @app.post("/api/rag/search")
-async def rag_search_endpoint(payload: Dict[str, Any] = Body(...)):
+async def rag_search_endpoint(request: Request, payload: Dict[str, Any] = Body(...)):
     """Centralized Supabase pgvector semantic search endpoint."""
+    from backend.security import ai_budget_manager, get_session_or_client_key
+    client_ip = get_client_ip(request)
+    session_key = get_session_or_client_key(request)
+    allowed, _ = rate_limiter.check(f"rag_search:{session_key}", max_requests=30, window_seconds=60)
+    ip_burst_ok, _ = rate_limiter.check(f"rag_search_burst:{client_ip}", max_requests=300, window_seconds=60)
+    if not allowed or not ip_burst_ok:
+        raise HTTPException(status_code=429, detail="Too many RAG search requests. Please slow down.")
+    budget_ok, _, limit = ai_budget_manager.consume(session_key)
+    if not budget_ok:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily AI usage budget ({limit} requests/day) reached. Please try again tomorrow.",
+        )
     from backend.supabase_rag import query_semantic_rag
     query = payload.get("query", "")
     top_k = max(1, min(10, int(payload.get("top_k", 3))))

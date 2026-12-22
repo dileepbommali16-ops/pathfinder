@@ -5,15 +5,36 @@
 export type HonorificTitle = "Boss" | "Madam" | "Sir" | "Guest";
 export type HonorificKey = "boss" | "madam" | "sir" | "guest";
 
-// Dileep's verified owner accounts: primary Gmail, GitHub handle/email, or full owner name.
-export const OWNER_EMAIL = "dileepbommali16@gmail.com";
-export const OWNER_GITHUB_HANDLE = "dileepbommali16-ops";
-export const OWNER_EMAILS = [
-  OWNER_EMAIL,
-  `${OWNER_GITHUB_HANDLE}@users.noreply.github.com`,
-  `${OWNER_GITHUB_HANDLE}@github.local`,
-  "dileepbommali16@users.noreply.github.com",
-];
+// Owner status is strictly server-verified via `user.is_owner` (never guessed client-side).
+let _serverVerifiedOwner = false;
+
+export function setServerIsOwner(isOwner: boolean): void {
+  _serverVerifiedOwner = Boolean(isOwner);
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem("isOwner", _serverVerifiedOwner ? "true" : "false");
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
+export function isOwnerFromServer(): boolean {
+  if (_serverVerifiedOwner) return true;
+  if (typeof window === "undefined") return false;
+  try {
+    const rawUser = localStorage.getItem("pathfinder_user");
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser);
+      if (parsed && typeof parsed === "object" && parsed.is_owner === true) {
+        return true;
+      }
+    }
+  } catch {
+    // Ignore malformed storage JSON
+  }
+  return false;
+}
 export const GUEST_NAME_STORAGE_KEY = "das_guest_remembered_name";
 
 const NON_NAME_WORDS = new Set([
@@ -323,36 +344,8 @@ function getOverrideMap(): Record<string, HonorificTitle> {
   }
 }
 
-export function isOwnerAccount(email?: string, username?: string): boolean {
-  const e = (email || "").toLowerCase().trim();
-  const u = (username || "").toLowerCase().replace(/\s+/g, " ").trim();
-
-  // 1. Direct verified Gmail or GitHub noreply/handle email
-  if (OWNER_EMAILS.includes(e)) return true;
-  if (e && (e.startsWith("dileepbommali16@") || e.startsWith("dileepbommali16-ops@") || e.includes("dileepbommali16"))) {
-    return true;
-  }
-
-  // 2. Never escalate guest sessions or clearly female accounts
-  if (isGuestAccount(e, u)) return false;
-  if (e && isFemaleAccount(e, u)) return false;
-
-  // 3. Verified GitHub handle or Dileep's full name on a non-guest account
-  if (
-    u === OWNER_GITHUB_HANDLE ||
-    u === "dileepbommali16" ||
-    u === "dileep bommali" ||
-    u === "bommali dileep" ||
-    u === "dileep das" ||
-    u.includes("dileepbommali16")
-  ) {
-    return true;
-  }
-  // Standalone "dileep" name when no conflicting non-Dileep email is attached
-  if (u === "dileep" && (!e || e.includes("dileep") || e.endsWith("@github.local") || e.endsWith("@users.noreply.github.com"))) {
-    return true;
-  }
-  return false;
+export function isOwnerAccount(_email?: string, _username?: string): boolean {
+  return isOwnerFromServer();
 }
 
 export function isFemaleAccount(email?: string, username?: string): boolean {
@@ -513,15 +506,23 @@ export function setHonorificPreference(role: HonorificTitle | "Auto", email?: st
 export function handleAuthLoginDetected(
   email?: string,
   username?: string,
-  explicitPref?: string
+  explicitPref?: string,
+  serverIsOwner?: boolean
 ): HonorificTitle {
   const effectiveEmail = (email || "").trim();
   const effectiveName = (username || "").trim();
   const prevEmail =
     typeof window !== "undefined" ? (localStorage.getItem("userEmail") || "").trim().toLowerCase() : "";
   const accountChanged = Boolean(effectiveEmail && prevEmail && prevEmail !== effectiveEmail.toLowerCase());
-  const ownerVerified = isOwnerAccount(effectiveEmail, effectiveName);
   const guestVerified = isGuestAccount(effectiveEmail, effectiveName);
+  if (guestVerified) {
+    setServerIsOwner(false);
+  } else if (typeof serverIsOwner === "boolean") {
+    setServerIsOwner(serverIsOwner);
+  } else if (accountChanged) {
+    setServerIsOwner(false);
+  }
+  const ownerVerified = !guestVerified && isOwnerFromServer();
 
   if (typeof window !== "undefined" && (accountChanged || guestVerified)) {
     localStorage.removeItem("das_honorific_override");
@@ -598,7 +599,7 @@ export function initAuthMode(): HonorificTitle {
   const storedEmail = (localStorage.getItem("userEmail") || "").trim();
   const storedName = (localStorage.getItem("userName") || "").trim();
   const pathfinderUserRaw = localStorage.getItem("pathfinder_user");
-  let parsedUser: { email?: string; username?: string; name?: string } | null = null;
+  let parsedUser: { email?: string; username?: string; name?: string; is_owner?: boolean } | null = null;
   if (pathfinderUserRaw) {
     try {
       parsedUser = JSON.parse(pathfinderUserRaw);
@@ -609,7 +610,7 @@ export function initAuthMode(): HonorificTitle {
   const username = storedName || (parsedUser?.username || parsedUser?.name || "").trim();
 
   if (email || username) {
-    return handleAuthLoginDetected(email, username);
+    return handleAuthLoginDetected(email, username, undefined, Boolean(parsedUser?.is_owner));
   }
 
   localStorage.setItem("userRole", "Guest");

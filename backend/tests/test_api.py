@@ -368,8 +368,10 @@ class TestAPIEndpoints(unittest.TestCase):
         self.assertNotIn(VERIFIED_OWNER_CTX_KEY, _bind_verified_owner(spoof, req()))
         stranger = create_signed_session_token("usr_x", "x", "someone@example.com", "google")
         self.assertNotIn(VERIFIED_OWNER_CTX_KEY, _bind_verified_owner(spoof, req(stranger)))
-        owner = create_signed_session_token("usr_o", "Dileep", "dileepbommali16@gmail.com", "google")
-        self.assertTrue(_bind_verified_owner({}, req(owner)).get(VERIFIED_OWNER_CTX_KEY))
+        import os
+        with patch.dict(os.environ, {"OWNER_EMAILS": "dileepbommali16@gmail.com"}):
+            owner = create_signed_session_token("usr_o", "Dileep", "dileepbommali16@gmail.com", "google")
+            self.assertTrue(_bind_verified_owner({}, req(owner)).get(VERIFIED_OWNER_CTX_KEY))
 
     def test_sql_sandbox_memory_and_semicolons(self):
         import asyncio

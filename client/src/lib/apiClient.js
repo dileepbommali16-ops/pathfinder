@@ -21,8 +21,8 @@ export const getApiBase = () => {
       }
       return normalizedUrl.slice(0, end);
     }
-    const host = window.location.hostname;
-    if (host.includes("onrender.com")) {
+    const host = window.location?.hostname || "";
+    if (host.includes("onrender.com") && window.location?.origin) {
       return window.location.origin;
     }
     if (import.meta.env.DEV && (host === "localhost" || host === "127.0.0.1")) {
@@ -172,6 +172,42 @@ if (typeof window !== "undefined" && typeof window.fetch === "function" && !wind
 }
 
 // Cold-start wake-up retries are handled once, centrally, by the fetch guard above.
+
+const TOKEN_STORAGE_KEY = "pathfinder_token";
+
+export function getToken() {
+  if (typeof window === "undefined") return "";
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || sessionStorage.getItem(TOKEN_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setToken(token) {
+  if (typeof window === "undefined") return;
+  try {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, String(token));
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearToken() {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export const fetchWithTimeout = async (url, options = {}, timeoutMs = 55000) => {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
@@ -180,7 +216,7 @@ export const fetchWithTimeout = async (url, options = {}, timeoutMs = 55000) => 
     options.signal.addEventListener("abort", () => controller.abort());
   }
 
-  const token = typeof window !== "undefined" ? localStorage.getItem("pathfinder_token") : null;
+  const token = getToken() || null;
   const sid = getSessionId();
   const headers = new Headers(options.headers || {});
   if (token && !headers.has("Authorization")) {
@@ -200,8 +236,9 @@ export const fetchWithTimeout = async (url, options = {}, timeoutMs = 55000) => 
     });
 
     if (resp.status === 401 && typeof window !== "undefined") {
-      localStorage.removeItem("pathfinder_token");
+      clearToken();
       localStorage.removeItem("pathfinder_user");
+      setServerIsOwner(false);
       window.dispatchEvent(new Event("pathfinder_logout"));
     }
 
@@ -250,8 +287,9 @@ export const api = {
     }
     const data = await resp.json();
     if (data.token) {
-      localStorage.setItem("pathfinder_token", data.token);
+      setToken(data.token);
       localStorage.setItem("pathfinder_user", JSON.stringify(data.user));
+      setServerIsOwner(Boolean(data?.user?.is_owner));
     }
     return data;
   },
@@ -262,8 +300,9 @@ export const api = {
     } catch {
       // ignore
     } finally {
-      localStorage.removeItem("pathfinder_token");
+      clearToken();
       localStorage.removeItem("pathfinder_user");
+      setServerIsOwner(false);
       window.dispatchEvent(new Event("pathfinder_logout"));
     }
   },
@@ -271,7 +310,9 @@ export const api = {
   getMe: async () => {
     const resp = await api.get("/api/auth/me");
     if (!resp.ok) throw new Error("Unauthenticated");
-    return resp.json();
+    const me = await resp.json();
+    setServerIsOwner(Boolean(me?.is_owner));
+    return me;
   },
 
   checkHealth: async () => {

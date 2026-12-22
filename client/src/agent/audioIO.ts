@@ -13,6 +13,7 @@ import {
   type VisemeTimeline,
   type VisemeWeights,
 } from "./viseme";
+import { getToken } from "@/lib/apiClient";
 
 
 function getPuckTtsHeaders(url: string): Record<string, string> {
@@ -23,10 +24,7 @@ function getPuckTtsHeaders(url: string): Record<string, string> {
   if (!url.includes("/api/edge-tts")) return headers;
 
   try {
-    const token =
-      localStorage.getItem("pathfinder_token") ||
-      sessionStorage.getItem("pathfinder_token") ||
-      "";
+    const token = getToken();
 
     if (token) {
       headers.Authorization = `Bearer ${token}`;
@@ -468,11 +466,7 @@ export function startListening(
   return () => r.stop();
 }
 
-export const speaker = new Speaker(
-  () =>
-    localStorage.getItem("pathfinder_token") ||
-    sessionStorage.getItem("pathfinder_token")
-);
+export const speaker = new Speaker(() => getToken() || null);
 export const audioManager = speaker;
 
 

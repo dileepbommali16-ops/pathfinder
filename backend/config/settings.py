@@ -30,7 +30,7 @@ class Settings:
         # Server network settings
         self.host: str = os.getenv("HOST", "0.0.0.0")
         self.port: int = int(os.getenv("PORT", "8000"))
-        self.environment: str = os.getenv("ENVIRONMENT", "production" if os.getenv("RENDER") else "development")
+        self.environment: str = os.getenv("ENVIRONMENT", "production").strip().lower() or "production"
         self.debug: bool = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes")
 
         # Database settings

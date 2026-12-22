@@ -45,6 +45,7 @@ import { audioEngine } from "@/agent/audioIO";
 import { presenterEngine, PresenterState } from "@/agent/presenterEngine";
 import {
   handleAuthLoginDetected,
+  setServerIsOwner,
   initAuthMode,
   getUserRole,
   toHonorificKey,
@@ -59,6 +60,9 @@ import {
   api,
   getSessionId,
   createSecureSessionId,
+  getToken,
+  setToken,
+  clearToken,
 } from "@/lib/apiClient";
 import { getTabKnowledge } from "@/lib/siteKnowledge";
 import { Footer } from "@/components/dashboard/Footer";
@@ -901,7 +905,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       setIsAnalyzingResume(false);
       pendingAuthSyncRef.current = null;
       localStorage.removeItem("pathfinder_user");
-      localStorage.removeItem("pathfinder_token");
+      clearToken();
       localStorage.removeItem("pathfinder_profile");
       localStorage.removeItem("pathfinder_profile_draft");
       localStorage.removeItem(DEMO_FLAG_KEY);
@@ -992,8 +996,9 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               );
             }
 
-            localStorage.setItem("pathfinder_token", authData.token);
+            setToken(authData.token);
             localStorage.setItem("pathfinder_user", JSON.stringify(authData.user));
+            setServerIsOwner(Boolean(authData.user?.is_owner));
             setUserRole(authData.user.role || "student");
             setOauthError(null);
             await handleLogin({
@@ -1059,9 +1064,10 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                   ? userData.token.trim()
                   : "";
               if (verifiedToken) {
-                localStorage.setItem("pathfinder_token", verifiedToken);
+                setToken(verifiedToken);
               }
               localStorage.setItem("pathfinder_user", JSON.stringify(userData));
+              setServerIsOwner(Boolean(userData?.is_owner));
               setUserRole(userData.role || "student");
               await handleLogin({
                 username: userData.username || "Student",
@@ -1279,7 +1285,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     } catch { }
     const isOAuth =
       (prevAuthProvider === "google" || prevAuthProvider === "github") &&
-      Boolean(localStorage.getItem("pathfinder_token"));
+      Boolean(getToken());
 
     // 1a. Reset cross-account caches synchronously so a previous student's state never leaks
     setIsAnalyzingResume(false);
@@ -1315,11 +1321,11 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
     if (!isOAuth) {
       // Clear any previous account's bearer token synchronously before background login refresh
-      localStorage.removeItem("pathfinder_token");
+      clearToken();
     }
 
     // 1b. Immediately persist user session synchronously for instant dashboard entry
-    const role = handleAuthLoginDetected(user.email, user.username);
+    const role = handleAuthLoginDetected(user.email, user.username, undefined, Boolean((user as any)?.is_owner));
     const userObj: Record<string, any> = {
       username: user.username,
       email: user.email,
@@ -1450,7 +1456,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
             const authData = await loginResp.json();
             if (loginSeqRef.current !== seq) return;
             if (authData.token) {
-              localStorage.setItem("pathfinder_token", authData.token);
+              setToken(authData.token);
               if (authData.user) {
                 localStorage.setItem(
                   "pathfinder_user",
@@ -2467,7 +2473,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     pendingAuthSyncRef.current = null;
     void fetchWithTimeout(`${API_BASE}/api/auth/logout`, { method: "POST" }, 2000).catch(() => { });
     localStorage.removeItem("pathfinder_user");
-    localStorage.removeItem("pathfinder_token");
+    clearToken();
     localStorage.removeItem("pathfinder_profile");
     localStorage.removeItem("pathfinder_profile_draft");
     localStorage.removeItem(DEMO_FLAG_KEY);

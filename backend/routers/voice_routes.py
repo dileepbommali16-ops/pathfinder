@@ -528,6 +528,19 @@ async def synthesize_puck_pcm(text: str, prefer_unary: bool = False) -> Optional
 @router.post("/voice/tts")
 async def voice_tts(req: dict, request: Request):
     """Synthesize exact verbatim 24kHz Puck PCM audio via gemini-4-live / gemini-3.8-live Puck."""
+    from backend.security import rate_limiter, ai_budget_manager, get_client_ip, get_session_or_client_key
+    client_ip = get_client_ip(request)
+    session_key = get_session_or_client_key(request)
+    allowed, _ = rate_limiter.check(f"voice_tts:{session_key}", max_requests=25, window_seconds=60)
+    ip_burst_ok, _ = rate_limiter.check(f"voice_tts_burst:{client_ip}", max_requests=250, window_seconds=60)
+    if not allowed or not ip_burst_ok:
+        raise HTTPException(status_code=429, detail="Too many voice synthesis requests. Please slow down.")
+    budget_ok, _, limit = ai_budget_manager.consume(session_key)
+    if not budget_ok:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily AI usage budget ({limit} requests/day) reached. Please try again tomorrow.",
+        )
     from backend.agent.puck_voice import LIVE_MODEL
     text = (req.get("text", "") if isinstance(req, dict) else "").strip()[:1400]
     if not text:

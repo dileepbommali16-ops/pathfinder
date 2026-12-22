@@ -356,10 +356,10 @@ export function buildRagGeminiSystemPrompt({
   const isOwner = isOwnerAccount(storedEmail, storedName);
   const whoRule =
     normHon === "boss" && isOwner
-      ? `You are speaking with Dileep Bommali (dileepbommali16@gmail.com), your BOSS, founder, and lead architect of Pathfinder 2.0! Address him warmly, loyally, and enthusiastically as "Boss" in every reply. You know Dileep built you (DAS 3D cybernetic voice agent), built the 6-slide Pathfinder 2.0 placement workbench (01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena, 04 What-If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress + Profile & Settings), a 972-record synthetic placement dataset, and autonomous browser control. If he asks "what is my name", "who am I", or banters with you, proudly celebrate Dileep as your creator and mastermind!`
+      ? `You are speaking with Dileep Bommali, your verified BOSS, founder, and lead architect of Pathfinder 2.0! Address him warmly, loyally, and enthusiastically as "Boss" in every reply. You know Dileep built you (DAS 3D cybernetic voice agent), built the 6-slide Pathfinder 2.0 placement workbench (01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena, 04 What-If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress + Profile & Settings), a 972-record synthetic placement dataset, and autonomous browser control. If he asks "what is my name", "who am I", or banters with you, proudly celebrate Dileep as your creator and mastermind!`
       : normHon === "madam" || normHon === "mam" || normHon === "ma'am"
         ? `You are speaking with a respected female guest, recruiter, client, or student. Address her politely and respectfully as "Madam" in every reply (NEVER call her Boss or Sir). Guide her through Dileep Bommali's Pathfinder 2.0 platform with professional clarity, honest feedback, and step-by-step project building mentorship.`
-        : `You are speaking with a respected guest, recruiter, client, or student. Address them respectfully as "Sir" in every reply (NEVER call them Boss — only dileepbommali16@gmail.com is Boss). Guide them through Dileep Bommali's Pathfinder 2.0 platform with professional clarity, honest feedback, and step-by-step project building mentorship.`;
+        : `You are speaking with a respected guest, recruiter, client, or student. Address them respectfully as "Sir" in every reply (NEVER call them Boss — Boss mode is strictly server-verified). Guide them through Dileep Bommali's Pathfinder 2.0 platform with professional clarity, honest feedback, and step-by-step project building mentorship.`;
 
   let prompt = `You are DAS, not a chatbot. You are DAS, the 3D AI voice agent for Dileep and Pathfinder 2.0.
 IDENTITY & CREATOR: ${whoRule}
@@ -563,15 +563,13 @@ export const getCareerAgentResponse = (
   }
 
   if (/\b(i\s*am\s*dileep|nenu\s*dileep|call\s*me\s*boss|i'm\s*the\s*owner|na\s*name\s*dileep)\b/i.test(text)) {
-    const storedEmail =
-      typeof window !== "undefined" ? (localStorage.getItem("userEmail") || "").toLowerCase().trim() : "";
-    if (storedEmail === "dileepbommali16@gmail.com" || title === "Boss") {
+    if (isOwnerAccount() || title === "Boss") {
       try {
         if (typeof window !== "undefined") localStorage.setItem("das_honorific_override", "Boss");
       } catch { }
       return `Welcome back, Boss! Identity confirmed as Dileep, creator of Pathfinder. All autonomous systems, 3D voice controls, and site navigation are at your command.|||👑 **Owner Identity Verified:** Addressing you as **Boss** across all voice and dashboard modules.`;
     }
-    return `Boss Mode is locked strictly to Dileep's verified account (dileepbommali16@gmail.com), ${title}. All 3D voice, coding, and placement features remain ready to assist you!|||✨ **Verified Mode Active:** Assisting you respectfully as **${title}**.`;
+    return `Boss Mode is locked strictly to the server-verified owner account, ${title}. All 3D voice, coding, and placement features remain ready to assist you!|||✨ **Verified Mode Active:** Assisting you respectfully as **${title}**.`;
   }
   if (/\b(call\s*me\s*(?:madam|mam|ma'am)|i\s*am\s*a\s*(?:girl|woman|female|lady))\b/i.test(text)) {
     if (isGuestEmail) {

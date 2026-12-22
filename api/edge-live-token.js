@@ -1,28 +1,29 @@
 import {
-  createEdgeIdentityRateGuard,
+  createEdgeRateLimiter,
   createGeminiKeyPool,
   handleEdgeOptions as OPTIONS,
 } from "./_shared.js";
 
 const keyPool = createGeminiKeyPool(60000);
-const guardRequest = createEdgeIdentityRateGuard(
-  60000,
-  "Too many Live token requests. Please slow down."
-);
+const guardRequest = createEdgeRateLimiter({
+  endpoint: "edge-live-token",
+  windowSec: 60,
+  rateLimitDetail: "Too many Live token requests. Please slow down.",
+});
 
 export { OPTIONS };
 
 /**
  * Mints a single-use, short-lived Gemini Live API Ephemeral Token.
- * Guest access is allowed; verified OAuth sessions receive a higher limit.
+ * Requires a verified signed session (5 requests/min per user + daily cap).
  */
 export async function POST(request) {
   try {
-    const blocked = guardRequest(request, {
-      guestLimit: 4,
-      authenticatedLimit: 10,
+    const { error } = await guardRequest(request, {
+      requireAuth: true,
+      authenticatedLimit: 5,
     });
-    if (blocked) return blocked;
+    if (error) return error;
 
     const payload = await request.json().catch(() => ({}));
     const requestedStartIndex = Number(payload?.startIndex);

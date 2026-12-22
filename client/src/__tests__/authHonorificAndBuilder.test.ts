@@ -12,6 +12,7 @@ import {
   getUserRole,
   setHonorificPreference,
   handleAuthLoginDetected,
+  setServerIsOwner,
 } from "../lib/auth";
 import { getCareerAgentResponse } from "../lib/careerAgent";
 import { SUPPORTED_LANGUAGES } from "../agent/codingStudioController";
@@ -66,22 +67,26 @@ function installMemoryBrowserGlobals() {
 describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
   beforeEach(() => {
     installMemoryBrowserGlobals();
+    setServerIsOwner(false);
   });
 
-  it("recognizes Boss via Dileep's Gmail, GitHub account, or full name while isolating non-owner accounts", () => {
-    expect(isOwnerAccount("dileepbommali16@gmail.com")).toBe(true);
-    expect(isOwnerAccount("DILEEPBOMMALI16@GMAIL.COM")).toBe(true);
-    expect(isOwnerAccount("dileepbommali16-ops@users.noreply.github.com", "dileepbommali16-ops")).toBe(true);
-    expect(isOwnerAccount("any@github.local", "Dileep Bommali")).toBe(true);
-    expect(isOwnerAccount("dileep@pathfinder.ai")).toBe(false);
-    expect(isOwnerAccount("priyankabommali2@gmail.com", "indala gayatri")).toBe(false);
-    expect(isOwnerAccount("guest@pathfinder.ai", "Guest Student")).toBe(false);
-    expect(isOwnerAccount("")).toBe(false);
-
-    expect(inferHonorific("dileepbommali16@gmail.com", "Dileep")).toBe("Boss");
-    expect(inferHonorific("dileepbommali16-ops@users.noreply.github.com", "dileepbommali16-ops")).toBe("Boss");
+  it("grants Boss strictly from server-verified is_owner and rejects typed-email/name spoofing", () => {
+    // Typed emails or names alone MUST NOT escalate to Boss on the client
+    expect(isOwnerAccount("dileepbommali16@gmail.com")).toBe(false);
+    expect(isOwnerAccount("dileepbommali16-ops@users.noreply.github.com", "dileepbommali16-ops")).toBe(false);
+    expect(isOwnerAccount("any@github.local", "Dileep Bommali")).toBe(false);
+    expect(inferHonorific("dileepbommali16@gmail.com", "Dileep")).toBe("Sir");
     expect(inferHonorific("arjun@gmail.com", "Arjun")).toBe("Sir");
     expect(inferHonorific("priyankabommali2@gmail.com", "indala gayatri")).toBe("Madam");
+
+    // Only when the backend sets is_owner=true does Boss activate
+    setServerIsOwner(true);
+    expect(isOwnerAccount()).toBe(true);
+    expect(inferHonorific("dileepbommali16@gmail.com", "Dileep")).toBe("Boss");
+
+    setServerIsOwner(false);
+    expect(isOwnerAccount()).toBe(false);
+    expect(isOwnerAccount("guest@pathfinder.ai", "Guest Student")).toBe(false);
   });
 
   it("blocks Boss escalation for girl or male visitors and persists Madam/Sir properly", () => {
@@ -97,7 +102,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(maleRole).toBe("Sir");
     expect(getUserRole()).toBe("Sir");
 
-    const ownerRole = handleAuthLoginDetected("dileepbommali16@gmail.com", "Dileep");
+    const ownerRole = handleAuthLoginDetected("dileepbommali16@gmail.com", "Dileep", undefined, true);
     expect(ownerRole).toBe("Boss");
     expect(getUserRole()).toBe("Boss");
 
@@ -218,7 +223,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
   });
 
   it("greets Boss, Madam, Sir, and Guest cleanly, answers name & capabilities accurately, remembers Guest name, and picks Blueprints", () => {
-    handleAuthLoginDetected("dileepbommali16@gmail.com", "Dileep");
+    handleAuthLoginDetected("dileepbommali16@gmail.com", "Dileep", undefined, true);
     const first = getCareerAgentResponse("hello das", [], { branch: "CSE", cgpa: 8.5 }, "Boss");
     expect(first.split("|||")[0]).toBe("Hi Boss! What can I do for you?");
     expect(first.toLowerCase()).not.toContain("co-pilot");
@@ -345,7 +350,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
   });
 
   it("responds warmly to natural compliments without resetting to a greeting", () => {
-    handleAuthLoginDetected("dileepbommali16@gmail.com", "Dileep");
+    handleAuthLoginDetected("dileepbommali16@gmail.com", "Dileep", undefined, true);
     const praiseReply = getCareerAgentResponse("good", [], { branch: "CSE", cgpa: 8.5 }, "Boss");
     const spoken = praiseReply.split("|||")[0];
     expect(spoken).toContain("Boss");
@@ -361,7 +366,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
   });
 
   it("answers 'hi who i m' with Boss identity instead of falling back to Hi Boss greeting", () => {
-    handleAuthLoginDetected("dileepbommali16@gmail.com", "Dileep");
+    handleAuthLoginDetected("dileepbommali16@gmail.com", "Dileep", undefined, true);
     const idReply = getCareerAgentResponse("hi who i m", [], { branch: "CSD", cgpa: 8.5 }, "Boss");
     const spoken = idReply.split("|||")[0];
     expect(spoken).toContain("Bommali Dileep");

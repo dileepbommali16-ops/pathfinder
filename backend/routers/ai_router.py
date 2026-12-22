@@ -196,6 +196,13 @@ async def chat_stream_endpoint(request_body: ChatRequest, request: Request):
     if not allowed or not ip_burst_ok:
         raise HTTPException(status_code=429, detail="Too many streaming requests.")
 
+    budget_ok, used, limit = ai_budget_manager.consume(session_key)
+    if not budget_ok:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily AI usage budget ({limit} requests/day) reached. Please try again tomorrow.",
+        )
+
     sanitized_message = sanitize_user_input(request_body.message, max_length=2000)
     user_context = _bind_verified_owner(
         getattr(request_body, "user_context", None) or getattr(request_body, "page_context", None) or {},
@@ -234,8 +241,20 @@ async def chat_stream_endpoint(request_body: ChatRequest, request: Request):
 
 @ai_router.post("/api/roadmap", response_model=Roadmap)
 @ai_router.post("/api/ai/roadmap", response_model=Roadmap)
-async def roadmap_endpoint(payload: Dict[str, Any]):
+async def roadmap_endpoint(payload: Dict[str, Any], request: Request):
     """Generates structured 6-week preparation milestones for student candidate."""
+    client_ip = get_client_ip(request)
+    session_key = get_session_or_client_key(request)
+    allowed, _ = rate_limiter.check(f"roadmap:{session_key}", max_requests=20, window_seconds=60)
+    ip_burst_ok, _ = rate_limiter.check(f"roadmap_burst:{client_ip}", max_requests=200, window_seconds=60)
+    if not allowed or not ip_burst_ok:
+        raise HTTPException(status_code=429, detail="Too many roadmap requests. Please wait a moment.")
+    budget_ok, _, limit = ai_budget_manager.consume(session_key)
+    if not budget_ok:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily AI usage budget ({limit} requests/day) reached. Please try again tomorrow.",
+        )
     target_role = payload.get("target_role", "Software Development Engineer (SDE)")
     branch = payload.get("branch", "CSE")
     skills = payload.get("skills", ["Python", "Data Structures"])
@@ -288,6 +307,18 @@ async def cohort_insight_endpoint(
     skill: Optional[str] = "All"
 ):
     """Generates qualitative AI analysis explaining placement distribution patterns grounded in real dataset stats."""
+    client_ip = get_client_ip(request)
+    session_key = get_session_or_client_key(request)
+    allowed, _ = rate_limiter.check(f"cohort_insight:{session_key}", max_requests=20, window_seconds=60)
+    ip_burst_ok, _ = rate_limiter.check(f"cohort_insight_burst:{client_ip}", max_requests=200, window_seconds=60)
+    if not allowed or not ip_burst_ok:
+        raise HTTPException(status_code=429, detail="Too many cohort insight requests. Please wait a moment.")
+    budget_ok, _, limit = ai_budget_manager.consume(session_key)
+    if not budget_ok:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily AI usage budget ({limit} requests/day) reached. Please try again tomorrow.",
+        )
     if request.method == "POST":
         try:
             body = await request.json()

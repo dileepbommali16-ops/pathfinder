@@ -1,3 +1,4 @@
+import os
 import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -22,19 +23,28 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
         cls.client = TestClient(app)
 
     def test_strict_owner_identity_only_verified_provider(self):
-        self.assertTrue(
-            is_owner_user(
-            email="dileepbommali16@gmail.com",
-            provider="google",
+        with patch.dict(os.environ, {"OWNER_EMAILS": "dileepbommali16@gmail.com", "OWNER_EMAIL": ""}, clear=False):
+            self.assertTrue(
+                is_owner_user(
+                    email="dileepbommali16@gmail.com",
+                    provider="google",
+                )
             )
-        )
 
-        self.assertTrue(
-            is_owner_user(
-                email="DILEEPBOMMALI16@GMAIL.COM",
-                provider="github",
+            self.assertTrue(
+                is_owner_user(
+                    email="DILEEPBOMMALI16@GMAIL.COM",
+                    provider="github",
+                )
             )
-        )
+
+            self.assertFalse(is_owner_user(username="Dileep Bommali", provider="google"))
+            self.assertFalse(is_owner_user(email="dileepbommali165@gmail.com", provider="google"))
+            self.assertFalse(is_owner_user(email="dileepbommali16x@users.noreply.github.com", provider="github"))
+            self.assertFalse(is_owner_user(email="a@b.com,dileepbommali16@gmail.com", provider="google"))
+
+        with patch.dict(os.environ, {"OWNER_EMAILS": "", "OWNER_EMAIL": ""}, clear=False):
+            self.assertFalse(is_owner_user(email="dileepbommali16@gmail.com", provider="google"))
 
         self.assertFalse(
             is_owner_user(
