@@ -182,7 +182,7 @@ function serializeProfileForEval(profile: StudentProfileState) {
   return {
     full_name: profile.fullName || "Candidate",
     branch: profile.branch || "CSE",
-    cgpa: profile.cgpa ?? 7.5,
+    cgpa: profile.cgpa ?? 0,
     skills: profile.technicalSkills || profile.skills || [],
     projects_count: profile.projectsCount ?? 0,
     target_role: profile.targetRole || "Software Engineer",

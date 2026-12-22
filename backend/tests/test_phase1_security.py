@@ -28,6 +28,8 @@ from backend.agent.live_proxy import get_das_system_instruction  # noqa: E402
 class TestPhase1SecurityHardening(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        from backend.database import init_database
+        init_database()
         cls.client = TestClient(app)
 
     def test_1_2_owner_exact_match_and_spoof_rejection(self):

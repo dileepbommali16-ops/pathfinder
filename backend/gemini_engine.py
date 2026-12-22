@@ -1175,14 +1175,14 @@ def prepare_chat_context(
     if profile:
         raw_p = profile.model_dump() if hasattr(profile, "model_dump") else (profile if isinstance(profile, dict) else getattr(profile, "__dict__", {}))
         p_dict = raw_p if isinstance(raw_p, dict) else {}
-        cgpa = p_dict.get("cgpa", 7.8)
-        backlogs = p_dict.get("backlogs", 0)
-        internships = p_dict.get("internships", 1)
-        coding = p_dict.get("coding", 7.0)
-        comm = p_dict.get("communication", 7.0)
-        role = p_dict.get("target_role") or p_dict.get("targetRole") or "Software Development Engineer (SDE)"
-        tier = p_dict.get("target_tier") or p_dict.get("targetTier") or "Product Companies / Tier-1 MNCs"
-        branch = p_dict.get("branch") or "CSE"
+        cgpa = p_dict.get("cgpa") if p_dict.get("cgpa") is not None else "Not provided"
+        backlogs = p_dict.get("backlogs") if p_dict.get("backlogs") is not None else 0
+        internships = p_dict.get("internships") if p_dict.get("internships") is not None else 0
+        coding = p_dict.get("coding") if p_dict.get("coding") is not None else "Not provided"
+        comm = p_dict.get("communication") if p_dict.get("communication") is not None else "Not provided"
+        role = p_dict.get("target_role") or p_dict.get("targetRole") or "Not provided"
+        tier = p_dict.get("target_tier") or p_dict.get("targetTier") or "Not provided"
+        branch = p_dict.get("branch") or "Not provided"
         name = p_dict.get("name") or p_dict.get("userName") or "Candidate"
 
         profile_ctx = f"""
@@ -1389,7 +1389,8 @@ async def stream_chat_with_mentor(
     history: Optional[List[Any]] = None,
     profile: Optional[StudentProfile] = None,
     active_tab: Optional[str] = None,
-    page_context: Optional[Dict[str, Any]] = None
+    page_context: Optional[Dict[str, Any]] = None,
+    source_out: Optional[Dict[str, str]] = None,
 ):
     """
     Streaming AI chat generator yielding tokens in real time over SSE.
@@ -1397,6 +1398,8 @@ async def stream_chat_with_mentor(
     """
     clean_msg = message.strip() if message else ""
     if not clean_msg:
+        if source_out is not None:
+            source_out["source"] = "fallback"
         yield "Looks like your message was empty! What's on your mind? 😊"
         return
 
@@ -1448,6 +1451,8 @@ async def stream_chat_with_mentor(
                         break
                     txt = getattr(chunk, "text", "") or ""
                     if txt:
+                        if not token_streamed and source_out is not None:
+                            source_out["source"] = "ai"
                         token_streamed = True
                         yield txt
 
@@ -1460,7 +1465,9 @@ async def stream_chat_with_mentor(
                     mark_gemini_key_rate_limited(api_key, 45.0)
                 logger.warning(f"[Gemini Stream] Live SDK stream notice ({primary_model}): {e}. Trying fallback.")
 
-    # High-performance fallback: generate complete grounded reply and stream words
+    # Honest fallback: emit the complete grounded fallback reply immediately without simulated typing delay
+    if source_out is not None:
+        source_out["source"] = "fallback"
     fallback_reply = generate_smart_fallback_reply(
         message=clean_msg,
         history=history,
@@ -1468,11 +1475,8 @@ async def stream_chat_with_mentor(
         active_tab=active_tab,
         page_context=page_context
     )
-    words = re.split(r"(\s+)", fallback_reply)
-    for w in words:
-        if w:
-            yield w
-            await asyncio.sleep(0.003)
+    if fallback_reply:
+        yield fallback_reply
 
 
 def chat_with_mentor(

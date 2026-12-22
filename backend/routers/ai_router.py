@@ -137,7 +137,8 @@ async def chat_endpoint(request_body: ChatRequest, request: Request):
         )
         return {
             "reply": fallback_reply,
-            "source": "Pathfinder Intelligence Engine (High-Availability Fallback)",
+            "source": "fallback",
+            "fallback": True,
             "budget_remaining": limit - used
         }
 
@@ -155,14 +156,13 @@ async def chat_endpoint(request_body: ChatRequest, request: Request):
             gemini_circuit_breaker.record_success()
         else:
             gemini_circuit_breaker.record_failure(Exception("All LLM providers unavailable"))
-        model_used = meta.get("model_used", "none")
-        if model_used and model_used != "none":
-            source = "DAS AI Core"
-        else:
-            source = "Pathfinder Intelligence Engine"
+        model_used = str(meta.get("model_used") or "none").strip()
+        is_ai = meta.get("status") == "success" and model_used.lower() not in ("", "none", "fallback", "offline", "deterministic")
+        source = "ai" if is_ai else "fallback"
         return {
             "reply": reply_text,
             "source": source,
+            "fallback": not is_ai,
             "budget_remaining": limit - used,
             "meta": meta
         }
@@ -177,7 +177,8 @@ async def chat_endpoint(request_body: ChatRequest, request: Request):
         )
         return {
             "reply": fallback_reply,
-            "source": "Pathfinder Intelligence Engine (Adaptive Guidance)",
+            "source": "fallback",
+            "fallback": True,
             "budget_remaining": limit - used
         }
 
@@ -213,19 +214,23 @@ async def chat_stream_endpoint(request_body: ChatRequest, request: Request):
     profile = getattr(request_body, "profile", None)
 
     async def event_generator():
+        source_state: Dict[str, str] = {"source": "fallback"}
         try:
             async for chunk in stream_chat_with_mentor(
                 message=sanitized_message,
                 history=raw_history,
                 profile=profile,
                 active_tab=active_tab,
-                page_context=user_context
+                page_context=user_context,
+                source_out=source_state,
             ):
-                data = json.dumps({"token": chunk, "done": False})
+                src_label = source_state.get("source", "fallback")
+                data = json.dumps({"token": chunk, "source": src_label, "done": False})
                 yield f"data: {data}\n\n"
-            yield f"data: {json.dumps({'token': '', 'done': True})}\n\n"
+            final_src = source_state.get("source", "fallback")
+            yield f"data: {json.dumps({'token': '', 'source': final_src, 'fallback': final_src != 'ai', 'done': True})}\n\n"
         except Exception as e:
-            err_data = json.dumps({"error": str(e), "done": True})
+            err_data = json.dumps({"error": str(e), "source": "fallback", "fallback": True, "done": True})
             yield f"data: {err_data}\n\n"
 
     return StreamingResponse(

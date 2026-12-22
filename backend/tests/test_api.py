@@ -4,6 +4,11 @@ from fastapi.testclient import TestClient
 from backend.api import app
 
 class TestAPIEndpoints(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from backend.database import init_database
+        init_database()
+
     def setUp(self):
         self.client = TestClient(app)
 

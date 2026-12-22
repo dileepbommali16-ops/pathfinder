@@ -923,9 +923,5 @@ def get_google_workspace_tokens(email: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-# Auto-initialize database tables and initial cohort seed on module load
-try:
-    init_database()
-except Exception as _init_err:
-    logger.warning(f"[Database] Startup schema initialization deferred: {_init_err}")
+# Database schema initialization is triggered explicitly in FastAPI's lifespan handler (backend/api.py).
 

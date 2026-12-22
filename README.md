@@ -23,11 +23,11 @@ Pathfinder 2.0 solves these bottlenecks through six integrated workspaces:
 
 | Workspace | Core Capability | Student Outcome |
 | :--- | :--- | :--- |
-| **1. Readiness Dashboard** | Streamlined 3-section command center: ML placement probability score, Target Role Skill Gap Analysis, and Target Company Placement Radar. | Understand exact placement odds, role-specific cutoffs, and company eligibility at a glance. |
-| **2. 1-Click JD Tailor & ATS Studio** | Compares a student profile and resume against company job descriptions, highlights missing skills/keywords, and builds a 1-page printable ATS PDF. | Submit role-aligned, quantified resumes engineered to pass recruiter screening. |
+| **1. Readiness Dashboard** | Streamlined 3-section command center: Hybrid placement readiness score (Random Forest baseline on synthetic data + evidence rubric), Target Role Skill Gap Analysis, and Target Company Placement Radar. | Review an estimated readiness score, role-specific skill gaps, and target company criteria at a glance. |
+| **2. 1-Click JD Tailor & ATS Studio** | Compares a student profile and resume against company job descriptions, highlights missing skills/keywords, and builds a 1-page printable ATS PDF. | Produce role-aligned, single-column resumes formatted for standard ATS screening. |
 | **3. Live Coding & Technical Viva Arena** | Browser-based 11-language compiler (`Python`, `C`, `C++`, `Java`, `JavaScript`, `TypeScript`, `SQL`, `Rust`, `Go`, `C#`, `PHP`) across 5 company tracks (15 built-in problems + on-demand AI Problem Generator), `Show Correct Program` walkthroughs, and strict execution-verified verdicts paired with Company Mock Interview & STAR Project Defense. | Practice real coding, inspect optimal solutions, and receive honest hiring verdicts aloud. |
 | **4. 28 Engineering Project Blueprints** | Curated system design architectures across CS, AI/ML, Cloud, Data, and Embedded tracks with domain filters and implementation guides. | Replace weak starter apps with interview-ready production architectures. |
-| **5. Cohort Intelligence & 6-Week Roadmap** | Historical branch/skill placement distributions across 972 synthetic records paired with a personalized 6-week preparation sprint plan. | Benchmark against placed peers and execute a focused weekly study schedule. |
+| **5. Cohort Intelligence & 6-Week Roadmap** | Branch/skill placement distributions across the 972-record synthetic benchmark dataset paired with a personalized 6-week preparation sprint plan. | Explore benchmark distributions and execute a focused weekly study schedule. |
 | **6. DAS — 3D Voice Career Assistant** | Interactive WebGL 3D holographic mentor with a compact collapsible HUD, real-time multilingual voice/text interaction, voice-controlled Online Compiler Studio, profile/slide automation, and grounded factual knowledge lookup. | Receive instant technical mentoring and control platform workflows seamlessly. |
 
 ---
@@ -128,7 +128,7 @@ pathfinder-main/
 │
 ├── api/                                 # Serverless edge fallback handlers (chat & voice)
 ├── data/                                # Placement benchmark dataset (972 records) & JSON catalogs
-│   ├── placement_records.csv            # Historical campus placement cohort dataset
+│   ├── placement_records.csv            # 972-record synthetic campus placement benchmark dataset
 │   ├── branches.json                    # Engineering branch metadata
 │   ├── projects.json                    # Curated engineering project blueprints
 │   ├── roles.json                       # Target engineering role definitions
@@ -151,6 +151,14 @@ pathfinder-main/
 ├── DESIGN.md                            # Visual design system specification
 └── LICENSE                              # MIT License
 ```
+
+---
+
+## Model, Dataset & Runtime Transparency
+
+- **Synthetic Benchmark Dataset:** The 972 rows in `data/placement_records.csv` are synthetic records generated to demonstrate the analytics and ML pipeline — not historical student records.
+- **Live Accuracy Reporting (`/api/health`):** The backend computes 5-fold stratified cross-validation accuracy for the Random Forest baseline asynchronously on startup and exposes it live under `GET /api/health` (`ml_service.baseline_accuracy_percent`). That figure measures the dataset-level baseline only and is not an employment guarantee.
+- **Fallback & Execution Honesty:** Chat endpoints (`/api/chat`, `/api/chat/stream`) label responses with `source: "ai"` or `source: "fallback"` (`fallback: true`) when live LLM providers are unavailable. Browser code execution routes exclusively through backend `/api/compile` (do not paste secrets or personal data into the remote sandbox).
 
 ---
 
@@ -177,12 +185,12 @@ pnpm dev
 
 ```bash
 # Backend unit & integration tests
-python -m pytest -q
+PYTHONPATH=. python -m unittest discover backend/tests -v
 
-# Frontend unit tests & static checks
-npx vitest run
-npx tsc --noEmit
-pnpm run build:vercel
+# Frontend unit tests, type checks & production build
+pnpm run check
+pnpm run test
+pnpm run build
 ```
 
 ---

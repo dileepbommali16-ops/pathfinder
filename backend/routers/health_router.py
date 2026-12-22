@@ -114,12 +114,12 @@ def full_health_check():
             "baseline_accuracy": baseline_accuracy,
             "baseline_accuracy_percent": round(baseline_accuracy * 100, 1) if baseline_accuracy is not None else None,
             "validation_method": "5_fold_stratified_cross_validation",
-            "dataset_type": "972_record_synthetic_placement_dataset",
+            "dataset_type": f"{dataset_records}_record_synthetic_placement_dataset" if dataset_ok else "synthetic_placement_dataset",
             "features_count": features_count,
             "scoring_mode": "serving_random_forest_probability_blended_with_evidence_rubric_and_eligibility_caps",
         },
         "cache": cache.stats(),
-        "security": "Enforced: TLS/CORS, Rate-Limiting, Per-User Isolation, Input Sanitization"
+        "security": "CORS, Rate-Limiting, Signed Session Auth, Input Sanitization"
     }
 
 

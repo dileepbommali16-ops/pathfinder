@@ -20,6 +20,8 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        from backend.database import init_database
+        init_database()
         cls.client = TestClient(app)
 
     def test_strict_owner_identity_only_verified_provider(self):

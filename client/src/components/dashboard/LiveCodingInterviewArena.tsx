@@ -1308,9 +1308,9 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
 
             {/* Clean IDE Code Container */}
             <div className="overflow-hidden rounded-xl border border-white/[0.1] bg-[#08080B]">
-              <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#0E0E13] px-4 py-2 font-mono text-[11px] text-[#8A8A92]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0E0E13] px-4 py-2 font-mono text-[11px] text-[#8A8A92]">
                 <span className="text-[#D4D4D8]">solution.{language === "python" ? "py" : language}</span>
-                <span>Sandbox Execution Ready</span>
+                <span className="text-amber-300/90">Do not paste secrets or personal data — runs on remote sandbox</span>
               </div>
               <textarea
                 id="arena-code-editor"

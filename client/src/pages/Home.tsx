@@ -1562,12 +1562,12 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               email: user.email,
               onboardingCompleted: true,
               wizardStep: data.wizard_step ?? data.wizardStep ?? 5,
-              cgpa: data.cgpa ?? 7.8,
+              cgpa: data.cgpa ?? 0,
               backlogs: mappedBacklogs,
               activeBacklogs: mappedBacklogs,
-              internships: data.internships ?? 1,
-              coding: data.coding ?? 7,
-              communication: data.communication ?? 7,
+              internships: data.internships ?? 0,
+              coding: data.coding ?? 0,
+              communication: data.communication ?? 0,
               projectsCount: data.projects_count ?? data.projectsCount ?? DEFAULT_STUDENT_PROFILE.projectsCount,
               technicalSkills: mappedSkills,
               skills: mappedSkills,
@@ -1583,9 +1583,9 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               college: data.college || "",
               course: data.course || "",
               yearSemester: data.year_semester || data.yearSemester || "",
-              tenthPercentage: data.tenth_percentage ?? data.tenthPercentage ?? 90,
-              twelfthPercentage: data.twelfth_percentage ?? data.twelfthPercentage ?? 88,
-              percentage: data.percentage ?? 74.1,
+              tenthPercentage: data.tenth_percentage ?? data.tenthPercentage ?? 0,
+              twelfthPercentage: data.twelfth_percentage ?? data.twelfthPercentage ?? 0,
+              percentage: data.percentage ?? 0,
               githubUrl: restoredCodingProfiles.github,
               leetcodeUrl: restoredCodingProfiles.leetcode,
               codingProfiles: restoredCodingProfiles,
@@ -2129,6 +2129,8 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
             try {
               const parsed = JSON.parse(jsonStr);
+              const chunkSource: "ai" | "fallback" =
+                parsed.source === "fallback" || parsed.fallback === true ? "fallback" : "ai";
               if (parsed.token) {
                 clearTimeout(coldStartTimer);
                 setIsChatWakingUp(false);
@@ -2140,7 +2142,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                   startTransition(() => {
                     setMessages((prev) => [
                       ...prev,
-                      { role: "assistant", content: currentContent },
+                      { role: "assistant", content: currentContent, source: chunkSource },
                     ]);
                   });
                 } else {
@@ -2151,6 +2153,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                         updated[updated.length - 1] = {
                           ...updated[updated.length - 1],
                           content: currentContent,
+                          source: chunkSource,
                         };
                       }
                       return updated;
@@ -2181,7 +2184,9 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       }
     };
 
-    const callBackend = async (isRetry = false): Promise<string | null> => {
+    const callBackend = async (
+      isRetry = false
+    ): Promise<{ reply: string; source: "ai" | "fallback" } | null> => {
       try {
         const resp = await fetchWithTimeout(
           `${API_BASE}/api/chat`,
@@ -2200,14 +2205,16 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         if (resp.ok) {
           const data = await resp.json();
           if (data.reply && data.reply.trim()) {
-            return data.reply.trim();
+            const replySource: "ai" | "fallback" =
+              data.source === "fallback" || data.fallback === true ? "fallback" : "ai";
+            return { reply: data.reply.trim(), source: replySource };
           }
         }
 
         if (resp.status === 429) {
           const errData = await resp.json().catch(() => null);
           if (errData && errData.detail) {
-            return errData.detail;
+            return { reply: String(errData.detail), source: "fallback" };
           }
         }
 
@@ -2239,15 +2246,21 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       }
 
       if (!streamSuccess) {
-        const reply = await callBackend(false);
+        const backendRes = await callBackend(false);
         if (abortCtrl.signal.aborted) return;
 
         startTransition(() => {
-          if (reply) {
-            setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
+          if (backendRes) {
+            setMessages((prev) => [
+              ...prev,
+              { role: "assistant", content: backendRes.reply, source: backendRes.source },
+            ]);
           } else {
             const instantReply = getCareerAgentResponse(trimmed, cleanHistory, profile, getUserRole());
-            setMessages((prev) => [...prev, { role: "assistant", content: instantReply }]);
+            setMessages((prev) => [
+              ...prev,
+              { role: "assistant", content: instantReply, source: "fallback" },
+            ]);
           }
         });
       }
@@ -2259,7 +2272,10 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       }
       const instantReply = getCareerAgentResponse(trimmed, cleanHistory, profile, getUserRole());
       startTransition(() => {
-        setMessages((prev) => [...prev, { role: "assistant", content: instantReply }]);
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", content: instantReply, source: "fallback" },
+        ]);
       });
     } finally {
       clearTimeout(coldStartTimer);

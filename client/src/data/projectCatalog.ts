@@ -831,7 +831,7 @@ export function buildProjectExecutionSteps(
       {
         phase: "STEP 05",
         title: "Bench Testing & Viva Defense",
-        detail: `Log latency, power draw, and accuracy metrics, then add this X-Y-Z bullet to your resume: "${proj.resumeBullet}"`,
+        detail: `Measure your own real latency, power draw, and accuracy metrics, then replace the sample numbers in this X-Y-Z template: "${proj.resumeBullet}"`,
       },
     ];
   }

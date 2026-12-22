@@ -334,7 +334,7 @@ async def build_rag_system_prompt(
     rag_lines = []
     for idx, m in enumerate(top_matches, start=1):
         rag_lines.append(f"{idx}. {m.get('content', '')}")
-    rag_block = "\n".join(rag_lines) if rag_lines else "1. Pathfinder 2.0: 972 placement records & 28 blueprints active."
+    rag_block = "\n".join(rag_lines) if rag_lines else "1. Pathfinder 2.0: 972 synthetic placement records & 28 blueprints active."
 
     template = (
         DAS_SYSTEM_PROMPT_PATH.read_text(encoding="utf-8")
@@ -344,11 +344,11 @@ async def build_rag_system_prompt(
 
     fields = {
         "branch": branch,
-        "cgpa": prof.get("cgpa", 7.8),
-        "backlogs": prof.get("backlogs", 0),
-        "coding": prof.get("coding", 7),
-        "target_role": prof.get("target_role", "Software Development Engineer (SDE)"),
-        "readiness": prof.get("readiness", "78%"),
+        "cgpa": prof.get("cgpa") if prof.get("cgpa") is not None else "Not provided",
+        "backlogs": prof.get("backlogs") if prof.get("backlogs") is not None else 0,
+        "coding": prof.get("coding") if prof.get("coding") is not None else "Not provided",
+        "target_role": prof.get("target_role") or "Not provided",
+        "readiness": prof.get("readiness") or "Not yet calculated",
         "active_tab": active_tab,
         "judge_faq": build_judge_faq_prompt(),
     }

@@ -572,14 +572,14 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         message: query,
         history: priorHistory,
         profile: {
-          cgpa: ctx.cgpa ?? parsedProfile.cgpa ?? 7.8,
+          cgpa: ctx.cgpa ?? parsedProfile.cgpa ?? 0,
           backlogs: ctx.backlogs ?? parsedProfile.backlogs ?? parsedProfile.activeBacklogs ?? 0,
-          internships: ctx.internships ?? parsedProfile.internships ?? 1,
-          communication: ctx.communicationRating ?? parsedProfile.communication ?? 6,
-          coding: ctx.codingConfidence ?? parsedProfile.coding ?? 6,
-          target_role: ctx.targetRole ?? parsedProfile.targetRole ?? "Software Engineer",
-          target_tier: parsedProfile.targetTier ?? "Product",
-          branch: ctx.candidateBranch ?? ctx.branch ?? parsedProfile.branch ?? "CSE",
+          internships: ctx.internships ?? parsedProfile.internships ?? 0,
+          communication: ctx.communicationRating ?? parsedProfile.communication ?? 0,
+          coding: ctx.codingConfidence ?? parsedProfile.coding ?? 0,
+          target_role: ctx.targetRole ?? parsedProfile.targetRole ?? "",
+          target_tier: parsedProfile.targetTier ?? "",
+          branch: ctx.candidateBranch ?? ctx.branch ?? parsedProfile.branch ?? "",
         },
         active_tab: ctx.activeTab || "overview",
         page_context: {
@@ -1375,7 +1375,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     setCompileOutput("⏹ Execution stopped.");
   };
 
-  // Multi-tier parallel code executor (/api/compile raced against fallback after 4s)
+  // Backend-routed code executor (/api/compile)
   const runCodeLive = async (
     codeOverride?: string,
     langOverride?: string,
@@ -1929,6 +1929,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   <div className="leading-relaxed text-[#A1A1AA]">{codeTask.explanation}</div>
                 </div>
               )}
+
+              <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-1.5">
+                Do not paste secrets, API keys, or personal data — code is executed via the backend remote sandbox.
+              </p>
 
               <textarea
                 id="coding-studio-editor"

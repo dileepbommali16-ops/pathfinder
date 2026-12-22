@@ -42,6 +42,7 @@ import { geminiLive } from "@/agent/geminiLive";
 export interface Message {
   role: "user" | "assistant";
   content: string;
+  source?: "ai" | "fallback";
 }
 
 export type VoiceLanguage = "auto" | "en-IN" | "te-IN" | "hi-IN";
@@ -1193,7 +1194,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
               </div>
               <h4 className="mt-4 text-sm font-bold text-[#f8fafc]">DAS 3D AI Voice Stage</h4>
               <p className="mt-1 text-xs text-slate-400">
-                Active 60 FPS Holographic Avatar rendered in your background canvas
+                Interactive 3D Avatar rendered in your background canvas
               </p>
             </div>
           </div>
@@ -1436,6 +1437,12 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                       >
                         {m.role === "assistant" ? (
                           <div className="space-y-3">
+                            {m.source === "fallback" && (
+                              <div className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-200">
+                                <AlertCircle className="h-3 w-3 shrink-0" />
+                                <span>Fallback reply — live AI temporarily unavailable</span>
+                              </div>
+                            )}
                             {hasScreen ? (
                               <>
                                 <div className="rounded-xl border border-[#27272A] bg-[#27272A] p-3 text-xs sm:text-sm font-medium text-white shadow-sm flex items-start gap-2.5">
