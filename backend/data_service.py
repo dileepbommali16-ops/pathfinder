@@ -5,10 +5,13 @@ Powers Dashboard, Branch views, Skills views, and AI Agent tools.
 """
 
 import json
+import logging
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 import pandas as pd
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "data"
@@ -593,7 +596,7 @@ def execute_data_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, An
         if cache_key in _cached_tool_aggregates:
             return dict(_cached_tool_aggregates[cache_key])
     except Exception:
-        logger.exception("[DataService] Cache warm-up failed")
+        logger.exception("[DataService] Tool cache lookup failed")
 
     result = _execute_data_tool_internal(tool_name, arguments)
     if cache_key and isinstance(result, dict) and "error" not in result:

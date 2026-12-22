@@ -33,22 +33,46 @@ export const SkillGapSection: React.FC<SkillGapSectionProps> = ({
   onAskCoach,
 }) => {
   const [skillsList, setSkillsList] = React.useState(DEFAULT_RECOMMENDED_SKILLS);
-  const [usingOfflineSample, setUsingOfflineSample] = React.useState(false);
+  const hasLiveDataRef = React.useRef(false);
+  const [dataNotice, setDataNotice] = React.useState<"sample" | "stale-live" | null>(() =>
+    apiBase ? null : "sample"
+  );
 
   React.useEffect(() => {
-    if (!apiBase) return;
     let isMounted = true;
+    const markRetainedNotice = () => {
+      if (!isMounted) return;
+      setDataNotice(hasLiveDataRef.current ? "stale-live" : "sample");
+    };
+    if (!apiBase) {
+      markRetainedNotice();
+      return () => {
+        isMounted = false;
+      };
+    }
     fetch(`${apiBase}/api/data/skills`)
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        return res.json();
+      })
       .then((data) => {
-        if (isMounted && data && data.canonicalBenchmarks && data.canonicalBenchmarks.length > 0) {
+        if (
+          isMounted &&
+          Array.isArray(data?.canonicalBenchmarks) &&
+          data.canonicalBenchmarks.length > 0
+        ) {
           setSkillsList(data.canonicalBenchmarks);
-            setUsingOfflineSample(false);
+          hasLiveDataRef.current = true;
+          setDataNotice(null);
+        } else {
+          markRetainedNotice();
         }
       })
       .catch((err) => {
         logDebug("SkillGapSection:fetch", err);
-        if (isMounted) setUsingOfflineSample(true);
+        markRetainedNotice();
       });
     return () => {
       isMounted = false;
@@ -77,9 +101,11 @@ export const SkillGapSection: React.FC<SkillGapSectionProps> = ({
 
   return (
     <div className="grid gap-8 lg:grid-cols-12 lg:gap-10">
-      {usingOfflineSample && (
-        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
-          Showing offline sample data — live backend data temporarily unavailable.
+      {dataNotice && (
+        <div role="status" className="lg:col-span-12 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
+          {dataNotice === "stale-live"
+            ? "Showing previously loaded live data — latest refresh temporarily unavailable."
+            : "Showing offline sample data — live backend data temporarily unavailable."}
         </div>
       )}
       {/* Left 6 cols: 5-Dimension Competency Telemetry */}

@@ -57,30 +57,41 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
     FALLBACK_SKILLS_DATA.baselinePlacementRate || 75.0
   );
   const [selectedSkillName, setSelectedSkillName] = useState<string>("AIML");
-  const [usingOfflineSample, setUsingOfflineSample] = React.useState(false);
+  const hasLiveDataRef = React.useRef(false);
+  const [dataNotice, setDataNotice] = React.useState<"sample" | "stale-live" | null>(null);
   const [mySkills, setMySkills] = useState<string[]>(["Python", "SQL"]);
 
   useEffect(() => {
     let isMounted = true;
+    const markRetainedNotice = () => {
+      if (!isMounted) return;
+      setDataNotice(hasLiveDataRef.current ? "stale-live" : "sample");
+    };
     const fetchSkills = async () => {
       try {
         const resp = await fetch(
           `${apiBase}/api/data/skills?year=${selectedYear}&branch=${selectedBranch}`
         );
-        if (resp.ok) {
-          const data = await resp.json();
-          if (isMounted) {
-            setSkillAnalytics(data.skillAnalytics || []);
-            setUsingOfflineSample(false);
-            setBaselineRate(data.baselinePlacementRate || 75.0);
-            if (data.skillAnalytics && data.skillAnalytics.length > 0) {
-              setSelectedSkillName(data.skillAnalytics[0].skill);
-            }
+        if (!resp.ok) {
+          logDebug("SkillIntelligence:fetch", `HTTP ${resp.status}`);
+          markRetainedNotice();
+          return;
+        }
+        const data = await resp.json();
+        if (isMounted && Array.isArray(data?.skillAnalytics)) {
+          setSkillAnalytics(data.skillAnalytics);
+          hasLiveDataRef.current = true;
+          setDataNotice(null);
+          setBaselineRate(data.baselinePlacementRate || 75.0);
+          if (data.skillAnalytics.length > 0) {
+            setSelectedSkillName(data.skillAnalytics[0].skill);
           }
+        } else {
+          markRetainedNotice();
         }
       } catch (err) {
         logDebug("SkillIntelligence:fetch", err);
-        if (isMounted) setUsingOfflineSample(true);
+        markRetainedNotice();
       }
     };
     void fetchSkills();
@@ -100,9 +111,11 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
 
   return (
     <div className="space-y-8">
-      {usingOfflineSample && (
+      {dataNotice && (
         <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
-          Showing offline sample data — live backend data temporarily unavailable.
+          {dataNotice === "stale-live"
+            ? "Showing previously loaded live data — latest refresh temporarily unavailable."
+            : "Showing offline sample data — live backend data temporarily unavailable."}
         </div>
       )}
       {/* Top Banner */}

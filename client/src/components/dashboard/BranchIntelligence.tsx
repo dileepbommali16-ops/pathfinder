@@ -55,23 +55,34 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
     FALLBACK_BRANCHES as unknown as BranchData[]
   );
   const [activeCode, setActiveCode] = useState<string>(currentBranch || "CSE");
-  const [usingOfflineSample, setUsingOfflineSample] = React.useState(false);
+  const hasLiveDataRef = React.useRef(false);
+  const [dataNotice, setDataNotice] = React.useState<"sample" | "stale-live" | null>(null);
 
   useEffect(() => {
     let isMounted = true;
+    const markRetainedNotice = () => {
+      if (!isMounted) return;
+      setDataNotice(hasLiveDataRef.current ? "stale-live" : "sample");
+    };
     const fetchBranches = async () => {
       try {
         const resp = await fetch(`${apiBase}/api/data/branches?year=${selectedYear}`);
-        if (resp.ok) {
-          const data = await resp.json();
-          if (isMounted && data.branches && data.branches.length > 0) {
-            setBranches(data.branches);
-            setUsingOfflineSample(false);
-          }
+        if (!resp.ok) {
+          logDebug("BranchIntelligence:fetch", `HTTP ${resp.status}`);
+          markRetainedNotice();
+          return;
+        }
+        const data = await resp.json();
+        if (isMounted && Array.isArray(data?.branches) && data.branches.length > 0) {
+          setBranches(data.branches);
+          hasLiveDataRef.current = true;
+          setDataNotice(null);
+        } else {
+          markRetainedNotice();
         }
       } catch (err) {
         logDebug("BranchIntelligence:fetch", err);
-        if (isMounted) setUsingOfflineSample(true);
+        markRetainedNotice();
       }
     };
     void fetchBranches();
@@ -92,9 +103,11 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
 
   return (
     <div className="space-y-8">
-      {usingOfflineSample && (
+      {dataNotice && (
         <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
-          Showing offline sample data — live backend data temporarily unavailable.
+          {dataNotice === "stale-live"
+            ? "Showing previously loaded live data — latest refresh temporarily unavailable."
+            : "Showing offline sample data — live backend data temporarily unavailable."}
         </div>
       )}
       {/* Top Banner & Branch Pills */}

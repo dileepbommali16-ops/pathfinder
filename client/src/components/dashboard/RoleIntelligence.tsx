@@ -320,22 +320,42 @@ export const RoleIntelligence: React.FC<RoleIntelligenceProps> = ({
 }) => {
   const [roles, setRoles] = useState<RoleBlueprint[]>(ROLES_DATA);
   const [selectedRoleId, setSelectedRoleId] = useState<string>("sde");
-  const [usingOfflineSample, setUsingOfflineSample] = React.useState(false);
+  const hasLiveDataRef = React.useRef(false);
+  const [dataNotice, setDataNotice] = React.useState<"sample" | "stale-live" | null>(() =>
+    apiBase ? null : "sample"
+  );
 
   useEffect(() => {
-    if (!apiBase) return;
     let isMounted = true;
+    const markRetainedNotice = () => {
+      if (!isMounted) return;
+      setDataNotice(hasLiveDataRef.current ? "stale-live" : "sample");
+    };
+    if (!apiBase) {
+      markRetainedNotice();
+      return () => {
+        isMounted = false;
+      };
+    }
     fetch(`${apiBase}/api/data/roles`)
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        return res.json();
+      })
       .then((data) => {
-        if (isMounted && data && Array.isArray(data) && data.length > 0) {
+        if (isMounted && Array.isArray(data) && data.length > 0) {
           setRoles(data);
-            setUsingOfflineSample(false);
+          hasLiveDataRef.current = true;
+          setDataNotice(null);
+        } else {
+          markRetainedNotice();
         }
       })
       .catch((err) => {
         logDebug("RoleIntelligence:fetch", err);
-        if (isMounted) setUsingOfflineSample(true);
+        markRetainedNotice();
       });
     return () => {
       isMounted = false;
@@ -413,9 +433,11 @@ export const RoleIntelligence: React.FC<RoleIntelligenceProps> = ({
 
   return (
     <div className="space-y-8">
-      {usingOfflineSample && (
+      {dataNotice && (
         <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
-          Showing offline sample data — live backend data temporarily unavailable.
+          {dataNotice === "stale-live"
+            ? "Showing previously loaded live data — latest refresh temporarily unavailable."
+            : "Showing offline sample data — live backend data temporarily unavailable."}
         </div>
       )}
       {/* Top Banner */}
