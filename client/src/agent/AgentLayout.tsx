@@ -258,6 +258,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const [inputText, setInputText] = useState("");
   const [transcript, setTranscript] = useState(() => getInitialGreeting(getHonorificKey()));
   const [transcriptSource, setTranscriptSource] = useState<"ai" | "fallback">("ai");
+  const setHudTranscript = (text: string, source: "ai" | "fallback" = "ai") => {
+    setTranscript(text);
+    setTranscriptSource(source);
+  };
   const [userTranscript, setUserTranscript] = useState("");
   const compactTranscriptRef = useRef<HTMLDivElement>(null);
   const dockedTranscriptRef = useRef<HTMLDivElement>(null);
@@ -421,8 +425,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       syncHudHistory();
       spokenGreetingKeyRef.current = "";
       hiGreetCountRef.current = 0;
-      setTranscript(getInitialGreeting(nextKey));
-      setTranscriptSource("ai");
+      setHudTranscript(getInitialGreeting(nextKey));
     };
 
     const syncRoleFromAuth = (explicitKey?: HonorificKey, forceReset = false) => {
@@ -439,10 +442,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         if (forceReset && dasSocket.isConnected) {
           dasSocket.reconnectForAccountSwitch(nextKey);
         } else if (prev !== nextKey) {
-          if (!forceReset) {
-            setTranscript(getInitialGreeting(nextKey));
-            setTranscriptSource("ai");
-          }
+          if (!forceReset) setHudTranscript(getInitialGreeting(nextKey));
           void audioEngine.prefetchPuckTts(
             [getExactHiReply(nextKey, 0), getExactHiReply(nextKey, 1)],
             API_BASE
@@ -662,26 +662,23 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     if (dasSocket.isConnected) return;
     const activeRole = getHonorificKey();
     setRole(activeRole);
-    setTranscript((prev) =>
-      prev === "Hi Sir! What can I do for you?" ||
-        prev === "Hi Madam! What can I do for you?" ||
-        prev === "Hi Boss! What can I do for you?" ||
-        prev === "Hi! What can I do for you? May I know your name?"
-        ? getInitialGreeting(activeRole)
-        : prev
-    );
+    const prevTranscript = transcriptRef.current;
+    if (
+      prevTranscript === "Hi Sir! What can I do for you?" ||
+      prevTranscript === "Hi Madam! What can I do for you?" ||
+      prevTranscript === "Hi Boss! What can I do for you?" ||
+      prevTranscript === "Hi! What can I do for you? May I know your name?"
+    ) {
+      setHudTranscript(getInitialGreeting(activeRole));
+    }
     dasSocket.connect(
       activeRole,
-      (text: string) => {
-        setTranscript(text);
-        setTranscriptSource("ai");
-      },
+      (text: string) => setHudTranscript(text),
       (status: boolean) => setConnected(status),
       (path: string) => navigate(path),
       (userText: string) => setUserTranscript(userText),
       () => {
-        setTranscript("[Interrupted — Listening...]");
-        setTranscriptSource("ai");
+        setHudTranscript("[Interrupted — Listening...]");
       },
       (payload: CodeTaskPayload) => {
         if (!payload) {
@@ -718,8 +715,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       if (textRevealed || !shouldContinueFn()) return;
       textRevealed = true;
-      setTranscript(cleanText);
-      setTranscriptSource(replySource);
+      setHudTranscript(cleanText, replySource);
       if (!options?.disablePresenterSync && presenterEngine.getState().active) {
         presenterEngine.startTimedNarration(cleanText, () => audioEngine.getPlaybackProgressFraction(), {
           allowSlideSwitch: !options?.localTourNarration,
@@ -1022,8 +1018,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
       setHudCollapsed(false);
       setUserTranscript(query);
-      setTranscript("Thinking & analyzing with DAS Coach...");
-      setTranscriptSource("ai");
+      setHudTranscript("Thinking & analyzing with DAS Coach...");
 
       const curCtx =
         (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__) || {};
@@ -1060,7 +1055,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                 ? "Hiring Committee Verdict"
                 : "Interviewer Prompt";
       setUserTranscript(trackLabel);
-      setTranscript(question);
+      setHudTranscript(question);
     };
 
     const onToggleFocusHud = (e: Event) => {
@@ -1153,14 +1148,14 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           window.dispatchEvent(new CustomEvent("das-cancel-tour"));
         }
         if (!dasSocket.isAgentSpeaking && !audioEngine.isSpeaking() && !dasSocket.isExecutingTool) {
-          setTranscript("Listening...");
+          setHudTranscript("Listening...");
         }
       },
       onSpeechIdle: () => {
         // When connected via Render fallback (not Direct Live), commit the paused utterance immediately.
         dasSocket.sendFallbackAudioEndIfNeeded();
         if (!dasSocket.isAgentSpeaking && !audioEngine.isSpeaking()) {
-          setTranscript("Executing request...");
+          setHudTranscript("Executing request...");
         }
       },
       onBargeIn: () => {
@@ -1360,10 +1355,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           } else {
             stopParallelSpeechRec();
           }
-          setTranscript("Listening — finish your full sentence and I will execute your request first.");
+          setHudTranscript("Listening — finish your full sentence and I will execute your request first.");
         } catch {
           stopParallelSpeechRec();
-          setTranscript("Mic Permission Denied! Browser address bar lo Mic allow cheyyandi.");
+          setHudTranscript("Mic Permission Denied! Browser address bar lo Mic allow cheyyandi.");
           toast.error("Please allow Microphone permission in your browser.");
         }
       } else {
@@ -1375,7 +1370,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         setMicActive(false);
         setMicSilentWarning(false);
         setMicHealthHint("");
-        setTranscript("Mic paused.");
+        setHudTranscript("Mic paused.");
       }
     } finally {
       micBusyRef.current = false;
@@ -1390,8 +1385,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     audioEngine.unlockAudio();
     const commandText = inputText.trim();
     setUserTranscript(commandText);
-    setTranscript("Thinking & Executing...");
-      setTranscriptSource("ai");
+    setHudTranscript("Thinking & Executing...");
     setInputText("");
 
     const curCtx =
@@ -1962,7 +1956,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                     type="button"
                     onClick={() => {
                       void codingStudioController.execute({ action: "close" });
-                      setTranscript(`Back on your dashboard, ${getUserRole()}.`);
+                      setHudTranscript(`Back on your dashboard, ${getUserRole()}.`);
                     }}
                     className="inline-flex items-center justify-center p-1.5 bg-[#141419] hover:bg-[#1E1E26] border border-white/[0.12] rounded-lg text-xs text-[#FAFAFA] transition cursor-pointer"
                     title="Close Compiler Studio"
