@@ -134,8 +134,10 @@ function dedupeRepeatedSentences(text) {
 export async function POST(request) {
   try {
     const { error } = await guardRequest(request, {
-      requireAuth: true,
+      requireAuth: false,
       authenticatedLimit: 20,
+      guestLimit: 8,
+      guestDailyLimit: 40,
     });
     if (error) return error;
     const body = await request.json().catch(() => ({}));

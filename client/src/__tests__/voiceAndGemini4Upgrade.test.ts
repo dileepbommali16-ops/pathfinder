@@ -274,17 +274,31 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
 
       const edgeTts = await import(pathToFileURL(path.join(repoRoot, "api/edge-tts.js")).href);
 
-      // Unauthenticated requests must be rejected (Task 1.4)
-      const unauthReq = new Request("https://example.com/api/edge-tts", {
+      // Cross-origin unauthenticated requests must be rejected (403)
+      const crossOriginReq = new Request("https://example.com/api/edge-tts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          origin: "https://evil.example.net",
+        },
+        body: JSON.stringify({ text: "Hello" }),
+      });
+      const crossOriginResp = await edgeTts.POST(crossOriginReq);
+      expect(crossOriginResp.status).toBe(403);
+
+      // Same-origin guest requests succeed under guest rate limits so Guest Puck voice works
+      const guestReq = new Request("https://example.com/api/edge-tts", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           origin: "https://example.com",
         },
-        body: JSON.stringify({ text: "Hello" }),
+        body: JSON.stringify({ text: "Hello guest" }),
       });
-      const unauthResp = await edgeTts.POST(unauthReq);
-      expect(unauthResp.status).toBe(401);
+      const guestResp = await edgeTts.POST(guestReq);
+      const guestData = await guestResp.json();
+      expect(guestResp.status).toBe(200);
+      expect(guestData.voice).toBe("Puck");
 
       const req = new Request("https://example.com/api/edge-tts", {
         method: "POST",
