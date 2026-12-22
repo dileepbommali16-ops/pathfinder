@@ -996,14 +996,34 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               );
             }
 
+            let priorIsOwner = false;
+            try {
+              const prevUser = JSON.parse(localStorage.getItem("pathfinder_user") || "{}");
+              if (
+                prevUser?.email &&
+                String(prevUser.email).toLowerCase() ===
+                  String(authData.user.email || "").toLowerCase()
+              ) {
+                priorIsOwner = Boolean(prevUser.is_owner);
+              }
+            } catch { }
+            const resolvedIsOwner =
+              typeof authData.user?.is_owner === "boolean"
+                ? authData.user.is_owner
+                : priorIsOwner;
+
             setToken(authData.token);
-            localStorage.setItem("pathfinder_user", JSON.stringify(authData.user));
-            setServerIsOwner(Boolean(authData.user?.is_owner));
+            localStorage.setItem(
+              "pathfinder_user",
+              JSON.stringify({ ...authData.user, is_owner: resolvedIsOwner })
+            );
+            setServerIsOwner(resolvedIsOwner);
             setUserRole(authData.user.role || "student");
             setOauthError(null);
             await handleLogin({
               username: authData.user.username || "Student",
               email: authData.user.email,
+              is_owner: resolvedIsOwner,
             });
           } catch (error) {
             const isAbort = error instanceof DOMException && error.name === "AbortError";
@@ -1066,12 +1086,32 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               if (verifiedToken) {
                 setToken(verifiedToken);
               }
-              localStorage.setItem("pathfinder_user", JSON.stringify(userData));
-              setServerIsOwner(Boolean(userData?.is_owner));
+              let priorIsOwner = false;
+              try {
+                const prevUser = JSON.parse(localStorage.getItem("pathfinder_user") || "{}");
+                if (
+                  prevUser?.email &&
+                  String(prevUser.email).toLowerCase() ===
+                    String(userData.email || "").toLowerCase()
+                ) {
+                  priorIsOwner = Boolean(prevUser.is_owner);
+                }
+              } catch { }
+              const resolvedIsOwner =
+                typeof userData?.is_owner === "boolean"
+                  ? userData.is_owner
+                  : priorIsOwner;
+
+              localStorage.setItem(
+                "pathfinder_user",
+                JSON.stringify({ ...userData, is_owner: resolvedIsOwner })
+              );
+              setServerIsOwner(resolvedIsOwner);
               setUserRole(userData.role || "student");
               await handleLogin({
                 username: userData.username || "Student",
                 email: userData.email,
+                is_owner: resolvedIsOwner,
               });
             }
           } else {
@@ -1269,6 +1309,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     email: string;
     isNewUser?: boolean;
     bypassOnboarding?: boolean;
+    is_owner?: boolean;
   }) => {
     const seq = ++loginSeqRef.current;
 
@@ -1328,7 +1369,9 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
     // 1b. Immediately persist user session synchronously for instant dashboard entry
     const verifiedOwner = isOAuth
-      ? Boolean((user as any)?.is_owner ?? prevIsOwner)
+      ? typeof user.is_owner === "boolean"
+        ? user.is_owner
+        : prevIsOwner
       : false;
     const role = handleAuthLoginDetected(user.email, user.username, undefined, verifiedOwner);
     const userObj: Record<string, any> = {

@@ -836,25 +836,34 @@ async def github_oauth_callback(
             username = user_data.get("name") or login
             # Only trust a GitHub email that is BOTH primary and verified from /user/emails.
             # Never trust the unverified public profile `email` field.
-            email = None
-            try:
-                emails_resp = await client.get("https://api.github.com/user/emails", headers=api_headers)
-                timer.step("email_fetch", status=emails_resp.status_code)
-                if emails_resp.status_code == 200:
-                    emails_list = emails_resp.json()
-                    if isinstance(emails_list, list):
-                        email = next(
-                            (
-                                e.get("email")
-                                for e in emails_list
-                                if isinstance(e, dict) and e.get("primary") is True and e.get("verified") is True
-                            ),
-                            None,
-                        )
-            except Exception as exc:
-                logger.warning(f"[GitHub OAuth] Email fetch failed, using noreply fallback: {type(exc).__name__}")
+            # On timeout, non-200 response, or malformed JSON, return a retryable login error
+            # rather than substituting a noreply address that could select a different account.
+            emails_resp = await client.get("https://api.github.com/user/emails", headers=api_headers)
+            timer.step("email_fetch", status=emails_resp.status_code)
+            if emails_resp.status_code != 200:
+                logger.error(f"[GitHub OAuth] Email fetch failed ({emails_resp.status_code})")
+                return _error_redirect(frontend_base, "github_failed")
 
-            # Fallback if no primary verified email returned
+            try:
+                emails_list = emails_resp.json()
+            except ValueError as exc:
+                logger.error(f"[GitHub OAuth] Invalid JSON from /user/emails: {type(exc).__name__}")
+                return _error_redirect(frontend_base, "github_failed")
+
+            if not isinstance(emails_list, list):
+                logger.error("[GitHub OAuth] Unexpected non-list payload from /user/emails")
+                return _error_redirect(frontend_base, "github_failed")
+
+            email = next(
+                (
+                    e.get("email")
+                    for e in emails_list
+                    if isinstance(e, dict) and e.get("primary") is True and e.get("verified") is True
+                ),
+                None,
+            )
+
+            # Fallback only when /user/emails succeeded (HTTP 200 + valid list) with no qualifying email
             if not email:
                 email = f"{login}@users.noreply.github.com"
     except httpx.TimeoutException:
