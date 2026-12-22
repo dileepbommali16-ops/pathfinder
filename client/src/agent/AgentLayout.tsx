@@ -257,6 +257,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const [, setRole] = useState<UserHonorificRole>(() => getHonorificKey());
   const [inputText, setInputText] = useState("");
   const [transcript, setTranscript] = useState(() => getInitialGreeting(getHonorificKey()));
+  const [transcriptSource, setTranscriptSource] = useState<"ai" | "fallback">("ai");
   const [userTranscript, setUserTranscript] = useState("");
   const compactTranscriptRef = useRef<HTMLDivElement>(null);
   const dockedTranscriptRef = useRef<HTMLDivElement>(null);
@@ -298,10 +299,14 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const syncHudHistory = () => setHudHistory(chatHistoryRef.current.slice(-8));
   const lastHudUserRef = useRef<string>("");
   const transcriptRef = useRef<string>(transcript);
+  const transcriptSourceRef = useRef<"ai" | "fallback">(transcriptSource);
   const userTranscriptRef = useRef<string>(userTranscript);
   useEffect(() => {
     transcriptRef.current = transcript;
   }, [transcript]);
+  useEffect(() => {
+    transcriptSourceRef.current = transcriptSource;
+  }, [transcriptSource]);
   useEffect(() => {
     userTranscriptRef.current = userTranscript;
   }, [userTranscript]);
@@ -417,6 +422,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       spokenGreetingKeyRef.current = "";
       hiGreetCountRef.current = 0;
       setTranscript(getInitialGreeting(nextKey));
+      setTranscriptSource("ai");
     };
 
     const syncRoleFromAuth = (explicitKey?: HonorificKey, forceReset = false) => {
@@ -433,7 +439,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         if (forceReset && dasSocket.isConnected) {
           dasSocket.reconnectForAccountSwitch(nextKey);
         } else if (prev !== nextKey) {
-          if (!forceReset) setTranscript(getInitialGreeting(nextKey));
+          if (!forceReset) {
+            setTranscript(getInitialGreeting(nextKey));
+            setTranscriptSource("ai");
+          }
           void audioEngine.prefetchPuckTts(
             [getExactHiReply(nextKey, 0), getExactHiReply(nextKey, 1)],
             API_BASE
@@ -558,7 +567,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     query: string,
     ctx: Record<string, any> = {},
     priorHistory: Array<{ role: "user" | "assistant"; content: string }> = []
-  ): Promise<string> => {
+  ): Promise<{ reply: string; source: "ai" | "fallback" }> => {
     let parsedProfile: any = {};
     const activeHonorific = getUserRole();
     try {
@@ -590,7 +599,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         },
       };
 
-      const tryChatEndpoint = async (url: string, timeoutMs: number): Promise<string | null> => {
+      const tryChatEndpoint = async (
+        url: string,
+        timeoutMs: number
+      ): Promise<{ reply: string; source: "ai" | "fallback" } | null> => {
         const controller = new AbortController();
         const abortId = window.setTimeout(() => controller.abort(), timeoutMs);
         try {
@@ -608,7 +620,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           if (resp.ok) {
             const data = await resp.json();
             if (data?.reply && typeof data.reply === "string" && data.reply.trim()) {
-              return data.reply.trim();
+              const replySource: "ai" | "fallback" =
+                data.source === "fallback" || data.fallback === true ? "fallback" : "ai";
+              return { reply: data.reply.trim(), source: replySource };
             }
           }
         } catch {
@@ -634,11 +648,14 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       ];
 
       for (const ep of endpoints) {
-        const reply = await tryChatEndpoint(ep.url, ep.timeoutMs);
-        if (reply) return reply;
+        const res = await tryChatEndpoint(ep.url, ep.timeoutMs);
+        if (res) return res;
       }
     } catch { }
-    return getCareerAgentResponse(query, priorHistory, parsedProfile, activeHonorific);
+    return {
+      reply: getCareerAgentResponse(query, priorHistory, parsedProfile, activeHonorific),
+      source: "fallback",
+    };
   };
 
   const ensureSocketConnected = () => {
@@ -655,12 +672,16 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     );
     dasSocket.connect(
       activeRole,
-      (text: string) => setTranscript(text),
+      (text: string) => {
+        setTranscript(text);
+        setTranscriptSource("ai");
+      },
       (status: boolean) => setConnected(status),
       (path: string) => navigate(path),
       (userText: string) => setUserTranscript(userText),
       () => {
         setTranscript("[Interrupted — Listening...]");
+        setTranscriptSource("ai");
       },
       (payload: CodeTaskPayload) => {
         if (!payload) {
@@ -679,9 +700,15 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const deliverSyncedReply = (
     replyText: string,
     shouldContinueFn: () => boolean,
-    options?: { forcePuckTts?: boolean; disablePresenterSync?: boolean; localTourNarration?: boolean }
+    options?: {
+      forcePuckTts?: boolean;
+      disablePresenterSync?: boolean;
+      localTourNarration?: boolean;
+      source?: "ai" | "fallback";
+    }
   ) => {
     const cleanText = cleanHudReplyText(replyText) || replyText;
+    const replySource: "ai" | "fallback" = options?.source ?? "ai";
     let textRevealed = false;
     let revealCapId: number | null = null;
     const revealTextOnce = () => {
@@ -692,6 +719,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       if (textRevealed || !shouldContinueFn()) return;
       textRevealed = true;
       setTranscript(cleanText);
+      setTranscriptSource(replySource);
       if (!options?.disablePresenterSync && presenterEngine.getState().active) {
         presenterEngine.startTimedNarration(cleanText, () => audioEngine.getPlaybackProgressFraction(), {
           allowSlideSwitch: !options?.localTourNarration,
@@ -703,7 +731,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     revealCapId = window.setTimeout(revealTextOnce, 3200);
     chatHistoryRef.current = [
       ...chatHistoryRef.current,
-      { role: "assistant" as const, content: cleanText },
+      { role: "assistant" as const, content: cleanText, source: replySource },
     ].slice(-12);
     syncHudHistory();
     restTtsAbortRef.current?.abort();
@@ -905,7 +933,11 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     const deliverRestReply = async () => {
       if (restReplyStarted || settled || askCoachNonceRef.current !== nonce) return;
       restReplyStarted = true;
-      const replyText = await requestRestCoachReply(queryText, ctx, priorHistory);
+      const { reply: replyText, source: replySource } = await requestRestCoachReply(
+        queryText,
+        ctx,
+        priorHistory
+      );
       const cleanReply = cleanHudReplyText(replyText);
       if (
         !settled &&
@@ -914,7 +946,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       ) {
         cleanup();
         dasSocket.muteActiveTurn(false);
-        deliverSyncedReply(cleanReply, () => askCoachNonceRef.current === nonce);
+        deliverSyncedReply(cleanReply, () => askCoachNonceRef.current === nonce, {
+          source: replySource,
+        });
       }
     };
 
@@ -989,6 +1023,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       setHudCollapsed(false);
       setUserTranscript(query);
       setTranscript("Thinking & analyzing with DAS Coach...");
+      setTranscriptSource("ai");
 
       const curCtx =
         (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__) || {};
@@ -1356,6 +1391,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     const commandText = inputText.trim();
     setUserTranscript(commandText);
     setTranscript("Thinking & Executing...");
+      setTranscriptSource("ai");
     setInputText("");
 
     const curCtx =
@@ -1751,7 +1787,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       const additions: HudTurn[] = [];
       if (!recent.includes(prevUser)) additions.push({ role: "user", content: prevUser });
       if (reply && !recent.includes(reply) && !HUD_TRANSIENT_RX.test(reply)) {
-        additions.push({ role: "assistant", content: reply });
+        additions.push({ role: "assistant", content: reply, source: transcriptSourceRef.current });
       }
       if (additions.length > 0) {
         const hist = chatHistoryRef.current;
@@ -1804,7 +1840,15 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       >
         {earlierHudTurns.map((turn, i) => (
           <div key={`${i}-${turn.role}`} className="whitespace-pre-wrap">
-            <span className="font-semibold">{turn.role === "user" ? "You" : "DAS"}:</span> {turn.content}
+            {turn.role === "assistant" && turn.source === "fallback" && (
+              <div className="mb-1 inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                <AlertCircle className="h-3 w-3 shrink-0" />
+                <span>Fallback reply — live AI temporarily unavailable</span>
+              </div>
+            )}
+            <div>
+              <span className="font-semibold">{turn.role === "user" ? "You" : "DAS"}:</span> {turn.content}
+            </div>
           </div>
         ))}
         {userTranscript && (
@@ -1814,7 +1858,15 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         )}
         {transcript && (
           <div className="whitespace-pre-wrap">
-            <span className="font-semibold">DAS:</span> {transcript}
+            {transcriptSource === "fallback" && (
+              <div className="mb-1 inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                <AlertCircle className="h-3 w-3 shrink-0" />
+                <span>Fallback reply — live AI temporarily unavailable</span>
+              </div>
+            )}
+            <div>
+              <span className="font-semibold">DAS:</span> {transcript}
+            </div>
           </div>
         )}
       </div>

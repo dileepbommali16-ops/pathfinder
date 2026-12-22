@@ -2108,6 +2108,9 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         let buffer = "";
         let accumulated = "";
         let hasAppendedPlaceholder = false;
+        let streamErrored = false;
+        let streamDone = false;
+        let finalSource: "ai" | "fallback" | null = null;
 
         while (true) {
           const { value, done } = await reader.read();
@@ -2129,20 +2132,33 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
 
             try {
               const parsed = JSON.parse(jsonStr);
-              const chunkSource: "ai" | "fallback" =
-                parsed.source === "fallback" || parsed.fallback === true ? "fallback" : "ai";
+              const parsedSource: "ai" | "fallback" | null =
+                parsed.source === "fallback" || parsed.fallback === true
+                  ? "fallback"
+                  : parsed.source === "ai" || parsed.fallback === false
+                    ? "ai"
+                    : null;
+              if (parsedSource) {
+                finalSource = parsedSource;
+              }
+              if (parsed.error) {
+                streamErrored = true;
+                streamDone = true;
+                break;
+              }
               if (parsed.token) {
                 clearTimeout(coldStartTimer);
                 setIsChatWakingUp(false);
                 accumulated += parsed.token;
                 const currentContent = accumulated;
+                const currentSource: "ai" | "fallback" = finalSource ?? "ai";
 
                 if (!hasAppendedPlaceholder) {
                   hasAppendedPlaceholder = true;
                   startTransition(() => {
                     setMessages((prev) => [
                       ...prev,
-                      { role: "assistant", content: currentContent, source: chunkSource },
+                      { role: "assistant", content: currentContent, source: currentSource },
                     ]);
                   });
                 } else {
@@ -2153,17 +2169,50 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                         updated[updated.length - 1] = {
                           ...updated[updated.length - 1],
                           content: currentContent,
-                          source: chunkSource,
+                          source: currentSource,
                         };
                       }
                       return updated;
                     });
                   });
                 }
+              } else if (parsedSource && hasAppendedPlaceholder) {
+                const updatedSource = parsedSource;
+                startTransition(() => {
+                  setMessages((prev) => {
+                    const updated = [...prev];
+                    if (updated.length > 0 && updated[updated.length - 1].role === "assistant") {
+                      updated[updated.length - 1] = {
+                        ...updated[updated.length - 1],
+                        source: updatedSource,
+                      };
+                    }
+                    return updated;
+                  });
+                });
               }
-              if (parsed.done) break;
+              if (parsed.done) {
+                streamDone = true;
+                break;
+              }
             } catch { }
           }
+          if (streamDone) break;
+        }
+
+        if (streamErrored) {
+          reader.cancel().catch(() => { });
+          if (hasAppendedPlaceholder) {
+            startTransition(() => {
+              setMessages((prev) => {
+                if (prev.length > 0 && prev[prev.length - 1].role === "assistant") {
+                  return prev.slice(0, -1);
+                }
+                return prev;
+              });
+            });
+          }
+          return false;
         }
 
         const isSubstantialStream = accumulated.trim().length >= 10;

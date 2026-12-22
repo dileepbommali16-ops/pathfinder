@@ -112,6 +112,7 @@ export function shouldBlockModelNavigation(
 export interface HudTurn {
   role: "user" | "assistant";
   content: string;
+  source?: "ai" | "fallback";
 }
 
 /** Earlier HUD turns, without the trailing turns the HUD already shows as the live "You"/"DAS" rows. */
