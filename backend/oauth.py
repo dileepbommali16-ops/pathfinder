@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import os
+from collections import OrderedDict
 import time
 import secrets
 import logging
@@ -38,8 +39,31 @@ _oauth_one_time_codes: Dict[str, Dict[str, Any]] = {}
 # Best-effort revocation list for signed OAuth sessions (token -> expiry)
 _revoked_session_tokens: Dict[str, float] = {}
 
-# Active server-managed session store (shared with api.py)
-_active_sessions: Dict[str, UserSession] = {}
+# Active server-managed session store (shared with api.py), bounded LRU cache
+MAX_ACTIVE_SESSIONS = 10_000
+SESSION_INACTIVITY_SECONDS = 1800
+_active_sessions: "OrderedDict[str, UserSession]" = OrderedDict()
+
+
+def store_active_session(token: str, session: UserSession) -> None:
+    """Store an active session with inactivity eviction and bounded LRU capacity."""
+    if not token:
+        return
+    now = time.time()
+    session.last_active_at = session.last_active_at or now
+    # Evict expired entries from the oldest side first
+    expired = [
+        k for k, s in list(_active_sessions.items())
+        if s.last_active_at and (now - s.last_active_at > SESSION_INACTIVITY_SECONDS)
+    ]
+    for k in expired:
+        _active_sessions.pop(k, None)
+
+    if token in _active_sessions:
+        _active_sessions.move_to_end(token)
+    _active_sessions[token] = session
+    while len(_active_sessions) > MAX_ACTIVE_SESSIONS:
+        _active_sessions.popitem(last=False)
 # Compatibility state tracking for older test suites
 _oauth_states: Dict[str, Any] = {}
 
@@ -144,14 +168,20 @@ def verify_signed_session_token(token: Optional[str]) -> Optional[UserSession]:
     payload = _verify_payload("session", token[len(SIGNED_SESSION_PREFIX):])
     if not payload:
         return None
-    provider = payload.get("prv") if payload.get("prv") in ("google", "github") else "oauth"
+    raw_prv = str(payload.get("prv") or "").strip().lower()
+    if raw_prv not in ("google", "github", "credentials"):
+        return None
+    email = str(payload.get("eml") or "candidate@pathfinder.ai")
+    from backend.owner_profile import is_owner_user
+    owner_verified = raw_prv in ("google", "github") and is_owner_user(email=email, provider=raw_prv)
     return UserSession(
         user_id=str(payload.get("uid") or "usr_oauth"),
         username=str(payload.get("usr") or "Student"),
-        email=str(payload.get("eml") or "candidate@pathfinder.ai"),
-        role="student",  # OAuth sessions are never admin
-        auth_provider=provider,
+        email=email,
+        role="student",  # Signed sessions are never admin
+        auth_provider=raw_prv,
         is_authenticated=True,
+        is_owner=owner_verified,
         token=token,
     )
 
@@ -427,6 +457,8 @@ async def _complete_login(provider: str, username: str, email: str, frontend_bas
     else:
         user_id = f"usr_{secrets.token_hex(6)}"
     token = create_signed_session_token(user_id, username, email, provider)
+    from backend.owner_profile import is_owner_user
+    owner_verified = provider in ("google", "github") and is_owner_user(email=email, provider=provider)
     session = UserSession(
         user_id=user_id,
         username=username,
@@ -434,9 +466,11 @@ async def _complete_login(provider: str, username: str, email: str, frontend_bas
         role="student",  # role is ALWAYS "student" for OAuth (never admin)
         auth_provider=provider,
         is_authenticated=True,
+        is_owner=owner_verified,
         token=token,
+        last_active_at=time.time(),
     )
-    _active_sessions[token] = session
+    store_active_session(token, session)
     timer.step("session_created")
 
     is_new_user = existing_profile is None

@@ -1,3 +1,4 @@
+import { getToken } from "@/lib/apiClient";
 // client/src/agent/geminiLive.ts
 import { API_BASE, getSessionId } from "@/lib/apiClient";
 import { audioEngine } from "./audioIO";
@@ -299,7 +300,7 @@ export class PathfinderGeminiLive {
   private readAuthToken(): string {
     if (typeof window === "undefined") return "";
     try {
-      return localStorage.getItem("pathfinder_token") || sessionStorage.getItem("pathfinder_token") || "";
+      return getToken();
     } catch (err) {
       console.warn("[DAS] Unable to read session token:", err);
       return "";

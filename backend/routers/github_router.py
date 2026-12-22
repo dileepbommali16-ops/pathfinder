@@ -12,7 +12,7 @@ from typing import Dict, Any, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, HTTPException, Request
 
 github_router = APIRouter(tags=["GitHub Verification & Fraud Shield"])
 
@@ -521,11 +521,24 @@ async def _audit_user_profile(client: httpx.AsyncClient, username: str) -> Dict[
 
 
 @github_router.post("/api/verify-github")
-async def verify_github_footprint(payload: Dict[str, Any] = Body(...)):
+async def verify_github_footprint(request: Request, payload: Dict[str, Any] = Body(...)):
     """
     Audits either a specific GitHub repository URL or a GitHub user profile URL/handle
     against Senior Engineering Manager criteria using live GitHub REST API data.
     """
+    from backend.security import rate_limiter, ai_budget_manager, get_client_ip, get_session_or_client_key
+    client_ip = get_client_ip(request)
+    session_key = get_session_or_client_key(request)
+    allowed, _ = rate_limiter.check(f"verify_github:{session_key}", max_requests=15, window_seconds=60)
+    ip_burst_ok, _ = rate_limiter.check(f"verify_github_burst:{client_ip}", max_requests=150, window_seconds=60)
+    if not allowed or not ip_burst_ok:
+        raise HTTPException(status_code=429, detail="Too many GitHub verification requests. Please slow down.")
+    budget_ok, _, limit = ai_budget_manager.consume(session_key)
+    if not budget_ok:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily AI usage budget ({limit} requests/day) reached. Please try again tomorrow.",
+        )
     raw_target = (
         payload.get("url_or_username")
         or payload.get("github_input")

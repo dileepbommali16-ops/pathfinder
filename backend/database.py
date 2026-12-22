@@ -720,8 +720,36 @@ def save_student_memory(
     return get_student_memory(clean_id)
 
 
-def _workspace_token_cipher(raw_bytes: bytes) -> bytes:
-    """Deterministic authenticated stream obfuscation keyed with JWT_SECRET for cloud backup."""
+_warned_missing_token_key = False
+
+
+def _fernet():
+    """Returns a Fernet instance keyed by TOKEN_ENCRYPTION_KEY."""
+    from cryptography.fernet import Fernet
+    key = os.getenv("TOKEN_ENCRYPTION_KEY", "").strip()
+    if not key:
+        raise RuntimeError("TOKEN_ENCRYPTION_KEY is not configured")
+    return Fernet(key.encode("utf-8"))
+
+
+def _enc_token(plaintext: str) -> str:
+    """Encrypts a secret string with Fernet (`fx1:` prefix)."""
+    if not plaintext:
+        return ""
+    return "fx1:" + _fernet().encrypt(plaintext.encode("utf-8")).decode("ascii")
+
+
+def _dec_token(stored: str) -> str:
+    """Decrypts a `fx1:` Fernet token, or passes through legacy plaintext rows for seamless migration."""
+    if not stored:
+        return ""
+    if stored.startswith("fx1:"):
+        return _fernet().decrypt(stored[4:].encode("ascii")).decode("utf-8")
+    return stored
+
+
+def _legacy_xor_decode(raw_bytes: bytes) -> bytes:
+    """Read-only decoder for legacy ws1: cloud backups during one-time migration to ws2: Fernet."""
     import hashlib
     from backend.config.settings import get_settings
     settings = get_settings()
@@ -746,16 +774,25 @@ def save_google_workspace_tokens(
     expires_at: float = 0.0,
     scope: str = "",
 ) -> Dict[str, Any]:
-    """Persists Google Workspace (Gmail/Calendar/Sheets) OAuth tokens in SQLite WAL + Supabase cloud backup."""
-    import base64
+    """Persists Fernet-encrypted Google Workspace OAuth tokens in SQLite WAL + Supabase cloud backup."""
+    global _warned_missing_token_key
 
     clean_email = (email or "").strip().lower()
     if not clean_email or not access_token:
         return {}
 
+    if not os.getenv("TOKEN_ENCRYPTION_KEY", "").strip():
+        if not _warned_missing_token_key:
+            _warned_missing_token_key = True
+            logger.warning("[Database] TOKEN_ENCRYPTION_KEY is not configured; refusing to store Google Workspace OAuth tokens.")
+        return {}
+
     existing = get_google_workspace_tokens(clean_email) or {}
     final_refresh = (refresh_token or "").strip() or existing.get("refresh_token", "")
     final_scope = (scope or "").strip() or existing.get("scope", "")
+
+    enc_access = _enc_token(access_token)
+    enc_refresh = _enc_token(final_refresh) if final_refresh else ""
 
     def _op(conn):
         cur = conn.cursor()
@@ -770,14 +807,14 @@ def save_google_workspace_tokens(
                 scope = CASE WHEN excluded.scope != '' THEN excluded.scope ELSE google_oauth_tokens.scope END,
                 updated_at = CURRENT_TIMESTAMP;
             """,
-            (clean_email, access_token, final_refresh, float(expires_at or 0.0), final_scope),
+            (clean_email, enc_access, enc_refresh, float(expires_at or 0.0), final_scope),
         )
         conn.commit()
 
     _execute_serialized_write(_op)
 
     try:
-        payload_bytes = json.dumps(
+        payload_json = json.dumps(
             {
                 "access_token": access_token,
                 "refresh_token": final_refresh,
@@ -785,14 +822,13 @@ def save_google_workspace_tokens(
                 "scope": final_scope,
             },
             separators=(",", ":"),
-        ).encode("utf-8")
-        encoded = base64.urlsafe_b64encode(_workspace_token_cipher(payload_bytes)).decode("ascii")
+        )
         cloud_save_student_memory(
             f"oauth_google:{clean_email}",
             goals=[],
             weak_areas=[],
             topics=final_scope.split() if final_scope else [],
-            last_summary=f"ws1:{encoded}",
+            last_summary=f"ws2:{_enc_token(payload_json)}",
         )
     except Exception as exc:
         logger.debug(f"[Database] Workspace cloud backup skipped: {exc}")
@@ -807,7 +843,7 @@ def save_google_workspace_tokens(
 
 
 def get_google_workspace_tokens(email: str) -> Optional[Dict[str, Any]]:
-    """Loads Google Workspace OAuth tokens from local SQLite WAL, hydrating from Supabase cloud backup if needed."""
+    """Loads and decrypts Google Workspace OAuth tokens from local SQLite WAL or Supabase cloud backup."""
     import base64
 
     clean_email = (email or "").strip().lower()
@@ -819,53 +855,53 @@ def get_google_workspace_tokens(email: str) -> Optional[Dict[str, Any]]:
         cur.execute("SELECT * FROM google_oauth_tokens WHERE email = ?", (clean_email,))
         row = cur.fetchone()
         if row and row["access_token"]:
-            return {
-                "email": row["email"],
-                "access_token": row["access_token"],
-                "refresh_token": row["refresh_token"] or "",
-                "expires_at": float(row["expires_at"] or 0.0),
-                "scope": row["scope"] or "",
-            }
+            try:
+                access_plain = _dec_token(row["access_token"])
+                refresh_plain = _dec_token(row["refresh_token"] or "")
+                return {
+                    "email": row["email"],
+                    "access_token": access_plain,
+                    "refresh_token": refresh_plain,
+                    "expires_at": float(row["expires_at"] or 0.0),
+                    "scope": row["scope"] or "",
+                }
+            except Exception as exc:
+                logger.warning(f"[Database] Failed to decrypt stored workspace token: {type(exc).__name__}")
+                return None
 
     try:
         cloud_mem = cloud_get_student_memory(f"oauth_google:{clean_email}")
         raw_summary = (cloud_mem or {}).get("last_summary") or ""
-        if raw_summary.startswith("ws1:"):
+        decoded = None
+        migrated_from_ws1 = False
+
+        if raw_summary.startswith("ws2:"):
+            decoded = json.loads(_dec_token(raw_summary[4:]))
+        elif raw_summary.startswith("ws1:"):
             enc_b64 = raw_summary[4:]
-            decoded = json.loads(_workspace_token_cipher(base64.urlsafe_b64decode(enc_b64)).decode("utf-8"))
-            if isinstance(decoded, dict) and decoded.get("access_token"):
-                # Rehydrate into fast local SQLite cache
-                def _cache_op(conn):
-                    conn.execute(
-                        """
-                        INSERT INTO google_oauth_tokens (email, access_token, refresh_token, expires_at, scope, updated_at)
-                        VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-                        ON CONFLICT(email) DO UPDATE SET
-                            access_token = excluded.access_token,
-                            refresh_token = excluded.refresh_token,
-                            expires_at = excluded.expires_at,
-                            scope = excluded.scope,
-                            updated_at = CURRENT_TIMESTAMP;
-                        """,
-                        (
-                            clean_email,
-                            decoded["access_token"],
-                            decoded.get("refresh_token", ""),
-                            float(decoded.get("expires_at") or 0.0),
-                            decoded.get("scope", ""),
-                        ),
-                    )
-                    conn.commit()
-                _execute_serialized_write(_cache_op)
-                return {
-                    "email": clean_email,
-                    "access_token": decoded["access_token"],
-                    "refresh_token": decoded.get("refresh_token", ""),
-                    "expires_at": float(decoded.get("expires_at") or 0.0),
-                    "scope": decoded.get("scope", ""),
-                }
+            decoded = json.loads(_legacy_xor_decode(base64.urlsafe_b64decode(enc_b64)).decode("utf-8"))
+            migrated_from_ws1 = True
+
+        if isinstance(decoded, dict) and decoded.get("access_token"):
+            if os.getenv("TOKEN_ENCRYPTION_KEY", "").strip():
+                save_google_workspace_tokens(
+                    clean_email,
+                    access_token=decoded["access_token"],
+                    refresh_token=decoded.get("refresh_token", ""),
+                    expires_at=float(decoded.get("expires_at") or 0.0),
+                    scope=decoded.get("scope", ""),
+                )
+                if migrated_from_ws1:
+                    logger.info("[Database] Migrated legacy ws1: workspace backup to Fernet ws2:")
+            return {
+                "email": clean_email,
+                "access_token": decoded["access_token"],
+                "refresh_token": decoded.get("refresh_token", ""),
+                "expires_at": float(decoded.get("expires_at") or 0.0),
+                "scope": decoded.get("scope", ""),
+            }
     except Exception as exc:
-        logger.debug(f"[Database] Workspace cloud hydrate skipped: {exc}")
+        logger.debug(f"[Database] Workspace cloud restore skipped: {exc}")
 
     return None
 

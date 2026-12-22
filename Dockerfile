@@ -13,6 +13,7 @@ WORKDIR /app
 # Python environments & buffering settings
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+ENV ENVIRONMENT=production
 
 # Install pinned binary backend dependencies with verified hashes
 COPY requirements.lock .

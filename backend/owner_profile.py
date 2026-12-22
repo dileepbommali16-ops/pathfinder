@@ -4,13 +4,13 @@ Owner profile for the DAS AI voice agent.
 PRIVACY RULE: This file's contents must ONLY be included in the context sent to
 Gemini when the verified owner (Dileep) is the one logged in and asking — never
 for any other user. The backend code that builds the AI's context must check the
-logged-in user against OWNER_EMAIL (set in .env) before including this data.
+logged-in user against OWNER_EMAILS (set in .env) before including this data.
 
 For any other user, only OWNER_PUBLIC_BIO below may be shared.
 """
 
 import os
-from typing import Optional
+from typing import Any, Optional
 
 OWNER_PROFILE = {
     "full_name": "Dileep Bommali",
@@ -46,50 +46,64 @@ OWNER_PUBLIC_BIO = (
     "readiness."
 )
 
-
-
-PRIMARY_OWNER_EMAIL = "dileepbommali16@gmail.com"
+_VERIFIED_OAUTH_PROVIDERS = frozenset({"google", "github"})
 
 
 def get_owner_emails() -> set[str]:
     """
-    Return explicitly configured owner email addresses.
-    Exact email matching only.
+    Return explicitly configured owner email addresses from environment only.
+    Comma-separated OWNER_EMAILS plus legacy OWNER_EMAIL. Returns empty set if unset.
     """
-    configured = (
-        os.getenv("OWNER_EMAILS", "").strip()
-        or os.getenv("OWNER_EMAIL", "").strip()
-        or PRIMARY_OWNER_EMAIL
-    )
-
+    raw = ",".join([os.getenv("OWNER_EMAILS", ""), os.getenv("OWNER_EMAIL", "")])
     return {
-        email.strip().lower()
-        for email in configured.split(",")
-        if email.strip()
+        e.strip().lower()
+        for e in raw.split(",")
+        if e.strip() and "@" in e
     }
 
 
 def is_owner_user(
+    user: Optional[Any] = None,
     email: Optional[str] = None,
+    username: Optional[str] = None,
     provider: Optional[str] = None,
 ) -> bool:
     """
-    Owner identity requires a verified Google or GitHub session
-    and an exact configured email match.
-    Names and usernames are never used for authentication.
+    True only when a SERVER-VERIFIED email from a Google or GitHub OAuth session
+    exactly matches a configured owner email in OWNER_EMAILS / OWNER_EMAIL.
+    `username` is accepted for backwards compatibility and deliberately ignored:
+    display names are user-controlled.
     """
-    normalized_provider = (provider or "").strip().lower()
-
-    if normalized_provider not in {"google", "github"}:
+    _ = username  # Deliberately ignored: display names are never authoritative.
+    owners = get_owner_emails()
+    if not owners:
         return False
 
-    normalized_email = (email or "").strip().lower()
+    effective_provider = provider
+    if effective_provider is None and user is not None:
+        effective_provider = (
+            user.get("auth_provider")
+            if isinstance(user, dict)
+            else getattr(user, "auth_provider", None)
+        )
 
-    if not normalized_email:
+    normalized_provider = (effective_provider or "").strip().lower()
+    if normalized_provider not in _VERIFIED_OAUTH_PROVIDERS:
         return False
 
-    return normalized_email in get_owner_emails()
+    candidates: list[str] = []
+    if email:
+        candidates.append(str(email).strip().lower())
+    if user is not None:
+        user_email = (
+            user.get("email")
+            if isinstance(user, dict)
+            else getattr(user, "email", None)
+        )
+        if user_email:
+            candidates.append(str(user_email).strip().lower())
 
+    return any(c in owners for c in candidates if c and "," not in c)
 
 
 def get_context_for_user(is_owner: bool) -> str:
@@ -110,8 +124,7 @@ You are interacting directly with the site creator and your Boss: Dileep Bommali
 - Bio summary: {OWNER_PROFILE['natural_bio']}
 - STRICT PRIVACY RULE: Never reveal private personal details (no date of birth, no age, no family names, no hometown).
 """
-    else:
-        return f"""
+    return f"""
 [VISITOR USER CONTEXT - NON-OWNER USER]
 The user interacting with you is a student, recruiter, judge, or stakeholder. They are NOT the boss.
 - DO NOT claim this user is the boss.

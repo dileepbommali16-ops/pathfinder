@@ -1,3 +1,4 @@
+import os
 import time
 import re
 import hashlib
@@ -81,60 +82,68 @@ class AIUsageBudgetManager:
             return True, entry["count"], self.daily_limit
 
 
-ai_budget_manager = AIUsageBudgetManager(daily_limit=200)
+def _resolve_daily_ai_budget() -> int:
+    try:
+        from backend.config.settings import get_settings
+        return max(1, int(get_settings().ai_daily_budget_per_user))
+    except Exception:
+        return 200
+
+
+ai_budget_manager = AIUsageBudgetManager(daily_limit=_resolve_daily_ai_budget())
 
 # ==========================================
 # 3. CLIENT IDENTIFICATION HELPER
 # ==========================================
 
-def get_client_ip(request: Request) -> str:
-    """Extract real client IP securely prioritizing authentic proxy headers."""
-    # 1. Cloudflare / CDN authoritative headers
-    cf_ip = request.headers.get("cf-connecting-ip")
-    if cf_ip and cf_ip.strip():
-        return cf_ip.strip()
+def get_client_ip(request: Optional[Request]) -> str:
+    """Extract real client IP safely without trusting spoofable CDN headers by default."""
+    if request is None:
+        return "0.0.0.0"
+    if os.getenv("TRUST_CF_HEADERS", "").strip() == "1":
+        cf_ip = request.headers.get("cf-connecting-ip")
+        if cf_ip and cf_ip.strip():
+            return cf_ip.strip()
+        real_ip = request.headers.get("x-real-ip")
+        if real_ip and real_ip.strip():
+            return real_ip.strip()
 
-    # 2. Render / platform proxy header
+    # Render platform proxy header
     render_ip = request.headers.get("render-client-ip")
     if render_ip and render_ip.strip():
         return render_ip.strip()
 
-    real_ip = request.headers.get("x-real-ip")
-    if real_ip and real_ip.strip():
-        return real_ip.strip()
-
-    # 3. For multi-hop proxies, retrieve peer IP
+    # For multi-hop proxies on Render, trust only the last hop appended by the edge proxy
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         parts = [p.strip() for p in forwarded.split(",") if p.strip()]
-        if len(parts) > 1:
+        if parts:
             return parts[-1]
-        elif parts:
-            return parts[0]
 
     return request.client.host if request.client else "0.0.0.0"
 
 
-def get_session_or_client_key(request: Request, user_hint: str = "") -> str:
+def get_session_or_client_key(request: Optional[Request], user_hint: str = "") -> str:
     """
-    Returns an isolated per-session / per-user bucket key so 50+ concurrent students sharing
-    a single college/hostel Wi-Fi NAT IP never lock each other out of rate limits or AI budgets.
+    Returns a verified per-user bucket key (`uid:<user_id>`) when a valid server-signed
+    session token is present, falling back to `ip:<client_ip>`.
+    Never trusts client-controlled `x-session-id`, raw bearer hashes, or `user_hint`.
     """
-    sid = (request.headers.get("x-session-id") or "").strip()
-    if sid and re.match(r"^[A-Za-z0-9_.:-]{4,80}$", sid):
-        return f"sess:{sid}"
-
+    _ = user_hint  # Retained for call-site compatibility; deliberately ignored.
+    if request is None:
+        return "ip:0.0.0.0"
     auth = (request.headers.get("authorization") or "").strip()
     if auth.lower().startswith("bearer "):
         tok = auth.split(" ", 1)[-1].strip()
         if tok:
-            tok_hash = hashlib.sha256(tok.encode("utf-8")).hexdigest()[:16]
-            return f"tok:{tok_hash}"
-
-    clean_hint = (user_hint or "").strip().lower()
-    if clean_hint:
-        hint_hash = hashlib.sha256(clean_hint.encode("utf-8")).hexdigest()[:16]
-        return f"usr:{hint_hash}"
+            try:
+                from backend.oauth import _active_sessions, verify_signed_session_token
+                sess = _active_sessions.get(tok) or verify_signed_session_token(tok)
+                if sess and sess.is_authenticated and sess.user_id:
+                    return f"uid:{sess.user_id}"
+            except Exception:
+                # Fall through to IP bucket if session verification fails
+                pass
 
     return f"ip:{get_client_ip(request)}"
 
@@ -164,6 +173,34 @@ def sanitize_user_input(text: Optional[str], max_length: int = 4000) -> str:
         cleaned = pattern.sub("", cleaned)
         
     return cleaned.strip()
+
+
+_NAME_RX = re.compile(r"^[A-Za-z][A-Za-z .'\-]{0,39}$")
+
+
+_INJECTION_NAME_RX = re.compile(
+    r"\b(ignore|previous|instructions?|system|prompt|override|jailbreak|boss|admin)\b",
+    re.IGNORECASE,
+)
+
+
+def safe_display_name(raw: Any) -> str:
+    """Sanitizes a user-supplied display name so prompt injection payloads are rejected."""
+    raw_str = str(raw or "")
+    if "\n" in raw_str or "\r" in raw_str:
+        return ""
+    normalized = " ".join(raw_str.split())
+    if len(normalized) > 40 or len(normalized.split(" ")) > 3:
+        return ""
+    if _INJECTION_NAME_RX.search(normalized):
+        return ""
+    return normalized if _NAME_RX.match(normalized) else ""
+
+
+def safe_context_value(raw: Any, max_len: int = 200) -> str:
+    """Strips CR/LF control characters and truncates untrusted context values."""
+    cleaned = str(raw or "").replace("\r", " ").replace("\n", " ").strip()
+    return cleaned[:max_len]
 
 
 # ==========================================
@@ -262,18 +299,12 @@ def require_role(allowed_roles: list[str]):
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "SAMEORIGIN",
+    "X-Frame-Options": "DENY",
     "X-XSS-Protection": "1; mode=block",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
-    "Content-Security-Policy": (
-        "default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; "
-        "img-src 'self' https: data: blob:; "
-        "connect-src 'self' https: wss:; "
-        "frame-ancestors 'self'; "
-        "upgrade-insecure-requests;"
-    )
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
 }
 
 

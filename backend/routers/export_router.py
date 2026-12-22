@@ -19,12 +19,19 @@ export_router = APIRouter(tags=["Exports & Document Generation"])
 
 @export_router.get("/api/export/csv")
 def export_csv_endpoint(
+    request: Request,
     year: Optional[int] = Query(2026),
     branch: Optional[str] = Query("All"),
     gender: Optional[str] = Query("All"),
     skill: Optional[str] = Query("All")
 ):
     """Exports filtered cohort placement dataset as a downloadable CSV."""
+    client_ip = get_client_ip(request)
+    session_key = get_session_or_client_key(request)
+    allowed, _ = rate_limiter.check(f"export_csv:{session_key}", max_requests=20, window_seconds=60)
+    ip_burst_ok, _ = rate_limiter.check(f"export_csv_burst:{client_ip}", max_requests=200, window_seconds=60)
+    if not allowed or not ip_burst_ok:
+        raise HTTPException(status_code=429, detail="Too many CSV export requests. Please wait a moment.")
     df = filter_cohort_records(year=year, branch=branch, gender=gender, skill=skill)
     csv_data = df.to_csv(index=False)
     safe_branch = re.sub(r"[^a-zA-Z0-9_\-]", "", str(branch or "All"))[:40] or "All"

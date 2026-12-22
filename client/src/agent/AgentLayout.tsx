@@ -25,7 +25,7 @@ import {
   getRecentClientActionReply,
   getOfflineSlideExplanation,
 } from "./toolRunner";
-import { API_BASE, getSessionId } from "@/lib/apiClient";
+import { API_BASE, getSessionId, getToken } from "@/lib/apiClient";
 import { runCodeWithParallelFallback } from "@/lib/compileRace";
 import { getCareerAgentResponse } from "@/lib/careerAgent";
 import { recordUserActivity, getActivitySnapshot } from "@/lib/activityMonitor";
@@ -594,10 +594,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         const controller = new AbortController();
         const abortId = window.setTimeout(() => controller.abort(), timeoutMs);
         try {
-          const bearerToken =
-            typeof window !== "undefined"
-              ? localStorage.getItem("pathfinder_token") || sessionStorage.getItem("pathfinder_token") || ""
-              : "";
+          const bearerToken = getToken();
           const resp = await fetch(url, {
             method: "POST",
             headers: {

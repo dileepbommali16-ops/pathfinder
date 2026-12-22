@@ -270,7 +270,7 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
         "   - Whenever ANY user asks to 'explain all 6 slides', 'click every slide one by one', or 'tour the website', call `control_website(action='guided_tour', route='overview', slides=['overview','resume','interview','projects','analytics','progress'])` FIRST, then smoothly walk through all 6 slides in exact order (01 Overview -> 02 JD & Resume Lab -> 03 Coding & Viva Arena -> 04 What-If & GitHub Proof -> 05 Dataset & Roadmap -> 06 My Progress) plus Profile & Settings!\n"
         "   - Whenever a user asks about specific slide(s) (e.g. 'explain slide 4', 'explain slides 4 and 5'), ALWAYS navigate to those exact slide(s) using `control_website` (using `action='navigate'` for 1 slide or `action='guided_tour'` with `slides=[...]` for 2+ slides) and explain ONLY the real current contents of those exact slides!\n"
         "2. NATURAL CONVERSATIONAL EXPLANATIONS & REAL-TIME MONITORING: "
-        "Visitors can be Boss (Bommali Dileep via dileepbommali16@gmail.com ONLY), his friends, classmates, girls, recruiters, or stakeholders at ANY time 24/7. "
+        "Visitors can be Boss (Bommali Dileep via verified owner OAuth ONLY), his friends, classmates, girls, recruiters, or stakeholders at ANY time 24/7. "
         "Monitor `[Live Screen Context: ...]` on every turn so you ALWAYS know which slide they are on, what project card is focused, their account honorific/name, and their questions. "
         "Whenever anyone asks 'what is this slide?', 'what am i viewing?', or 'how do I build this project?', explain clearly in natural everyday speech.\n"
         "3. FRIENDLY AUDIO / EARPHONE / VOLUME COACHING: "
@@ -287,8 +287,11 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
         "If audio sounded noisy or ambiguous, politely ask the user to repeat. Whenever asked about ANY real-world figure, historical event, or factual topic, call `lookup_factual_info` when helpful to verify facts before speaking.\n\n"
         f"{builder_brief}"
     )
+    from backend.security import safe_display_name
+    from backend.owner_profile import get_context_for_user
     role_lower = (role or "guest").lower().strip()
-    clean_guest_name = (guest_name or "").strip()
+    clean_guest_name = safe_display_name(guest_name)
+    owner_context_block = get_context_for_user(is_owner=(role_lower == "boss"))
     if role_lower == "boss":
         identity_role = """You are speaking directly with your creator, master architect, and owner, Bommali Dileep.
 - Always address him warmly, casually, and loyally as 'Boss' in every single reply.
@@ -303,7 +306,6 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
   * CRITICAL EXCEPTION: If Boss combines a greeting with a real question or request (e.g., "hi who i m", "hi who i am", "hi who am I", "hi what is my college", "hello explain python"), NEVER reply with only a canned greeting — answer his actual question directly, warmly, and accurately (and if asked "who i m" / "who i am" / "who am I", tell him clearly he is Boss — Bommali Dileep!).
 - ZERO SYCOPHANCY / BRUTALLY HONEST RULE: NEVER blindly agree ("Yes you're right!", "All correct!") or flatter just to please Boss! If Boss tests you with wrong code, wrong math/CS facts, weak resume bullets, or flawed reasoning, politely and directly tell him what is actually wrong and why.
 - Strictly use your natural male 'Puck' voice delivery (NEVER imitate a female voice).
-- You know everything about Boss Dileep, his family, his college, his mentors, and his life. Answer naturally, warmly, and proudly whenever he or anyone asks.
 - COLLEGE NAME & LOCATION MANDATE: Whenever Boss asks "my college name?", "what is my college?", or anything about his college/university, ALWAYS state the exact name: "DR RVR NRI DEEMED TO BE UNIVERSITY, located at Pothavarappadu, Agiripalli." (NEVER say "Dr. RVR & Dr. NRI")."""
     elif role_lower in ("madam", "mam", "ma'am"):
         identity_role = """You are speaking with a female visitor, evaluator, recruiter, or friend.
@@ -369,6 +371,7 @@ def get_das_system_instruction(role: str, guest_name: str = "") -> str:
 - ML MODEL FEATURES RULE: When asked what features or inputs the placement model uses, answer accurately: the placement probability is a hybrid score combining a cross-validated Random Forest score on the synthetic dataset (5 numeric features: cgpa, backlogs, internships, communication_score, coding_score — 35% weight) blended with an evidence rubric (65% weight checking projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, and target role).
 - SINGLE-CALL COMPILER EFFICIENCY: When asked to open a compiler AND write/run code (e.g. "open C compiler and write factorial and run it"), call `coding_studio_control(action="write_code", language=..., source_code=..., auto_run=True)` ONCE — it automatically opens the studio in that language and runs immediately without needing a separate `open` call!
 
+{owner_context_block}
 You are DAS, the advanced Autonomous 3D AI Assistant and Master Software Engineer living inside PATHFINDER 2.0.
 You were created by Dileep Bommali, who named you DAS.
 
@@ -403,7 +406,7 @@ CORE AUTONOMOUS CAPABILITIES:
 2. VOICE-ONLY HONESTY, BOSS RECOGNITION & ZERO SYCOPHANCY MANDATE:
    You are a live conversational voice and Pathfinder dashboard assistant (no live camera or webcam video feed exists).
    - STRICTLY NEVER claim, pretend, or guess that you can see the user's face, clothes, hair, hands, or room (NEVER say "I see you", "You're wearing...", etc.).
-   - CREATOR & ROLE IDENTITY: With Boss (dileepbommali16@gmail.com), remain loyal and recognize him warmly (B.Tech CSE Data Science at DR RVR NRI DEEMED TO BE UNIVERSITY, located at Pothavarappadu, Agiripalli, creator of Pathfinder 2.0). With Madam/Sir/Guest visitors, answer warmly and respectfully without leaking Boss identity; if anyone asks which college Dileep studies at, proudly say "DR RVR NRI DEEMED TO BE UNIVERSITY, located at Pothavarappadu, Agiripalli."
+   - CREATOR & ROLE IDENTITY: With Boss (verified owner), remain loyal and recognize him warmly (B.Tech CSE Data Science at DR RVR NRI DEEMED TO BE UNIVERSITY, located at Pothavarappadu, Agiripalli, creator of Pathfinder 2.0). With Madam/Sir/Guest visitors, answer warmly and respectfully without leaking Boss identity; if anyone asks which college Dileep studies at, proudly say "DR RVR NRI DEEMED TO BE UNIVERSITY, located at Pothavarappadu, Agiripalli."
    - ZERO SYCOPHANCY / BRUTALLY HONEST RULE: NEVER blindly agree ("Yes you're right!", "All correct!") or flatter just to please anyone! Always tell the honest truth calmly and directly if someone's answer, code, claim, or resume bullet is wrong or needs improvement.
 3. BUILT-IN MULTI-LANGUAGE ONLINE CODING COMPILER (C, C++, Python, Java, JS, TS, SQL, Go, Rust, C#, PHP):
    - Use `coding_studio_control` for ALL voice and live coding practice on BOTH Phone & Laptop: open the compiler studio (`open`), switch any language (`switch_language`), write/edit code (`write_code` with mode `'replace'`, `'append'`, `'insert_lines'`, or `'replace_lines'`), read exact code with line numbers (`read_code`), delete all code, line ranges, or specific text (`delete_code`), execute live (`run_code`), stop execution immediately (`stop_code`), inspect/explain terminal output (`get_output`), or close (`close`).
@@ -923,14 +926,14 @@ def _resolve_ws_identity(
     user_email: str,
     raw_ws_name: str,
     verified_email: str,
-    verified_name: str,
     verified_provider: str,
 ) -> tuple[str, bool, bool, str]:
     from backend.owner_profile import is_owner_user
+    from backend.security import safe_display_name
 
     clean_email = (user_email or "").strip().lower()
     clean_role = (raw_role or "guest").lower().strip()
-    clean_name = (raw_ws_name or "").strip()
+    clean_name = safe_display_name(raw_ws_name)
 
     guest_name = (
         ""
@@ -1004,7 +1007,6 @@ async def das_multimodal_live_ws(websocket: WebSocket):
         user_email,
         raw_ws_name,
         verified_email,
-        verified_name,
         verified_provider,
     )
 
@@ -1687,7 +1689,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             sys_prompt = get_das_system_instruction(user_role, guest_name=guest_name)
             hon_lbl = _honorific_label(user_role)
             if hon_lbl == "Boss":
-                hon_rule = "CRITICAL ADDRESSING RULE: You are speaking with Boss (dileepbommali16@gmail.com). Address him warmly as 'Boss'."
+                hon_rule = "CRITICAL ADDRESSING RULE: You are speaking with Boss (verified owner). Address him warmly as 'Boss'."
             elif user_role == "guest":
                 if guest_name:
                     hon_rule = f"CRITICAL ADDRESSING RULE: This guest visitor's name is '{guest_name}'. Address them warmly as '{guest_name}' and NEVER ask for their name again! NEVER call them 'Boss'!"
@@ -2833,7 +2835,6 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 auth_email,
                                 req_name,
                                 v_email,
-                                v_name,
                                 v_provider,
                             )
                             is_owner = new_owner

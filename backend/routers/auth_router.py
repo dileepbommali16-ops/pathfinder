@@ -22,7 +22,13 @@ from backend.security import (
     log_admin_action,
     check_bot_protection
 )
-from backend.oauth import _active_sessions, verify_signed_session_token, revoke_signed_session_token
+from backend.oauth import (
+    _active_sessions,
+    create_signed_session_token,
+    store_active_session,
+    verify_signed_session_token,
+    revoke_signed_session_token,
+)
 from backend.data_service import get_placement_df
 from backend.database import CREDENTIALS_USER_PREFIX
 from backend.logging_config import logger
@@ -52,12 +58,14 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> UserSession
                 is_authenticated=False
             )
         session.last_active_at = now
+        if hasattr(_active_sessions, "move_to_end"):
+            _active_sessions.move_to_end(token)
         return session
 
     signed_session = verify_signed_session_token(token)
     if signed_session:
         signed_session.last_active_at = now
-        _active_sessions[token] = signed_session
+        store_active_session(token, signed_session)
         return signed_session
 
     return UserSession(
@@ -117,7 +125,7 @@ def login_endpoint(payload: LoginRequest, request: Request):
 
     client_ip = get_client_ip(request)
     session_key = get_session_or_client_key(request, user_hint=payload.email or payload.username)
-    allowed, _ = rate_limiter.check(f"login:{session_key}", max_requests=25, window_seconds=60)
+    allowed, _ = rate_limiter.check(f"login:{session_key}", max_requests=60, window_seconds=60)
     ip_burst_ok, _ = rate_limiter.check(f"login_burst:{client_ip}", max_requests=300, window_seconds=60)
     if not allowed or not ip_burst_ok:
         raise HTTPException(
@@ -130,18 +138,13 @@ def login_endpoint(payload: LoginRequest, request: Request):
         raise HTTPException(status_code=400, detail="Username or email is required")
 
     email = sanitize_user_input(payload.email, max_length=128) if payload.email else (username if "@" in username else f"{username.lower()}@pathfinder.ai")
-    token = secrets.token_hex(24)
     admin_header = request.headers.get("x-admin-key") or request.headers.get("X-Admin-Key") or ""
     configured_key = os.getenv("ADMIN_KEY", "").strip()
-    is_admin = False
-    if configured_key and admin_header:
-        if hmac.compare_digest(admin_header, configured_key):
-            is_admin = True
-    elif not configured_key and os.getenv("ENVIRONMENT", "development") in ("development", "test") and not os.getenv("RENDER") and not os.getenv("VERCEL"):
-        is_admin = (
-            username.lower() in ["admin", "administrator", "faculty_admin", "staff_admin"] or
-            (email and email.lower().startswith("admin@"))
-        )
+    is_admin = bool(
+        configured_key
+        and admin_header
+        and hmac.compare_digest(admin_header, configured_key)
+    )
     role = "admin" if is_admin else "student"
     email_norm = (email or "").strip().lower()
     # This login has no password, so an email alone must never unlock an existing account.
@@ -150,6 +153,12 @@ def login_endpoint(payload: LoginRequest, request: Request):
     # Anyone typing the same email elsewhere gets a different, empty profile.
     # Verified identities (Google/GitHub OAuth) use a separate id space (see oauth._complete_login).
     stable_user_id = _credentials_user_id(email_norm, payload.device_key)
+    token = create_signed_session_token(
+        stable_user_id,
+        username,
+        email,
+        provider="credentials",
+    )
 
     session = UserSession(
         user_id=stable_user_id,
@@ -158,10 +167,11 @@ def login_endpoint(payload: LoginRequest, request: Request):
         role=role,
         auth_provider="credentials",
         is_authenticated=True,
+        is_owner=False,
         token=token,
-        last_active_at=time.time()
+        last_active_at=time.time(),
     )
-    _active_sessions[token] = session
+    store_active_session(token, session)
     return LoginResponse(
         success=True,
         message="Authentication successful",

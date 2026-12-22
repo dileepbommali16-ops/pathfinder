@@ -45,9 +45,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     setMobileMenuOpen(false);
   };
 
-  const isBoss = isOwnerAccount(email);
-  const displayUser = isBoss ? "Dileep" : username || "Student";
-  const displayEmail = isBoss ? "dileepbommali16@gmail.com" : email;
+  const isBoss = isOwnerAccount();
+  const displayUser = username || "Student";
+  const displayEmail = email;
   const rawTabIndex = TABS.findIndex((t) => t.id === activeTab);
   const activeTabMeta = rawTabIndex >= 0 ? TABS[rawTabIndex] : null;
   const activeTabLabel =

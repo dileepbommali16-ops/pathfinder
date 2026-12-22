@@ -258,14 +258,40 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     const fetchSpy = vi.fn().mockResolvedValue(new Response("rate limited", { status: 429 }));
     globalThis.fetch = fetchSpy as any;
 
+    const prevJwtSecret = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = "test-edge-tts-secret-key-for-vitest";
     try {
+      const { createHmac } = await import("node:crypto");
+      const b64u = (str: string) => Buffer.from(str).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      const payloadB64 = b64u(JSON.stringify({
+        uid: "usr_vitest_tts",
+        eml: "student@example.com",
+        prv: "google",
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      }));
+      const sigB64 = createHmac("sha256", process.env.JWT_SECRET).update(`session.${payloadB64}`).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      const signedToken = `pf1.${payloadB64}.${sigB64}`;
+
       const edgeTts = await import(pathToFileURL(path.join(repoRoot, "api/edge-tts.js")).href);
+
+      // Unauthenticated requests must be rejected (Task 1.4)
+      const unauthReq = new Request("https://example.com/api/edge-tts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          origin: "https://example.com",
+        },
+        body: JSON.stringify({ text: "Hello" }),
+      });
+      const unauthResp = await edgeTts.POST(unauthReq);
+      expect(unauthResp.status).toBe(401);
+
       const req = new Request("https://example.com/api/edge-tts", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           origin: "https://example.com",
-          "x-real-ip": "127.0.0.55",
+          Authorization: `Bearer ${signedToken}`,
         },
         body: JSON.stringify({ text: "Hi Boss! What can I do for you?" }),
       });
@@ -279,6 +305,8 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       // Wave 1 must synthesize via Live WebSocket Puck WITHOUT calling unary fetch first
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
+      if (prevJwtSecret === undefined) delete process.env.JWT_SECRET;
+      else process.env.JWT_SECRET = prevJwtSecret;
       (globalThis as any).WebSocket = originalWs;
     }
   });
