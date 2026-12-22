@@ -25,10 +25,6 @@ export function onVoiceStateChange(cb: (speaking: boolean) => void) {
   };
 }
 
-export function getLiveAudioLevel(): number {
-  return speaker.level();
-}
-
 export async function playPuckVoice(text: string): Promise<void> {
   if (!text || !text.trim()) return;
   speaker.say(text.trim());

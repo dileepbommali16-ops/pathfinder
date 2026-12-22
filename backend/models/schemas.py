@@ -232,24 +232,6 @@ class ChatRequest(BaseModel):
     live_frame_base64: Optional[str] = Field(default=None, max_length=1500000)
 
 
-class CohortFilters(BaseModel):
-    year: Optional[int] = Field(default=2026, ge=0, le=2100)
-    branch: Optional[str] = Field(default="All", max_length=50)
-    gender: Optional[str] = Field(default="All", max_length=50)
-    skill: Optional[str] = Field(default="All", max_length=64)
-
-
-class PaginatedCohortResponse(BaseModel):
-    model_config = ConfigDict(populate_by_name=True, extra="allow")
-    page: int = Field(ge=1, default=1)
-    page_size: int = Field(ge=1, le=100, default=25)
-    total_records: int
-    total_pages: int
-    has_next: bool
-    has_prev: bool
-    records: List[Dict[str, Any]]
-
-
 class UserSession(BaseModel):
     user_id: str = "usr_default"
     username: str = "Student"
@@ -273,12 +255,6 @@ class LoginRequest(BaseModel):
     )
 
 
-class WebhookPayload(BaseModel):
-    event: str = Field(..., max_length=64)
-    timestamp: Optional[float] = None
-    data: Dict[str, Any] = Field(default_factory=dict)
-
-
 class LoginResponse(BaseModel):
     success: bool
     message: str
@@ -291,23 +267,6 @@ class OAuthUrlsResponse(BaseModel):
     github_configured: bool
     google_url: Optional[str] = None
     github_url: Optional[str] = None
-
-
-class SkillGapItem(BaseModel):
-    skill: str
-    category: str
-    current_level: float
-    required_level: float
-    priority: str
-    actionable_step: str
-
-
-class SkillGapAnalysis(BaseModel):
-    strengths: List[str]
-    critical_gaps: List[SkillGapItem]
-    priorities: List[str]
-    category_breakdown: Dict[str, float]
-    target_role_fit: float
 
 
 class DefenseEvaluationRequest(BaseModel):

@@ -2135,7 +2135,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                     <ChevronUp className="h-3.5 w-3.5 text-[#A1A1AA]" />
                     <span>DAS AI</span>
                     {agentStage !== "idle" && (
-                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-white/[0.1] border border-white/[0.18] text-[#FAFAFA]">
+                      <span className="px-1.5 py-0.5 rounded-full text-[11px] font-medium bg-white/[0.1] border border-white/[0.18] text-[#FAFAFA]">
                         {agentStage === "speaking" ? "Speaking" : agentStage === "executing" ? "Executing" : "Listening"}
                       </span>
                     )}
@@ -2185,7 +2185,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                           }`}
                       />
                       <span className="font-semibold tracking-wider text-[#FAFAFA]">DAS AI</span>
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-medium border border-white/[0.1] bg-[#141419] text-[#D4D4D8]">
+                      <span className="px-1.5 py-0.5 rounded text-[11px] font-mono font-medium border border-white/[0.1] bg-[#141419] text-[#D4D4D8]">
                         {agentStage === "speaking"
                           ? "SPEAKING"
                           : agentStage === "executing"
@@ -2400,7 +2400,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                         }`}
                     />
                     <span className="font-semibold tracking-wider text-[#FAFAFA]">DAS AI</span>
-                    <span className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[9px] font-mono font-medium border border-white/[0.1] bg-[#141419] text-[#D4D4D8]">
+                    <span className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[11px] font-mono font-medium border border-white/[0.1] bg-[#141419] text-[#D4D4D8]">
                       {agentStage === "speaking"
                         ? "SPEAKING"
                         : agentStage === "executing"
@@ -2637,7 +2637,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                     <ChevronUp className="h-3.5 w-3.5 text-[#A1A1AA]" />
                     <span>DAS AI</span>
                     {micActive && (
-                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-white/[0.08] border border-white/[0.12] text-[#FAFAFA] animate-pulse">
+                      <span className="px-1.5 py-0.5 rounded-full text-[11px] font-medium bg-white/[0.08] border border-white/[0.12] text-[#FAFAFA] animate-pulse">
                         Listening
                       </span>
                     )}

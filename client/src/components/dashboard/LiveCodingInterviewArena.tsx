@@ -1077,7 +1077,7 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
               >
                 <span>{ch.title}</span>
                 {isSolved && (
-                  <span className="rounded border border-white/[0.12] bg-black/50 px-1.5 py-0.5 font-mono text-[9px] text-[#FAFAFA]">
+                  <span className="rounded border border-white/[0.12] bg-black/50 px-1.5 py-0.5 font-mono text-[11px] text-[#FAFAFA]">
                     PASSED
                   </span>
                 )}

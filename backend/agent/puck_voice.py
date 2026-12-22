@@ -120,4 +120,3 @@ def format_audio_packet(pcm_bytes: bytes) -> dict:
         "pcm_base64": base64.b64encode(pcm_bytes).decode("utf-8"),
     }
 
-encode_pcm_24khz = format_audio_packet

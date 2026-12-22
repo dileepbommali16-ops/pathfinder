@@ -264,40 +264,6 @@ validate_pdf_upload = validate_resume_upload
 # 6. ROLE-BASED ACCESS CONTROL (RBAC)
 # ==========================================
 
-def require_role(allowed_roles: list[str]):
-    """
-    FastAPI dependency factory enforcing role-based permissions.
-    Usage: Depends(require_role(["admin"]))
-    """
-    def role_checker(request: Request):
-        auth_header = request.headers.get("Authorization") or request.headers.get("authorization")
-        from backend.oauth import _active_sessions, verify_signed_session_token
-        token = None
-        if auth_header and auth_header.startswith("Bearer "):
-            token = auth_header.split("Bearer ", 1)[-1].strip()
-
-        user = None
-        if token and token in _active_sessions:
-            user = _active_sessions[token]
-        elif token:
-            user = verify_signed_session_token(token)
-
-        if not user or not user.is_authenticated:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Authentication required to perform this action."
-            )
-
-        if user.role not in allowed_roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Forbidden: Action requires role in {allowed_roles}, but current role is '{user.role}'."
-            )
-        return user
-
-    return role_checker
-
-
 # ==========================================
 # 7. OWASP SECURITY HEADERS CONFIGURATION
 # ==========================================
@@ -318,32 +284,6 @@ SECURITY_HEADERS = {
 # ==========================================
 
 import hmac
-
-def verify_webhook_signature(
-    payload_bytes: bytes,
-    signature_header: Optional[str],
-    secret: str,
-    header_prefix: str = "sha256="
-) -> bool:
-    """
-    Verifies incoming webhook payloads against an HMAC SHA-256 signature.
-    Prevents replay attacks, man-in-the-middle forging, and unauthorized triggering.
-    """
-    if not signature_header or not secret:
-        return False
-        
-    sig = signature_header.strip()
-    if header_prefix and sig.startswith(header_prefix):
-        sig = sig[len(header_prefix):]
-        
-    expected_hash = hmac.new(
-        secret.encode("utf-8"),
-        payload_bytes,
-        hashlib.sha256
-    ).hexdigest()
-    
-    return hmac.compare_digest(sig.lower(), expected_hash.lower())
-
 
 # ==========================================
 # 9. BOT PROTECTION & HONEYPOT (Point 11)
@@ -380,14 +320,4 @@ def log_admin_action(admin_identifier: str, action: str, target: str = "", detai
 # ==========================================
 # 11. PRIVATE STORAGE ACCESS VERIFICATION (Point 13)
 # ==========================================
-
-def validate_private_storage_access(user_id: str, resource_owner_id: str, is_admin: bool = False) -> bool:
-    """
-    Enforces tenant privacy on cloud storage objects (resumes, exports).
-    Ensures users can only access their own files unless explicitly an administrator.
-    """
-    if is_admin:
-        return True
-    return user_id == resource_owner_id
-
 

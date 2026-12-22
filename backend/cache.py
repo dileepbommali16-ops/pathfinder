@@ -6,11 +6,8 @@ expensive cohort aggregations, and AI prompt results.
 
 import time
 import threading
-from typing import Any, Dict, Optional, Callable
-from functools import wraps
-import hashlib
+from typing import Any, Dict, Optional
 
-from backend.logging_config import logger
 
 
 class CacheEntry:
@@ -103,31 +100,3 @@ class InMemoryCache:
 cache = InMemoryCache(max_size=2000)
 
 
-def cached(ttl_seconds: float = 300, key_prefix: str = "cache"):
-    """
-    Decorator to cache function return values with a time-to-live.
-    Keys are deterministic hashes of positional and keyword arguments.
-    """
-    def decorator(func: Callable):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            try:
-                # Build deterministic key
-                args_repr = f"{args}_{sorted(kwargs.items())}"
-                key_hash = hashlib.sha256(args_repr.encode()).hexdigest()[:16]
-                cache_key = f"{key_prefix}:{func.__name__}:{key_hash}"
-
-                cached_val = cache.get(cache_key)
-                if cached_val is not None:
-                    return cached_val
-
-                result = func(*args, **kwargs)
-                cache.set(cache_key, result, ttl_seconds=ttl_seconds)
-                return result
-            except Exception as e:
-                # If caching fails for any reason, don't crash execution
-                logger.debug(f"Cache bypass for {func.__name__}: {e}")
-                return func(*args, **kwargs)
-
-        return wrapper
-    return decorator

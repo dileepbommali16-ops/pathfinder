@@ -1,3 +1,4 @@
+import { logDebug } from "@/lib/log";
 import React, { useState, useEffect } from "react";
 import {
   ResponsiveContainer,
@@ -56,6 +57,7 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
     FALLBACK_SKILLS_DATA.baselinePlacementRate || 75.0
   );
   const [selectedSkillName, setSelectedSkillName] = useState<string>("AIML");
+  const [usingOfflineSample, setUsingOfflineSample] = React.useState(false);
   const [mySkills, setMySkills] = useState<string[]>(["Python", "SQL"]);
 
   useEffect(() => {
@@ -69,6 +71,7 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
           const data = await resp.json();
           if (isMounted) {
             setSkillAnalytics(data.skillAnalytics || []);
+            setUsingOfflineSample(false);
             setBaselineRate(data.baselinePlacementRate || 75.0);
             if (data.skillAnalytics && data.skillAnalytics.length > 0) {
               setSelectedSkillName(data.skillAnalytics[0].skill);
@@ -76,7 +79,8 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
           }
         }
       } catch (err) {
-        console.warn("Skill analytics API warning:", err);
+        logDebug("SkillIntelligence:fetch", err);
+        if (isMounted) setUsingOfflineSample(true);
       }
     };
     void fetchSkills();
@@ -96,6 +100,11 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
 
   return (
     <div className="space-y-8">
+      {usingOfflineSample && (
+        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
+          Showing offline sample data — live backend data temporarily unavailable.
+        </div>
+      )}
       {/* Top Banner */}
       <div className="rounded-2xl border border-[#242429] bg-[#09090B]/68 p-6 backdrop-blur-[2px] sm:p-8">
         <div className="flex flex-col justify-between gap-4 border-b border-[#1F1F23] pb-5 md:flex-row md:items-center">

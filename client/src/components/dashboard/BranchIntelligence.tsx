@@ -1,3 +1,4 @@
+import { logDebug } from "@/lib/log";
 import React, { useState, useEffect } from "react";
 import {
   ResponsiveContainer,
@@ -54,6 +55,7 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
     FALLBACK_BRANCHES as unknown as BranchData[]
   );
   const [activeCode, setActiveCode] = useState<string>(currentBranch || "CSE");
+  const [usingOfflineSample, setUsingOfflineSample] = React.useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -64,10 +66,12 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
           const data = await resp.json();
           if (isMounted && data.branches && data.branches.length > 0) {
             setBranches(data.branches);
+            setUsingOfflineSample(false);
           }
         }
       } catch (err) {
-        console.warn("Branch intelligence API warning:", err);
+        logDebug("BranchIntelligence:fetch", err);
+        if (isMounted) setUsingOfflineSample(true);
       }
     };
     void fetchBranches();
@@ -88,6 +92,11 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
 
   return (
     <div className="space-y-8">
+      {usingOfflineSample && (
+        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
+          Showing offline sample data — live backend data temporarily unavailable.
+        </div>
+      )}
       {/* Top Banner & Branch Pills */}
       <div className="rounded-2xl border border-[#242429] bg-[#09090B]/68 p-6 backdrop-blur-[2px] sm:p-8">
         <div className="flex flex-col justify-between gap-4 border-b border-[#1F1F23] pb-5 md:flex-row md:items-center">

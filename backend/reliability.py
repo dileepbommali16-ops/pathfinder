@@ -5,10 +5,8 @@ when communicating with external services (e.g., Google Gemini AI, OAuth provide
 """
 
 import time
-import asyncio
 from enum import Enum
-from typing import Callable, Any, Optional, Dict
-from functools import wraps
+from typing import Any, Dict
 
 from backend.logging_config import logger
 
@@ -109,55 +107,13 @@ class CircuitBreaker:
 
 # Global breakers for external dependencies
 gemini_circuit_breaker = CircuitBreaker("GoogleGeminiAPI", failure_threshold=4, recovery_timeout=45.0)
-oauth_circuit_breaker = CircuitBreaker("OAuthProviders", failure_threshold=5, recovery_timeout=30.0)
 
 
-def retry_with_backoff(
-    retries: int = 3,
-    initial_delay: float = 0.5,
-    backoff_factor: float = 2.0,
-    exceptions: tuple = (Exception,)
-):
-    """Decorator for exponential backoff retries on transient errors."""
-    def decorator(func: Callable):
-        @wraps(func)
-        def sync_wrapper(*args, **kwargs):
-            delay = initial_delay
-            last_exc: Optional[BaseException] = None
-            for attempt in range(1, retries + 1):
-                try:
-                    return func(*args, **kwargs)
-                except exceptions as e:
-                    last_exc = e
-                    if attempt == retries:
-                        break
-                    logger.warning(f"Retry {attempt}/{retries} for {func.__name__} after error: {e}. Waiting {delay:.2f}s")
-                    time.sleep(delay)
-                    delay *= backoff_factor
-            if last_exc is not None:
-                raise last_exc
-            raise RuntimeError(f"Retry execution failed for {func.__name__}")
-
-        @wraps(func)
-        async def async_wrapper(*args, **kwargs):
-            delay = initial_delay
-            last_exc: Optional[BaseException] = None
-            for attempt in range(1, retries + 1):
-                try:
-                    return await func(*args, **kwargs)
-                except exceptions as e:
-                    last_exc = e
-                    if attempt == retries:
-                        break
-                    logger.warning(f"Async retry {attempt}/{retries} for {func.__name__} after error: {e}. Waiting {delay:.2f}s")
-                    await asyncio.sleep(delay)
-                    delay *= backoff_factor
-            if last_exc is not None:
-                raise last_exc
-            raise RuntimeError(f"Async retry execution failed for {func.__name__}")
-
-        if asyncio.iscoroutinefunction(func):
-            return async_wrapper
-        return sync_wrapper
-
-    return decorator
+def is_geo_blocked_error(err_text: str) -> bool:
+    """Returns True when an upstream Gemini/API error indicates regional geo-blocking."""
+    low = (err_text or "").lower()
+    return (
+        "location is not supported" in low
+        or "failed_precondition" in low
+        or ("1007" in low and "location" in low)
+    )

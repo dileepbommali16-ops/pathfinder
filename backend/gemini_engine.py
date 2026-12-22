@@ -531,9 +531,7 @@ def get_detailed_project_context(
     return ""
 
 
-def _is_region_geo_blocked_error(text: str) -> bool:
-    low = (text or "").lower()
-    return "location is not supported" in low or "failed_precondition" in low
+from backend.reliability import is_geo_blocked_error as _is_region_geo_blocked_error
 
 
 def _resolve_edge_gemini_relay_url() -> str:
@@ -2100,34 +2098,3 @@ def generate_strict_json_evaluation(
 
 
 # Career mentor agent entrypoint
-career_agent = chat_with_mentor
-hackathon_career_agent = chat_with_mentor
-
-def generate_dashboard_insight(prompt: str) -> str:
-    """
-    Dashboard text insight generator using the official Google GenAI Client.
-    """
-    api_key = _resolve_gemini_api_key()
-    if not api_key:
-        return "GEMINI_API_KEY is not configured."
-    client = get_gemini_client() or genai.Client(api_key=api_key)
-    try:
-        if hasattr(client, "interactions") and hasattr(client.interactions, "create"):
-            interaction = client.interactions.create(
-                model="gemini-3-flash-preview",
-                input=prompt
-            )
-            return interaction.output_text
-    except Exception:
-        pass
-
-    try:
-        response = client.models.generate_content(
-            model=os.getenv("GEMINI_MODEL", "gemini-3-flash-preview"),
-            contents=prompt
-        )
-        return response.text or ""
-    except Exception as exc:
-        return f"Insight generation error: {exc}"
-
-

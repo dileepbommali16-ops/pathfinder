@@ -89,6 +89,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
   const [showDemoModal, setShowDemoModal] = useState(false);
   const [previewSlideId, setPreviewSlideId] = useState<string>(WORKSPACE_SLIDES[0].id);
   const modalVideoRef = useRef<HTMLVideoElement | null>(null);
+  const modalCloseBtnRef = useRef<HTMLButtonElement | null>(null);
 
   // Wake the cloud backend early while the visitor explores the landing page
   useEffect(() => {
@@ -105,6 +106,8 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
 
   useEffect(() => {
     if (!showDemoModal) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
+    modalCloseBtnRef.current?.focus();
     const video = modalVideoRef.current;
     if (video) {
       video.currentTime = 0;
@@ -117,7 +120,10 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      prevFocused?.focus?.();
+    };
   }, [showDemoModal]);
 
   const activeSlide =
@@ -641,6 +647,9 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
             onClick={() => setShowDemoModal(false)}
           >
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="demo-walkthrough-title"
               initial={{ opacity: 0, scale: 0.97, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 8 }}
@@ -651,14 +660,15 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
               <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
                 <div className="flex items-center gap-3">
                   <PathfinderLogo size={24} variant="monochrome" />
-                  <span className="text-sm font-medium text-[#FAFAFA]">
+                  <h2 id="demo-walkthrough-title" className="text-sm font-medium text-[#FAFAFA]">
                     Pathfinder 2.0 — Product Walkthrough
-                  </span>
+                  </h2>
                   <span className="hidden rounded border border-white/[0.1] bg-[#141418] px-2 py-0.5 font-mono text-[10px] text-[#A1A1AA] sm:inline-block">
                     Puck Voice
                   </span>
                 </div>
                 <button
+                  ref={modalCloseBtnRef}
                   type="button"
                   aria-label="Close video preview"
                   onClick={() => setShowDemoModal(false)}

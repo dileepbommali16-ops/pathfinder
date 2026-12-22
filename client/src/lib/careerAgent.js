@@ -1,12 +1,5 @@
 /**
- * DAS AI - Unified RAG Semantic Search & Fast DAS Intelligence Engine
- *
- * TASK 1 (RAG Refactor):
- * - Indexes all 28 Flagship Project Blueprints + 972-Record Synthetic Placement Dataset (generated to demonstrate the pipeline)
- *   into 384-dimensional L2-normalized semantic vectors compatible with Supabase pgvector
- *   (`pathfinder_knowledge_embeddings` / `match_pathfinder_knowledge` RPC).
- * - Performs semantic search FIRST and injects ONLY the Top 3 results into the Gemini Live prompt.
- * - Strictly enforces a compact System Prompt < 2,000 tokens (~420 tokens).
+ * DAS AI — Local 384-D semantic search and offline career coaching helper.
  */
 
 import {
@@ -14,7 +7,7 @@ import {
   findBestMatchingBlueprint,
   buildProjectExecutionSteps,
 } from "@/data/projectCatalog";
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from "./supabaseClient";
 import { geminiLive } from "@/agent/geminiLive";
 import {
   getUserRole,
@@ -66,7 +59,7 @@ export const DAS_TOOLS = [
 ];
 
 /**
- * 1. Query ni embed chey with Voyage AI & Top 3 blueprints fetch from Supabase
+ * Retrieve top-3 local semantic context matches for a query
  */
 export async function getRelevantContext(query) {
   const fallback = semanticSearchSync(query, {}, 3);
@@ -310,17 +303,6 @@ export function semanticSearchSync(query = "", profile = {}, topK = 3) {
 }
 
 /**
- * Async Semantic Search: Queries Supabase `match_pathfinder_knowledge` pgvector RPC first
- * (when VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY are configured), and falls back in <2ms
- * to the local 384-D vector index of the 28 blueprints + 972 placement records.
- * Returns strictly Top 3 results.
- */
-export async function semanticSearchPathfinderRAG(query = "", profile = {}, topK = 3) {
-  // Instant <1ms local 384-D vector search across all 28 blueprints + 972 placement records
-  return semanticSearchSync(query, profile, topK);
-}
-
-/**
  * Builds the optimized Gemini Live System Prompt with ONLY the Top 3 semantic RAG matches injected.
  * Guaranteed to be strictly < 2,000 tokens (typically ~380-480 tokens).
  */
@@ -394,7 +376,6 @@ WEBSITE CONTROLLING ACTIONS:
   return prompt;
 }
 
-export const buildRagGroqSystemPrompt = buildRagGeminiSystemPrompt;
 
 export const getCareerAgentResponse = (
   message = "",

@@ -205,7 +205,6 @@ def revoke_signed_session_token(token: Optional[str]) -> None:
 # ORIGIN / URL RESOLUTION
 # -----------------------------------------------------------------------------
 
-_LOCAL_HOSTS = ()
 _DEFAULT_DEPLOYED_FRONTEND = "https://pathfinder-client-fzom.vercel.app"
 
 
@@ -220,10 +219,6 @@ def _clean_origin_url(raw_url: Optional[str]) -> str:
     if url.startswith("http://"):
         url = "https://" + url[len("http://"):]
     return url.rstrip("/")
-
-
-def _is_local_url(url: str) -> bool:
-    return False
 
 
 def get_allowed_frontend_origins() -> List[str]:

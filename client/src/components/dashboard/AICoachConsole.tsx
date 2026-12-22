@@ -35,6 +35,7 @@ import {
 import { Streamdown } from "streamdown";
 import { StudentProfileState } from "@/types/profile";
 import { API_BASE } from "@/lib/apiClient";
+import { logDebug } from "@/lib/log";
 import { Avatar3D } from "@/agent/Avatar3D";
 import { speaker } from "@/agent/audioIO";
 import { geminiLive } from "@/agent/geminiLive";
@@ -636,7 +637,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
 
     // Reject echo of previous assistant message
     if (isAssistantEcho(trimmed, lastAssistantReplyRef.current)) {
-      console.log("[VoiceAgent] Ignored query matching assistant reply (echo):", trimmed);
+      logDebug("VoiceAgent", { event: "ignored-echo", trimmed });
       return;
     }
 
@@ -758,7 +759,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
 
         // Echo rejection: reject if transcript is echo of assistant reply
         if (isAssistantEcho(cleaned, lastAssistantReplyRef.current)) {
-          console.log("[VoiceAgent] Mic heard assistant echo, ignored");
+          logDebug("VoiceAgent", "mic-echo-ignored");
           return;
         }
 
@@ -803,19 +804,19 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
           // 1. Debounce rapid duplicate sends (< 1500ms)
           const now = Date.now();
           if (now - lastSentTimeRef.current < 1500) {
-            console.log("[VoiceAgent] Debounced rapid duplicate send:", finalQuery);
+            logDebug("VoiceAgent", { event: "debounced-duplicate", finalQuery });
             return;
           }
 
           // 2. Reject repeated transcript
           if (finalQuery.toLowerCase() === lastSentTranscriptRef.current.toLowerCase()) {
-            console.log("[VoiceAgent] Ignored repeated transcript:", finalQuery);
+            logDebug("VoiceAgent", { event: "ignored-repeat", finalQuery });
             return;
           }
 
           // 3. Reject echo of assistant answer
           if (isAssistantEcho(finalQuery, lastAssistantReplyRef.current)) {
-            console.log("[VoiceAgent] Ignored echo of assistant reply:", finalQuery);
+            logDebug("VoiceAgent", { event: "ignored-reply-echo", finalQuery });
             return;
           }
 
@@ -1104,6 +1105,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
           </div>
           <button
             type="button"
+            aria-label="Close speaker notice"
             onClick={() => setSpeakerTestMsg(null)}
             className="text-[#D4D4D8] hover:text-white font-bold ml-2 cursor-pointer"
           >
@@ -1121,6 +1123,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
           </div>
           <button
             type="button"
+            aria-label="Close voice warning"
             onClick={() => setVoiceError(null)}
             className="text-[#D4D4D8] hover:text-white font-bold ml-2"
           >
@@ -1328,6 +1331,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
             <input
               id="chat-console-input"
               name="chatConsoleInput"
+              aria-label="Message DAS"
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -1348,6 +1352,8 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
             <button
               id="chat-console-mic"
               type="button"
+              aria-label={voiceStatus === "listening" ? "Stop voice input" : "Start voice input"}
+              aria-pressed={voiceStatus === "listening"}
               onClick={() => {
                 unlockAudio();
                 toggleListening();
@@ -1366,6 +1372,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
             <button
               id="chat-console-send"
               type="submit"
+              aria-label="Send message"
               disabled={!input.trim() || isLoading}
               className="absolute right-2.5 flex h-8 w-8 items-center justify-center rounded-xl bg-white text-zinc-950 transition-all hover:bg-zinc-200 active:scale-95 disabled:opacity-40 shadow-sm cursor-pointer"
               title="Send text message"

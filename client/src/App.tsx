@@ -6,7 +6,6 @@ import BlueprintDetail from "./pages/BlueprintDetail";
 import AtsResumeStudio from "./pages/AtsResumeStudio";
 import MockInterview from "./pages/MockInterview";
 import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 
@@ -14,7 +13,6 @@ export default function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light">
-        <TooltipProvider>
           <Toaster />
           <BrowserRouter>
             <AgentLayout>
@@ -30,7 +28,6 @@ export default function App() {
               </Routes>
             </AgentLayout>
           </BrowserRouter>
-        </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

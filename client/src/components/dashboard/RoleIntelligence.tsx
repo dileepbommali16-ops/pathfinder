@@ -1,3 +1,4 @@
+import { logDebug } from "@/lib/log";
 import React, { useState, useEffect } from "react";
 import { StudentProfileState } from "./ProfileEvaluator";
 
@@ -319,6 +320,7 @@ export const RoleIntelligence: React.FC<RoleIntelligenceProps> = ({
 }) => {
   const [roles, setRoles] = useState<RoleBlueprint[]>(ROLES_DATA);
   const [selectedRoleId, setSelectedRoleId] = useState<string>("sde");
+  const [usingOfflineSample, setUsingOfflineSample] = React.useState(false);
 
   useEffect(() => {
     if (!apiBase) return;
@@ -328,9 +330,13 @@ export const RoleIntelligence: React.FC<RoleIntelligenceProps> = ({
       .then((data) => {
         if (isMounted && data && Array.isArray(data) && data.length > 0) {
           setRoles(data);
+            setUsingOfflineSample(false);
         }
       })
-      .catch((err) => console.warn("Roles API fetch warning:", err));
+      .catch((err) => {
+        logDebug("RoleIntelligence:fetch", err);
+        if (isMounted) setUsingOfflineSample(true);
+      });
     return () => {
       isMounted = false;
     };
@@ -407,6 +413,11 @@ export const RoleIntelligence: React.FC<RoleIntelligenceProps> = ({
 
   return (
     <div className="space-y-8">
+      {usingOfflineSample && (
+        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
+          Showing offline sample data — live backend data temporarily unavailable.
+        </div>
+      )}
       {/* Top Banner */}
       <div className="rounded-2xl border border-[#242429] bg-[#09090B]/68 p-6 backdrop-blur-[2px] sm:p-8">
         <div className="flex flex-col justify-between gap-4 border-b border-[#1F1F23] pb-5 sm:flex-row sm:items-center">

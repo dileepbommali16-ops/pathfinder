@@ -312,7 +312,7 @@ export const ResumeStudio: React.FC<ResumeStudioProps> = ({
                 <span className="font-mono text-2xl font-semibold leading-none text-[#FAFAFA] tabular-nums">
                   {feedback.score}
                 </span>
-                <span className="mt-1 font-mono text-[9px] text-[#8A8A92] tabular-nums">/100</span>
+                <span className="mt-1 font-mono text-[11px] text-[#8A8A92] tabular-nums">/100</span>
               </div>
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">

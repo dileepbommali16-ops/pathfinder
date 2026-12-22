@@ -726,12 +726,7 @@ def _fallback_attempt_timeout(deadline: float, per_call_cap: float) -> float:
 _GLOBAL_UNAVAILABLE_LIVE_MODELS: dict[str, float] = {}
 
 
-def _is_geo_blocked_err(err_lower: str) -> bool:
-    return (
-        "location is not supported" in err_lower
-        or "failed_precondition" in err_lower
-        or ("1007" in err_lower and "location" in err_lower)
-    )
+from backend.reliability import is_geo_blocked_error as _is_geo_blocked_err
 
 
 async def _lookup_factual_info_async(query: str) -> dict:

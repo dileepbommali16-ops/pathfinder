@@ -24,11 +24,6 @@ export const GEMINI_LIVE_CONFIG = {
   supportedLanguages: ["te-IN", "en-IN", "hi-IN"],
 };
 
-export function formatQuickCommand(commandText: string, role: "boss" | "sir"): string {
-  const prefix = role === "boss" ? "[User: Boss Dileep]" : "[User: Evaluator Sir]";
-  return `${prefix} ${commandText}`;
-}
-
 export interface GeminiLiveCallbacks {
   onAudioChunk?: (base64Pcm24k: string) => void;
   onInterrupted?: () => void;

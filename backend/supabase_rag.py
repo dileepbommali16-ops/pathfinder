@@ -312,11 +312,6 @@ async def semantic_search_rag(
     return results
 
 
-def estimate_tokens(text: str) -> int:
-    """Roughly 4 characters per token for English/code prompts."""
-    return max(1, math.ceil(len(text or "") / 4))
-
-
 async def build_rag_system_prompt(
     query: str,
     role: str = "owner",

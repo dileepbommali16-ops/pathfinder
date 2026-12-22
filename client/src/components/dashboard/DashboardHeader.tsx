@@ -129,11 +129,11 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             <div className="flex items-center gap-2 leading-none">
               <span className="text-xs font-medium text-[#FAFAFA]">{displayUser}</span>
               {isBoss ? (
-                <span className="rounded border border-white/[0.16] bg-[#1C1C22] px-1.5 py-0.5 font-mono text-[9px] font-medium text-[#FAFAFA]">
+                <span className="rounded border border-white/[0.16] bg-[#1C1C22] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#FAFAFA]">
                   OWNER
                 </span>
               ) : userRole === "admin" ? (
-                <span className="rounded border border-white/[0.14] bg-[#18181D] px-1.5 py-0.5 font-mono text-[9px] font-medium text-[#D4D4D8]">
+                <span className="rounded border border-white/[0.14] bg-[#18181D] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#D4D4D8]">
                   ADMIN
                 </span>
               ) : null}
@@ -256,7 +256,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   <span className="text-xs font-medium">Profile &amp; Settings ({displayUser})</span>
                 </div>
                 {isBoss && (
-                  <span className="rounded border border-white/[0.16] bg-[#1C1C22] px-1.5 py-0.5 font-mono text-[9px] font-medium text-[#FAFAFA]">
+                  <span className="rounded border border-white/[0.16] bg-[#1C1C22] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#FAFAFA]">
                     OWNER
                   </span>
                 )}

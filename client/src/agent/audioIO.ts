@@ -1,3 +1,4 @@
+import { logDebug } from "@/lib/log";
 /**
  * audioIO.ts - Unified Gemini Puck Voice Audio I/O & 3D Lip-Sync Analyser
  * - Gapless sample-accurate 24kHz PCM playback for Gemini Live native Puck audio chunks (`playAudioChunk`).
@@ -1896,7 +1897,7 @@ class AudioEngine {
               options?.onPlaybackStart
             );
             if (played) {
-              console.info("[DAS Puck TTS] playback started", {
+              logDebug("DAS Puck TTS:playback-started", {
                 route: routeName,
                 durationMs: Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - routeStartedAt),
                 sampleRate: sr,

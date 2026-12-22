@@ -237,17 +237,6 @@ def get_branch_by_code(code: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def get_skills_by_branch(branch: str) -> List[Dict[str, Any]]:
-    """Retrieves top skills aligned to a branch's curriculum and recruiters."""
-    branch_info = get_branch_by_code(branch)
-    all_skills = get_skills()
-    if not branch_info:
-        return all_skills[:6]
-    recommended = set(s.lower() for s in branch_info.get("topRecommendedSkills", []))
-    matched = [s for s in all_skills if s.get("name", "").lower() in recommended or any(rec in s.get("name", "").lower() for rec in recommended)]
-    return matched if matched else all_skills[:6]
-
-
 # ============================================================================
 # 3. HIGH PERFORMANCE QUERY & AGGREGATION FUNCTIONS
 # ============================================================================
@@ -604,7 +593,7 @@ def execute_data_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, An
         if cache_key in _cached_tool_aggregates:
             return dict(_cached_tool_aggregates[cache_key])
     except Exception:
-        pass
+        logger.exception("[DataService] Cache warm-up failed")
 
     result = _execute_data_tool_internal(tool_name, arguments)
     if cache_key and isinstance(result, dict) and "error" not in result:
@@ -819,48 +808,7 @@ def warm_up_data_caches():
         for b in ["CSE", "AIML", "IT", "ECE", "MECH"]:
             get_cohort_analytics_data(year=2026, branch=b, gender="All", skill="All")
     except Exception:
-        pass
+        logger.exception("[DataService] Cache warm-up failed")
 
 
-class DataService:
-    """Unified service interface exposing typed schemas, dataframes, and tools."""
-
-    @staticmethod
-    def get_records_dataframe(force_reload: bool = False) -> pd.DataFrame:
-        return get_placement_df(force_reload=force_reload)
-
-    @staticmethod
-    def get_branch_profiles(force_reload: bool = False) -> List[BranchProfile]:
-        raw = get_branches(force_reload=force_reload)
-        return [BranchProfile(**b) if isinstance(b, dict) else b for b in raw]
-
-    @staticmethod
-    def get_skill_benchmarks(force_reload: bool = False) -> List[SkillBenchmark]:
-        raw = get_skills(force_reload=force_reload)
-        return [SkillBenchmark(**s) if isinstance(s, dict) else s for s in raw]
-
-    @staticmethod
-    def get_role_blueprints(force_reload: bool = False) -> List[RoleBlueprint]:
-        raw = get_roles(force_reload=force_reload)
-        return [RoleBlueprint(**r) if isinstance(r, dict) else r for r in raw]
-
-    @staticmethod
-    def get_project_blueprints(force_reload: bool = False) -> List[ProjectBlueprint]:
-        raw = get_projects(force_reload=force_reload)
-        return [ProjectBlueprint(**p) if isinstance(p, dict) else p for p in raw]
-
-    @staticmethod
-    def get_cohort_summary(year=2026, branch="All", gender="All", skill="All") -> Dict[str, Any]:
-        return get_cohort_analytics_data(year=year, branch=branch, gender=gender, skill=skill)
-
-    @staticmethod
-    def get_cohort_benchmark(branch: str, cgpa: float) -> Dict[str, Any]:
-        return compute_cohort_benchmark(branch=branch, cgpa=cgpa)
-
-    @staticmethod
-    def execute_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
-        return execute_data_tool(tool_name, arguments)
-
-
-data_service = DataService()
 

@@ -483,7 +483,7 @@ def predict_placement(
         )
         raw_rf_chance = model.predict_proba(input_df)[0][1] * 100.0
     except Exception as exc:
-        print(f"[ML Engine] Prediction warning: {exc}, using calibrated fallback formula")
+        logger.warning("[ML Engine] Prediction warning: %s, using calibrated fallback formula", exc)
         raw_rf_chance = evidence_score
         is_estimated = True
 

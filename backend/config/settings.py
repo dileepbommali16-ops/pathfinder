@@ -35,14 +35,10 @@ class Settings:
 
         # Database settings
         self.database_path: Path = Path(os.getenv("DATABASE_PATH", str(self.data_dir / "pathfinder_production.db")))
-        self.database_url: Optional[str] = os.getenv("DATABASE_URL")
-        self.mysql_url: Optional[str] = os.getenv("MYSQL_URL")
-        self.mongodb_uri: Optional[str] = os.getenv("MONGODB_URI") or os.getenv("MONGO_URL")
 
         # Security & Authentication
         self.jwt_secret: str = os.getenv("JWT_SECRET") or secrets.token_hex(32)
         self.jwt_algorithm: str = os.getenv("JWT_ALGORITHM", "HS256")
-        self.jwt_expire_minutes: int = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))  # 24 hours
 
         # OAuth Provider Credentials
         self.google_client_id: Optional[str] = os.getenv("GOOGLE_CLIENT_ID")

@@ -2,7 +2,7 @@ from io import BytesIO
 from typing import Dict, Any, Optional
 import pandas as pd
 
-from backend.models import ResumeFeedback
+from backend.logging_config import logger
 
 
 import zipfile
@@ -21,7 +21,7 @@ def extract_text_from_pdf(pdf_bytes: bytes) -> str:
                 extracted.append(text)
         return "\n".join(extracted).strip()
     except Exception as exc:
-        print(f"[PDF Engine] Text extraction error: {exc}")
+        logger.warning("[PDF Engine] Text extraction error: %s", exc)
         return ""
 
 
@@ -35,7 +35,7 @@ def extract_text_from_docx(docx_bytes: bytes) -> str:
             # Zip-bomb guard: a few KB of compressed data can expand to gigabytes
             info = docx_zip.getinfo("word/document.xml")
             if info.file_size > MAX_DOCX_XML_BYTES:
-                print(f"[DOCX Engine] document.xml too large ({info.file_size} bytes), skipped")
+                logger.warning("[DOCX Engine] document.xml too large (%d bytes), skipped", info.file_size)
                 return ""
             with docx_zip.open(info) as fh:
                 xml_content = fh.read(MAX_DOCX_XML_BYTES + 1)
@@ -46,7 +46,7 @@ def extract_text_from_docx(docx_bytes: bytes) -> str:
             texts = [node.text for node in tree.iter() if (node.tag == "t" or node.tag.endswith("}t")) and node.text]
             return " ".join(texts).strip()
     except Exception as exc:
-        print(f"[DOCX Engine] Text extraction error: {exc}")
+        logger.warning("[DOCX Engine] Text extraction error: %s", exc)
         return ""
 
 
@@ -180,68 +180,3 @@ def generate_analytics_pdf(
     return output.getvalue()
 
 
-def generate_resume_pdf(feedback: ResumeFeedback) -> bytes:
-    from reportlab.lib import colors
-    from reportlab.lib.pagesizes import letter
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
-
-    output = BytesIO()
-    doc = SimpleDocTemplate(
-        output,
-        pagesize=letter,
-        rightMargin=40,
-        leftMargin=40,
-        topMargin=40,
-        bottomMargin=40
-    )
-    styles = getSampleStyleSheet()
-
-    title_style = ParagraphStyle(
-        "ResumeTitle",
-        parent=styles["Title"],
-        fontSize=20,
-        leading=24,
-        textColor=colors.HexColor("#0a0a0c")
-    )
-    score_style = ParagraphStyle(
-        "ScoreHeader",
-        parent=styles["Heading2"],
-        fontSize=14,
-        leading=18,
-        textColor=colors.HexColor("#ff3b5c") if feedback.score >= 70 else colors.HexColor("#c7c7cf")
-    )
-    section_style = ParagraphStyle(
-        "SecHeader",
-        parent=styles["Heading3"],
-        fontSize=11,
-        leading=15,
-        textColor=colors.HexColor("#16161a")
-    )
-
-    from xml.sax.saxutils import escape as _xml_escape
-    story = [
-        Paragraph("Pathfinder AI · ATS Resume Intelligence Report", title_style),
-        Spacer(1, 8),
-        Paragraph(f"<b>Overall Readiness Score: {feedback.score} / 100</b>", score_style),
-        Spacer(1, 4),
-        Paragraph(f"<b>Verdict:</b> {_xml_escape(str(feedback.verdict))}", styles["Normal"]),
-        Spacer(1, 12),
-    ]
-
-    sections = [
-        ("Key Candidate Strengths", feedback.strengths),
-        ("Critical Skill & Experience Gaps", feedback.improvements),
-        ("Recommended ATS Keywords to Incorporate", feedback.ats_keywords),
-        ("Structural & Formatting Improvements", feedback.formatting_tips)
-    ]
-
-    for title, items in sections:
-        story.append(Paragraph(title, section_style))
-        story.append(Spacer(1, 4))
-        for item in items:
-            story.append(Paragraph(f"• {_xml_escape(str(item))}", styles["Normal"]))
-        story.append(Spacer(1, 10))
-
-    doc.build(story)
-    return output.getvalue()

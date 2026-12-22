@@ -1,3 +1,4 @@
+import { logDebug } from "@/lib/log";
 import React from "react";
 import { SpotlightSurface } from "@/components/ui/TitaniumPrimitives";
 
@@ -32,6 +33,7 @@ export const SkillGapSection: React.FC<SkillGapSectionProps> = ({
   onAskCoach,
 }) => {
   const [skillsList, setSkillsList] = React.useState(DEFAULT_RECOMMENDED_SKILLS);
+  const [usingOfflineSample, setUsingOfflineSample] = React.useState(false);
 
   React.useEffect(() => {
     if (!apiBase) return;
@@ -41,9 +43,13 @@ export const SkillGapSection: React.FC<SkillGapSectionProps> = ({
       .then((data) => {
         if (isMounted && data && data.canonicalBenchmarks && data.canonicalBenchmarks.length > 0) {
           setSkillsList(data.canonicalBenchmarks);
+            setUsingOfflineSample(false);
         }
       })
-      .catch((err) => console.warn("Skill gap fetch warning:", err));
+      .catch((err) => {
+        logDebug("SkillGapSection:fetch", err);
+        if (isMounted) setUsingOfflineSample(true);
+      });
     return () => {
       isMounted = false;
     };
@@ -71,6 +77,11 @@ export const SkillGapSection: React.FC<SkillGapSectionProps> = ({
 
   return (
     <div className="grid gap-8 lg:grid-cols-12 lg:gap-10">
+      {usingOfflineSample && (
+        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
+          Showing offline sample data — live backend data temporarily unavailable.
+        </div>
+      )}
       {/* Left 6 cols: 5-Dimension Competency Telemetry */}
       <SpotlightSurface className="min-w-0 rounded-2xl p-8 sm:p-10 lg:col-span-6">
         <div className="flex items-center justify-between gap-3">

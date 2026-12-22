@@ -22,7 +22,6 @@ export default defineConfig(({ mode }: { mode: string }) => {
     resolve: {
       alias: {
         "@": path.resolve(rootDir, "./client/src"),
-        "@supabase/supabase-js": path.resolve(rootDir, "./client/src/lib/supabaseClient.ts"),
       },
       dedupe: ["three", "react", "react-dom"],
     },
@@ -66,7 +65,7 @@ export default defineConfig(({ mode }: { mode: string }) => {
               if (id.includes("recharts") || id.includes("d3-")) {
                 return "vendor-charts";
               }
-              if (id.includes("lucide-react") || id.includes("framer-motion") || id.includes("gsap") || id.includes("@radix-ui")) {
+              if (id.includes("lucide-react") || id.includes("framer-motion") || id.includes("@radix-ui")) {
                 return "vendor-ui";
               }
               if (id.includes("react-router-dom") || id.includes("react") || id.includes("react-dom")) {

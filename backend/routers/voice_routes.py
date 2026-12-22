@@ -30,12 +30,7 @@ _UNARY_TTS_GEO_BLOCKED_UNTIL: float = 0.0
 _LIVE_MODEL_UNAVAILABLE_UNTIL: Dict[str, float] = {}
 
 
-def _is_geo_blocked_error(err_lower: str) -> bool:
-    return (
-        "location is not supported" in err_lower
-        or "failed_precondition" in err_lower
-        or ("1007" in err_lower and "location" in err_lower)
-    )
+from backend.reliability import is_geo_blocked_error as _is_geo_blocked_error
 
 STANDARD_GREETING_PHRASES = (
     "Hi Boss! What can I do for you?",

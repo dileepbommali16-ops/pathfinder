@@ -1,6 +1,8 @@
 import { cn } from "@/lib/utils";
+import { ARENA_STORAGE_PREFIX } from "@/lib/arenaSession";
+import { logError } from "@/lib/log";
 import { AlertTriangle, RotateCcw } from "lucide-react";
-import { Component, ReactNode } from "react";
+import { Component, ErrorInfo, ReactNode } from "react";
 
 interface Props {
   children: ReactNode;
@@ -11,6 +13,8 @@ interface State {
   error: Error | null;
 }
 
+const CHUNK_RETRY_KEY = "pathfinder_chunk_err_retry";
+
 class ErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props);
@@ -18,19 +22,40 @@ class ErrorBoundary extends Component<Props, State> {
   }
 
   static getDerivedStateFromError(error: Error): State {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    logError("ErrorBoundary", { message: error.message, stack: error.stack, componentStack: info.componentStack });
     if (
       typeof window !== "undefined" &&
       (error.message?.includes("Failed to fetch dynamically imported module") ||
-       error.message?.includes("Loading chunk"))
+        error.message?.includes("Loading chunk"))
     ) {
-      const retryKey = "pathfinder_chunk_err_retry";
-      if (!sessionStorage.getItem(retryKey)) {
-        sessionStorage.setItem(retryKey, Date.now().toString());
+      if (!sessionStorage.getItem(CHUNK_RETRY_KEY)) {
+        sessionStorage.setItem(CHUNK_RETRY_KEY, Date.now().toString());
         window.location.reload();
       }
     }
-    return { hasError: true, error };
   }
+
+  private handleReload = () => {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i += 1) {
+        const key = sessionStorage.key(i);
+        if (key && key.startsWith("pathfinder_") && !key.startsWith(ARENA_STORAGE_PREFIX)) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        sessionStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage restrictions before reload
+    }
+    window.location.reload();
+  };
 
   render() {
     if (this.state.hasError) {
@@ -40,28 +65,24 @@ class ErrorBoundary extends Component<Props, State> {
             <AlertTriangle
               size={48}
               className="text-[#ffffff] mb-6 flex-shrink-0"
+              aria-hidden="true"
             />
 
-            <h2 className="text-xl font-bold mb-4 text-[#f8fafc]">An unexpected error occurred.</h2>
-
-            <div className="p-4 w-full rounded-2xl bg-[#000000] border border-white/[0.08] overflow-auto mb-6">
-              <pre className="text-xs text-[#94a3b8] whitespace-break-spaces">
-                {this.state.error?.message || this.state.error?.stack}
-              </pre>
-            </div>
+            <h2 className="text-xl font-bold mb-3 text-[#f8fafc]">Something went wrong</h2>
+            <p className="text-sm text-[#A1A1AA] text-center mb-6 max-w-md">
+              An unexpected display error occurred. Your coding arena progress is preserved — reload to continue.
+            </p>
 
             <button
-              onClick={() => {
-                sessionStorage.clear();
-                window.location.reload();
-              }}
+              type="button"
+              onClick={this.handleReload}
               className={cn(
                 "flex items-center gap-2 px-6 py-2.5 rounded-xl font-semibold text-xs",
                 "bg-[#18181B] text-white hover:bg-[#27272A]",
-                "hover:bg-[#27272A] active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(255,255,255,0.3)] transition-all"
+                "active:scale-95 cursor-pointer shadow-[0_0_20px_rgba(255,255,255,0.3)] transition-all"
               )}
             >
-              <RotateCcw size={16} />
+              <RotateCcw size={16} aria-hidden="true" />
               Reload Page
             </button>
           </div>

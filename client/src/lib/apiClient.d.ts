@@ -7,9 +7,9 @@ export declare const fetchWithTimeout: (url: string, options?: RequestInit, time
 export declare const api: {
   get: (path: string, options?: RequestInit) => Promise<any>;
   post: (path: string, body?: any, options?: RequestInit) => Promise<any>;
-  put: (path: string, body?: any, options?: RequestInit) => Promise<any>;
   delete: (path: string, options?: RequestInit) => Promise<any>;
 };
 export declare const getToken: () => string;
 export declare const setToken: (token: string | null | undefined) => void;
 export declare const clearToken: () => void;
+export declare const pingBackend: (timeoutMs?: number) => Promise<boolean>;
