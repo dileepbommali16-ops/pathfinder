@@ -59,11 +59,16 @@ def store_active_session(token: str, session: UserSession) -> None:
     for k in expired:
         _active_sessions.pop(k, None)
 
-    if token in _active_sessions:
+    try:
         _active_sessions.move_to_end(token)
+    except KeyError:
+        pass
     _active_sessions[token] = session
     while len(_active_sessions) > MAX_ACTIVE_SESSIONS:
-        _active_sessions.popitem(last=False)
+        try:
+            _active_sessions.popitem(last=False)
+        except KeyError:
+            break
 # Compatibility state tracking for older test suites
 _oauth_states: Dict[str, Any] = {}
 
@@ -685,9 +690,9 @@ async def google_oauth_callback(
         logger.error(f"[Google OAuth] Network exception during Google OAuth: {type(exc).__name__}")
         return _error_redirect(frontend_base, "google_failed")
 
-    # Enforce verified email (userinfo may report the flag as bool or string)
+    # Strictly enforce boolean True from Google's email_verified claim
     email = userinfo.get("email")
-    is_verified = userinfo.get("email_verified") in (True, "true", "True")
+    is_verified = userinfo.get("email_verified") is True
     if not email or not is_verified:
         logger.warning("[Google OAuth] Rejected login: missing or unverified email")
         return _error_redirect(frontend_base, "google_failed")
@@ -829,28 +834,27 @@ async def github_oauth_callback(
             user_data = user_resp.json()
             login = user_data.get("login") or "github_user"
             username = user_data.get("name") or login
-            email = user_data.get("email")
+            # Only trust a GitHub email that is BOTH primary and verified from /user/emails.
+            # Never trust the unverified public profile `email` field.
+            email = None
+            try:
+                emails_resp = await client.get("https://api.github.com/user/emails", headers=api_headers)
+                timer.step("email_fetch", status=emails_resp.status_code)
+                if emails_resp.status_code == 200:
+                    emails_list = emails_resp.json()
+                    if isinstance(emails_list, list):
+                        email = next(
+                            (
+                                e.get("email")
+                                for e in emails_list
+                                if isinstance(e, dict) and e.get("primary") is True and e.get("verified") is True
+                            ),
+                            None,
+                        )
+            except Exception as exc:
+                logger.warning(f"[GitHub OAuth] Email fetch failed, using noreply fallback: {type(exc).__name__}")
 
-            # If email is null or private, fetch verified emails from /user/emails.
-            # A failure here must never block the login: we fall back to the noreply address.
-            if not email:
-                try:
-                    emails_resp = await client.get("https://api.github.com/user/emails", headers=api_headers)
-                    timer.step("email_fetch", status=emails_resp.status_code)
-                    if emails_resp.status_code == 200:
-                        emails_list = emails_resp.json()
-                        if isinstance(emails_list, list):
-                            email = next(
-                                (e.get("email") for e in emails_list if e.get("primary") and e.get("verified")),
-                                None
-                            ) or next(
-                                (e.get("email") for e in emails_list if e.get("verified")),
-                                None
-                            )
-                except Exception as exc:
-                    logger.warning(f"[GitHub OAuth] Email fetch failed, using noreply fallback: {type(exc).__name__}")
-
-            # Fallback if no public or verified email returned
+            # Fallback if no primary verified email returned
             if not email:
                 email = f"{login}@users.noreply.github.com"
     except httpx.TimeoutException:

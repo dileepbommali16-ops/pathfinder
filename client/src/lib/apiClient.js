@@ -6,7 +6,7 @@
  * - 401 interception: clean logout and redirect event
  */
 
-import { getDeviceKey } from "./auth";
+import { getDeviceKey, setServerIsOwner } from "./auth";
 
 export const PROD_BACKEND_URL = "https://pathfinder-backend-sg.onrender.com";
 
