@@ -133,7 +133,7 @@
 ## 7. 10 Frequently Asked Questions (FAQs)
 
 ### Q1: Is a high readiness score a guarantee of getting placed?
-**Answer**: No. The readiness score is a demo estimate from a model trained on a 972-record synthetic dataset (5-fold cross-validation accuracy 87.8%, a dataset-level baseline), not on historical placement records. Real placement depends on your live coding performance, company test cutoffs, interview performance, and current job market demand.
+**Answer**: No. The readiness score is a demo estimate from a model trained on a 972-record synthetic dataset (5-fold stratified cross-validation accuracy measured live at startup and exposed on `/api/health` under `ml_service.baseline_accuracy_percent`, a dataset-level baseline), not on historical placement records. Real placement depends on your live coding performance, company test cutoffs, interview performance, and current job market demand.
 
 ### Q2: How is the placement probability score calculated?
 **Answer**: It computes a hybrid score blending a cross-validated Random Forest score on the 972-record synthetic placement dataset (5 numeric features: `cgpa`, `backlogs`, `internships`, `communication_score`, `coding_score` — 35% weight) with an evidence rubric (65% weight checking projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, and target role).

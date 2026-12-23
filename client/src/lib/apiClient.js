@@ -127,49 +127,58 @@ const isReplayableBody = (input, init) => {
   return false;
 };
 
-if (typeof window !== "undefined" && typeof window.fetch === "function" && !window.__pathfinderFetchGuarded) {
-  window.__pathfinderFetchGuarded = true;
-  const nativeFetch = window.fetch.bind(window);
+const _nativeFetch =
+  typeof window !== "undefined" && typeof window.fetch === "function"
+    ? window.fetch.bind(window)
+    : (...args) => globalThis.fetch(...args);
 
-  window.fetch = async (input, init) => {
-    const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input?.url || "";
-    const isTargetBackend =
-      urlStr.includes(".onrender.com") ||
-      urlStr.startsWith("/api/") ||
-      (typeof window !== "undefined" && urlStr.startsWith(`${window.location.origin}/api/`)) ||
-      (API_BASE && urlStr.startsWith(API_BASE));
+export const guardedFetch = async (input, init) => {
+  const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input?.url || "";
+  const isTargetBackend =
+    urlStr.includes(".onrender.com") ||
+    urlStr.startsWith("/api/") ||
+    (typeof window !== "undefined" && urlStr.startsWith(`${window.location.origin}/api/`)) ||
+    (API_BASE && urlStr.startsWith(API_BASE));
 
-    if (!isTargetBackend) {
-      return nativeFetch(input, init);
-    }
+  if (!isTargetBackend) {
+    return _nativeFetch(input, init);
+  }
 
-    const signal = init?.signal || (typeof Request !== "undefined" && input instanceof Request ? input.signal : undefined);
-    const replayable = isReplayableBody(input, init);
-    let lastResp = null;
+  const signal = init?.signal || (typeof Request !== "undefined" && input instanceof Request ? input.signal : undefined);
+  const replayable = isReplayableBody(input, init);
+  let lastResp = null;
 
-    for (let attempt = 0; attempt <= WAKE_RETRY_DELAYS_MS.length; attempt++) {
-      try {
-        const resp = await nativeFetch(input, init);
-        if (!isColdStartStatus(resp.status) || (await isStructuredBackendError(resp))) {
-          if (attempt > 0 || window.__pathfinderBackendStatus !== "online") {
-            emitBackendStatus("online");
-          }
-          return resp;
+  for (let attempt = 0; attempt <= WAKE_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      const resp = await _nativeFetch(input, init);
+      if (!isColdStartStatus(resp.status) || (await isStructuredBackendError(resp))) {
+        if (typeof window !== "undefined" && (attempt > 0 || window.__pathfinderBackendStatus !== "online")) {
+          emitBackendStatus("online");
         }
-        lastResp = resp;
-      } catch (err) {
-        if (err?.name === "AbortError" || signal?.aborted) throw err;
-        lastResp = null;
+        return resp;
       }
-      if (!replayable || attempt === WAKE_RETRY_DELAYS_MS.length) break;
-      emitBackendStatus("waking");
-      await sleepUnlessAborted(WAKE_RETRY_DELAYS_MS[attempt], signal);
+      lastResp = resp;
+    } catch (err) {
+      if (err?.name === "AbortError" || signal?.aborted) throw err;
+      lastResp = null;
     }
+    if (!replayable || attempt === WAKE_RETRY_DELAYS_MS.length) break;
+    emitBackendStatus("waking");
+    await sleepUnlessAborted(WAKE_RETRY_DELAYS_MS[attempt], signal);
+  }
 
-    emitBackendStatus("offline");
-    return lastResp || backendWakingResponse();
-  };
-}
+  emitBackendStatus("offline");
+  return lastResp || backendWakingResponse();
+};
+
+export const installBackendFetchGuard = () => {
+  if (typeof window !== "undefined" && typeof window.fetch === "function" && !window.__pathfinderFetchGuarded) {
+    window.__pathfinderFetchGuarded = true;
+    window.fetch = guardedFetch;
+  }
+};
+
+installBackendFetchGuard();
 
 // Cold-start wake-up retries are handled once, centrally, by the fetch guard above.
 
@@ -212,8 +221,13 @@ export const fetchWithTimeout = async (url, options = {}, timeoutMs = 55000) => 
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
 
+  const onExternalAbort = () => controller.abort();
   if (options.signal) {
-    options.signal.addEventListener("abort", () => controller.abort());
+    if (options.signal.aborted) {
+      controller.abort();
+    } else {
+      options.signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
   }
 
   const token = getToken() || null;
@@ -229,7 +243,7 @@ export const fetchWithTimeout = async (url, options = {}, timeoutMs = 55000) => 
   const resolvedUrl = url.startsWith("http") ? url : `${API_BASE}${url.startsWith("/") ? "" : "/"}${url}`;
 
   try {
-    const resp = await window.fetch(resolvedUrl, {
+    const resp = await guardedFetch(resolvedUrl, {
       ...options,
       headers,
       signal: controller.signal,
@@ -245,6 +259,7 @@ export const fetchWithTimeout = async (url, options = {}, timeoutMs = 55000) => 
     return resp;
   } finally {
     clearTimeout(id);
+    options.signal?.removeEventListener?.("abort", onExternalAbort);
   }
 };
 

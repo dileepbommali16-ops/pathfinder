@@ -385,9 +385,10 @@ export const getCareerAgentResponse = (
 ) => {
   const text = (message || "").toLowerCase().trim();
   const branch = profile?.branch || "CSE";
-  const cgpa = profile?.cgpa ? Number(profile.cgpa).toFixed(1) : "7.8";
+  const hasCgpa = profile?.cgpa !== undefined && profile?.cgpa !== null && String(profile.cgpa).trim() !== "" && Number.isFinite(Number(profile.cgpa));
+  const cgpa = hasCgpa ? Number(profile.cgpa).toFixed(1) : "not provided";
+  const cgpaText = hasCgpa ? `${cgpa} CGPA` : "unspecified CGPA";
   const backlogs = Number(profile?.backlogs || 0);
-  const coding = Number(profile?.coding || 7);
   const targetRole =
     profile?.target_role || profile?.targetRole || "Software Development Engineer (SDE)";
   const storedEmailNow =
@@ -875,7 +876,7 @@ export const getCareerAgentResponse = (
     );
   if (isTeluguCareer && (isCareerOrSiteQuery || /\b(placement|udyogam|job|career|study|internship)\b/i.test(text))) {
     return (
-      `Here is a practical step-by-step plan, ${title}: based on your ${branch} profile and ${cgpa} CGPA, solving two core DSA patterns daily and deploying one production blueprint from our catalog will put you in prime position for top engineering offers.` +
+      `Here is a practical step-by-step plan, ${title}: based on your ${branch} profile and ${cgpaText}, solving two core DSA patterns daily and deploying one production blueprint from our catalog will put you in prime position for top engineering offers.` +
       `|||🚀 **Placement Acceleration Plan (${title}):**\n${top3Markdown}`
     );
   }
@@ -890,8 +891,8 @@ export const getCareerAgentResponse = (
   ) {
     const secName = sectionMatch ? sectionMatch[1].trim() : "this Pathfinder section";
     return (
-      `${title}, the ${secName} section benchmarks your ${branch} profile at ${cgpa} CGPA targeting ${targetRole} against reference placement cutoffs and our 972-record synthetic placement dataset so you can spot bottlenecks immediately. Focus on your lowest scoring lever here first, adjust it, and check your updated shortlist odds right on screen!` +
-      `|||💡 **${secName} Guide (${title}):** Benchmarks **${branch} · ${cgpa} CGPA** for **${targetRole}**. Start with your highest-leverage gap shown in this card and check the score lift.`
+      `${title}, the ${secName} section benchmarks your ${branch} profile at ${cgpaText} targeting ${targetRole} against reference placement cutoffs and our 972-record synthetic placement dataset so you can spot bottlenecks immediately. Focus on your lowest scoring lever here first, adjust it, and check your updated shortlist odds right on screen!` +
+      `|||💡 **${secName} Guide (${title}):** Benchmarks **${branch} · ${cgpaText}** for **${targetRole}**. Start with your highest-leverage gap shown in this card and check the score lift.`
     );
   }
 
@@ -909,7 +910,7 @@ export const getCareerAgentResponse = (
 
   const primaryMatch = top3Rag[0];
   return (
-    `Based on my semantic search across our 28 blueprints and 972-record synthetic placement dataset for ${branch} at ${cgpa} CGPA, ${title}, ${primaryMatch ? primaryMatch.title : "focusing on DSA and a deployed system project"} is your highest-leverage move right now. I've displayed the top 3 matched insights on screen!` +
-    `|||🧠 **Top 3 Semantic RAG Matches (${branch} • ${cgpa} CGPA):**\n${top3Markdown}`
+    `Based on my semantic search across our 28 blueprints and 972-record synthetic placement dataset for ${branch} (${cgpaText}), ${title}, ${primaryMatch ? primaryMatch.title : "focusing on DSA and a deployed system project"} is your highest-leverage move right now. I've displayed the top 3 matched insights on screen!` +
+    `|||🧠 **Top 3 Semantic RAG Matches (${branch} • ${cgpaText}):**\n${top3Markdown}`
   );
 };
