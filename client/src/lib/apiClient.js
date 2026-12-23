@@ -127,10 +127,20 @@ const isReplayableBody = (input, init) => {
   return false;
 };
 
-const _nativeFetch =
+let _nativeFetch =
   typeof window !== "undefined" && typeof window.fetch === "function"
     ? window.fetch.bind(window)
-    : (...args) => globalThis.fetch(...args);
+    : null;
+
+const callNativeFetch = (input, init) => {
+  if (_nativeFetch) {
+    return _nativeFetch(input, init);
+  }
+  if (typeof globalThis.fetch === "function" && globalThis.fetch !== guardedFetch) {
+    return globalThis.fetch(input, init);
+  }
+  throw new Error("Fetch API is unavailable.");
+};
 
 export const guardedFetch = async (input, init) => {
   const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input?.url || "";
@@ -141,7 +151,7 @@ export const guardedFetch = async (input, init) => {
     (API_BASE && urlStr.startsWith(API_BASE));
 
   if (!isTargetBackend) {
-    return _nativeFetch(input, init);
+    return callNativeFetch(input, init);
   }
 
   const signal = init?.signal || (typeof Request !== "undefined" && input instanceof Request ? input.signal : undefined);
@@ -150,7 +160,7 @@ export const guardedFetch = async (input, init) => {
 
   for (let attempt = 0; attempt <= WAKE_RETRY_DELAYS_MS.length; attempt++) {
     try {
-      const resp = await _nativeFetch(input, init);
+      const resp = await callNativeFetch(input, init);
       if (!isColdStartStatus(resp.status) || (await isStructuredBackendError(resp))) {
         if (typeof window !== "undefined" && (attempt > 0 || window.__pathfinderBackendStatus !== "online")) {
           emitBackendStatus("online");
@@ -172,7 +182,13 @@ export const guardedFetch = async (input, init) => {
 };
 
 export const installBackendFetchGuard = () => {
-  if (typeof window !== "undefined" && typeof window.fetch === "function" && !window.__pathfinderFetchGuarded) {
+  if (
+    typeof window !== "undefined" &&
+    typeof window.fetch === "function" &&
+    window.fetch !== guardedFetch &&
+    !window.__pathfinderFetchGuarded
+  ) {
+    _nativeFetch = window.fetch.bind(window);
     window.__pathfinderFetchGuarded = true;
     window.fetch = guardedFetch;
   }
