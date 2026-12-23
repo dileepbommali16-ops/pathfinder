@@ -824,7 +824,7 @@ def generate_smart_fallback_reply(
             "   - **Week 6**: STAR Behavioral stories, Resume polishing, and Mock Viva grilling.\n"
             "3. 🛡️ **Guarantees Zero Technical Blindspots**:\n"
             "   - Prevents the fatal trap of being great at Arrays while completely failing Graph algorithms or Token-Bucket Rate Limiters.\n\n"
-            "*Following this roadmap for just 2 hours a day will put you ahead of 85% of campus applicants!*"
+            "*Aim for about 2 focused hours a day and track your progress weekly.*"
         )
 
     # 3. Quick Action: Explain Pathfinder simply

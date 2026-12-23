@@ -146,5 +146,13 @@ class TestPhase1SecurityHardening(unittest.TestCase):
         )
 
 
+    def test_allowed_origin_accepts_production_and_rejects_unknown(self):
+        from backend.oauth import _is_allowed_origin
+
+        self.assertTrue(_is_allowed_origin("https://pathfinderdas.me"))
+        self.assertTrue(_is_allowed_origin("http://localhost:5173"))
+        self.assertFalse(_is_allowed_origin("https://evil.example.com"))
+
+
 if __name__ == "__main__":
     unittest.main()

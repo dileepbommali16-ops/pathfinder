@@ -311,7 +311,7 @@ export function buildRagGeminiSystemPrompt({
   profile = {},
   honorific = "Boss",
   activeTab = "overview",
-  readinessChance = "78%",
+  readinessChance = "not yet calculated",
   topMatches = null,
 } = {}) {
   const matches =
@@ -324,9 +324,9 @@ export function buildRagGeminiSystemPrompt({
     .join("\n");
 
   const branch = profile?.branch || "CSE";
-  const cgpa = profile?.cgpa ?? 7.8;
+  const cgpa = profile?.cgpa ?? "not provided";
   const backlogs = profile?.backlogs ?? 0;
-  const coding = profile?.coding ?? 7;
+  const coding = profile?.coding ?? "not provided";
   const targetRole =
     profile?.target_role || profile?.targetRole || "Software Development Engineer (SDE)";
 
@@ -345,7 +345,7 @@ export function buildRagGeminiSystemPrompt({
 
   let prompt = `You are DAS, not a chatbot. You are DAS, the 3D AI voice agent for Dileep and Pathfinder 2.0.
 IDENTITY & CREATOR: ${whoRule}
-CANDIDATE PROFILE: Branch=${branch}, CGPA=${cgpa}, Backlogs=${backlogs}, Coding=${coding}/10, Role=${targetRole}, Readiness=${readinessChance}, Tab=${activeTab}.
+CANDIDATE PROFILE: Branch=${branch}, CGPA=${cgpa}, Backlogs=${backlogs}, Coding (out of 10)=${coding}, Role=${targetRole}, Readiness=${readinessChance}, Tab=${activeTab}.
 
 CAPABILITIES:
 - 3D Holographic Face: Real-time 60 FPS viseme lip-sync and natural blinking.

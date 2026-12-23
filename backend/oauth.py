@@ -244,6 +244,9 @@ def get_allowed_frontend_origins() -> List[str]:
     return origins if origins else [_DEFAULT_DEPLOYED_FRONTEND]
 
 
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+
+
 def _is_allowed_origin(url: Optional[str]) -> bool:
     """Checks whether an origin URL is allowed: FRONTEND_URL entries, or valid Vercel/Render HTTPS domains."""
     if not url:
