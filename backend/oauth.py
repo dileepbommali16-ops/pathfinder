@@ -216,17 +216,56 @@ def revoke_signed_session_token(token: Optional[str]) -> None:
 # -----------------------------------------------------------------------------
 
 _DEFAULT_DEPLOYED_FRONTEND = "https://pathfinder-client-fzom.vercel.app"
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+_DEV_LOCAL_ORIGINS = (
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://[::1]:5173",
+)
+_PROD_ALLOWED_HOSTS = (
+    "pathfinderdas.me",
+    "www.pathfinderdas.me",
+    "pathfinder-client-fzom.vercel.app",
+    "pathfinder-backend-sg.onrender.com",
+)
+
+
+def _is_production_env() -> bool:
+    """Returns True when running with ENVIRONMENT=production."""
+    return os.getenv("ENVIRONMENT", "").strip().lower() == "production"
+
+
+def _origin_key(url: str) -> Optional[tuple[str, str, int]]:
+    """Extracts normalized (scheme, hostname, effective_port) for exact origin matching."""
+    try:
+        parsed = urllib.parse.urlparse(url.strip())
+        scheme = (parsed.scheme or "").lower()
+        if scheme not in ("http", "https"):
+            return None
+        hostname = (parsed.hostname or "").lower()
+        if not hostname:
+            return None
+        port = parsed.port or (443 if scheme == "https" else 80)
+        return (scheme, hostname, port)
+    except Exception:
+        return None
 
 
 def _clean_origin_url(raw_url: Optional[str]) -> str:
-    """Sanitizes origin URLs, ensuring HTTPS Vercel production origin."""
+    """Sanitizes origin URLs: enforces HTTPS for non-local hosts while preserving HTTP for loopback."""
     if not raw_url:
         return _DEFAULT_DEPLOYED_FRONTEND
     url = str(raw_url).strip().rstrip("/")
-    url = re.sub(r'^[hH]+[tT]+[pP][sS]?://', 'https://', url)
-    url = re.sub(r'^[tT]+[pP][sS]?://', 'https://', url)
-    url = re.sub(r'^https?:/*(?=[^/])', 'https://', url)
-    if url.startswith("http://"):
+    if re.match(r'^[hH]+[tT]+[pP]://', url):
+        url = re.sub(r'^[hH]+[tT]+[pP]://', 'http://', url)
+    elif re.match(r'^[hH]+[tT]+[pP][sS]://', url):
+        url = re.sub(r'^[hH]+[tT]+[pP][sS]://', 'https://', url)
+    elif re.match(r'^[tT]+[pP][sS]?://', url):
+        url = re.sub(r'^[tT]+[pP][sS]?://', 'https://', url)
+    url = re.sub(r'^(https?):/*(?=[^/])', r'\1://', url)
+    parsed = urllib.parse.urlparse(url)
+    hostname = (parsed.hostname or "").lower()
+    if url.startswith("http://") and hostname not in _LOCAL_HOSTS:
         url = "https://" + url[len("http://"):]
     return url.rstrip("/")
 
@@ -236,6 +275,8 @@ def get_allowed_frontend_origins() -> List[str]:
     raw = os.getenv("FRONTEND_URL", _DEFAULT_DEPLOYED_FRONTEND).strip()
     origins: List[str] = []
     for o in raw.split(","):
+        if not o.strip():
+            continue
         cleaned = _clean_origin_url(o)
         if cleaned and cleaned not in origins:
             origins.append(cleaned)
@@ -244,43 +285,32 @@ def get_allowed_frontend_origins() -> List[str]:
     return origins if origins else [_DEFAULT_DEPLOYED_FRONTEND]
 
 
-_LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
-
-
 def _is_allowed_origin(url: Optional[str]) -> bool:
-    """Checks whether an origin URL is allowed: FRONTEND_URL entries, or valid Vercel/Render HTTPS domains."""
+    """Checks whether an origin URL is strictly allowlisted (exact scheme, host, and port)."""
     if not url:
         return False
-    try:
-        clean_url = _clean_origin_url(url)
-        parsed = urllib.parse.urlparse(clean_url)
-        scheme = (parsed.scheme or "").lower()
-        if scheme not in ("http", "https"):
-            return False
-        hostname = (parsed.hostname or "").lower()
-        if not hostname:
-            return False
-        # Local development origins
-        if hostname in _LOCAL_HOSTS:
-            return True
-        # Explicit allowlist configured via FRONTEND_URL
-        for allowed in get_allowed_frontend_origins():
-            try:
-                a_parsed = urllib.parse.urlparse(allowed.strip())
-                if (a_parsed.hostname or "").lower() == hostname:
-                    return True
-            except Exception:
-                pass
-        # Verified exact Pathfinder production deployments (no wildcard prefix match to prevent OAuth open redirects)
-        if scheme == "https" and hostname in (
-            "pathfinderdas.me",
-            "www.pathfinderdas.me",
-            "pathfinder-client-fzom.vercel.app",
-            "pathfinder-backend-sg.onrender.com",
-        ):
-            return True
-    except Exception:
+    clean_url = _clean_origin_url(url)
+    key = _origin_key(clean_url)
+    if not key:
         return False
+    scheme, hostname, port = key
+
+    # Never redirect OAuth credentials to loopback origins in production
+    if hostname in _LOCAL_HOSTS:
+        if _is_production_env():
+            return False
+        if any(_origin_key(dev) == key for dev in _DEV_LOCAL_ORIGINS):
+            return True
+
+    # Explicit allowlist configured via FRONTEND_URL (exact scheme + host + port)
+    for allowed in get_allowed_frontend_origins():
+        if _origin_key(allowed) == key:
+            return True
+
+    # Verified exact Pathfinder production deployments (no wildcard prefix match to prevent OAuth open redirects)
+    if scheme == "https" and port == 443 and hostname in _PROD_ALLOWED_HOSTS:
+        return True
+
     return False
 
 

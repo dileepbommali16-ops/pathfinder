@@ -147,11 +147,35 @@ class TestPhase1SecurityHardening(unittest.TestCase):
 
 
     def test_allowed_origin_accepts_production_and_rejects_unknown(self):
-        from backend.oauth import _is_allowed_origin
+        from unittest.mock import patch
+        from backend.oauth import (
+            _DEFAULT_DEPLOYED_FRONTEND,
+            _clean_origin_url,
+            _is_allowed_origin,
+            get_allowed_frontend_origins,
+            resolve_frontend_redirect_base,
+        )
 
-        self.assertTrue(_is_allowed_origin("https://pathfinderdas.me"))
-        self.assertTrue(_is_allowed_origin("http://localhost:5173"))
-        self.assertFalse(_is_allowed_origin("https://evil.example.com"))
+        with patch.dict(os.environ, {"ENVIRONMENT": "development", "FRONTEND_URL": "http://localhost:5173,https://pathfinderdas.me"}, clear=False):
+            self.assertEqual(_clean_origin_url("http://localhost:5173/"), "http://localhost:5173")
+            self.assertEqual(_clean_origin_url("http://127.0.0.1:5173/"), "http://127.0.0.1:5173")
+            self.assertEqual(_clean_origin_url("http://pathfinderdas.me/"), "https://pathfinderdas.me")
+            self.assertIn("http://localhost:5173", get_allowed_frontend_origins())
+            self.assertEqual(resolve_frontend_redirect_base("http://localhost:5173"), "http://localhost:5173")
+            self.assertTrue(_is_allowed_origin("https://pathfinderdas.me"))
+            self.assertTrue(_is_allowed_origin("http://localhost:5173"))
+            self.assertFalse(_is_allowed_origin("http://localhost:9999"))
+            self.assertFalse(_is_allowed_origin("http://127.0.0.1:9999"))
+            self.assertFalse(_is_allowed_origin("https://evil.example.com"))
+
+        with patch.dict(os.environ, {"ENVIRONMENT": "production", "FRONTEND_URL": "https://pathfinderdas.me"}, clear=False):
+            self.assertTrue(_is_allowed_origin("https://pathfinderdas.me"))
+            self.assertFalse(_is_allowed_origin("http://localhost:5173"))
+            self.assertFalse(_is_allowed_origin("http://localhost:9999"))
+            self.assertEqual(
+                resolve_frontend_redirect_base("http://localhost:5173"),
+                _DEFAULT_DEPLOYED_FRONTEND,
+            )
 
 
 if __name__ == "__main__":
