@@ -294,31 +294,32 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
   const [currentSpokenSentence, setCurrentSpokenSentence] = useState<string>("");
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
-  // Tutor state with persistent local storage
-  const [tutorState, setTutorState] = useState<VoiceTutorState | null>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const stored = localStorage.getItem("pathfinder_voice_tutor_state");
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed && typeof parsed.stepIndex === "number") return parsed;
+  // Tutor state ref with persistent local storage (avoids stale closures in SpeechRecognition callbacks)
+  const tutorStateRef = useRef<VoiceTutorState | null>(null);
+  if (tutorStateRef.current === null && typeof window !== "undefined") {
+    try {
+      const stored = localStorage.getItem("pathfinder_voice_tutor_state");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed && typeof parsed.stepIndex === "number") {
+          tutorStateRef.current = parsed;
         }
-      } catch (error) { ignoreError(error); }
-    }
-    return null;
-  });
+      }
+    } catch (error) { ignoreError(error); }
+  }
 
   const buildMessageWithTutorContext = (trimmed: string, alwaysAttach: boolean): string => {
-    if (!tutorState) return trimmed;
-    const projectLabel = tutorState.projectTitle || tutorState.currentProjectId;
+    const currentTutor = tutorStateRef.current;
+    if (!currentTutor) return trimmed;
+    const projectLabel = currentTutor.projectTitle || currentTutor.currentProjectId;
     if (!projectLabel) return trimmed;
     const isContinue = /^(continue|next|proceed|go on)\b/i.test(trimmed);
     if (!alwaysAttach && !isContinue) return trimmed;
-    return `[Active Project Tutor: ${projectLabel}, step ${tutorState.stepIndex}/${tutorState.totalSteps}] ${trimmed}`;
+    return `[Active Project Tutor: ${projectLabel}, step ${currentTutor.stepIndex}/${currentTutor.totalSteps}] ${trimmed}`;
   };
 
   const updateTutorState = (st: VoiceTutorState | null) => {
-    setTutorState(st);
+    tutorStateRef.current = st;
     if (typeof window !== "undefined") {
       try {
         if (st) {

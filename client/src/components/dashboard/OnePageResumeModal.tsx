@@ -211,6 +211,7 @@ export const OnePageResumeModal: React.FC<OnePageResumeModalProps> = ({
 
         {/* Resume Sheet Preview (Prints as clean white page) */}
         <div
+          role="tabpanel"
           tabIndex={0}
           aria-label="Resume preview"
           className="overflow-y-auto flex-1 p-4 sm:p-8 flex justify-center items-start bg-black/60 print:overflow-visible print:p-0 print:bg-white"
