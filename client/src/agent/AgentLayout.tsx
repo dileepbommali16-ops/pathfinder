@@ -1202,7 +1202,6 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       },
     });
     if (startSeq !== micStartSeqRef.current) {
-      audioEngine.stopMicCapture();
       return;
     }
     const lbl = audioEngine.activeMicLabel || "Default Microphone";

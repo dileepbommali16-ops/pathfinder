@@ -333,6 +333,7 @@ class DasAgentSocket {
   private latestPageContext: Record<string, any> | null = null;
   private hasConversationActivity = false;
   private muteUntilNextSend = false;
+  private directMuteNeedsRecovery = false;
   private bargeMuteTimer: number | null = null;
   private clearBargeMuteTimer() {
     if (this.bargeMuteTimer !== null) {
@@ -366,23 +367,34 @@ class DasAgentSocket {
   public notifyUserSpeechStart() {
     this.clearBargeMuteTimer();
     this.muteUntilNextSend = false;
+    this.directMuteNeedsRecovery = false;
     this.activeClientTurnId = 0;
   }
 
   public muteActiveTurn(cancelTour = true) {
     this.clearBargeMuteTimer();
-    this.muteUntilNextSend = true;
+    const hadActiveUpstreamTurn =
+      this.isSpeakingTurn ||
+      this.audioChunksInTurn > 0 ||
+      Boolean(this.currentAgentTranscript) ||
+      this.isAwaitingResponse;
+    this.muteUntilNextSend = hadActiveUpstreamTurn || !this.isDirectGoogle;
+    this.directMuteNeedsRecovery = this.isDirectGoogle && hadActiveUpstreamTurn;
     const muteConnSeq = this.connSeq;
-    // Safety recovery: never permanently wedge future turns, while keeping unfinished Direct Live
-    // responses blocked until an upstream turnComplete/interrupted clears the mute.
-    if (typeof window !== "undefined") {
+    // Only schedule recovery when an upstream turn actually needs cancellation; muting an idle
+    // Direct Live socket for a local greeting preserves the healthy session.
+    if (typeof window !== "undefined" && this.muteUntilNextSend) {
       this.bargeMuteTimer = window.setTimeout(() => {
         this.bargeMuteTimer = null;
         if (!this.muteUntilNextSend || this.connSeq !== muteConnSeq) return;
         if (this.isDirectGoogle) {
-          // If an unfinished Direct Live turn is still streaming without a turn boundary, recycle
-          // the socket to recover cleanly without ever admitting audio from the cancelled response.
-          if (this.ws && this.ws.readyState === WebSocket.OPEN && !this.manualClose) {
+          if (
+            this.directMuteNeedsRecovery &&
+            this.ws &&
+            this.ws.readyState === WebSocket.OPEN &&
+            !this.manualClose
+          ) {
+            this.directMuteNeedsRecovery = false;
             this.forceReconnectNow();
           }
           return;
@@ -1562,7 +1574,9 @@ CORE AUTONOMOUS CAPABILITIES:
         // 4. Direct Google AI Studio Audio, Synchronized Output/Input Transcription & Text Stream
         const directInputTx = data.serverContent?.inputTranscription?.text;
         if (typeof directInputTx === "string" && directInputTx.trim()) {
+          this.clearBargeMuteTimer();
           this.muteUntilNextSend = false;
+          this.directMuteNeedsRecovery = false;
           this.hasConversationActivity = true;
           this.noteUserUtterance(directInputTx, false);
           this.savedOnUserTranscript?.(directInputTx.trim());
@@ -1676,7 +1690,9 @@ CORE AUTONOMOUS CAPABILITIES:
           }
           this.verbatimExpectedText = null;
           if (this.muteUntilNextSend) {
+            this.clearBargeMuteTimer();
             this.muteUntilNextSend = false;
+            this.directMuteNeedsRecovery = false;
             this.isSpeakingTurn = false;
             this.awaitingNextTurn = true;
             this.pendingTranscriptSync = false;
@@ -1717,6 +1733,9 @@ CORE AUTONOMOUS CAPABILITIES:
         }
 
         if (data.serverContent?.interrupted) {
+          this.clearBargeMuteTimer();
+          this.muteUntilNextSend = false;
+          this.directMuteNeedsRecovery = false;
           this.failPendingSpeakStart();
           this.verbatimExpectedText = null;
           this.clearTurnWatchdog();
@@ -2196,7 +2215,9 @@ CORE AUTONOMOUS CAPABILITIES:
     this.verbatimTurnSeq++;
     this.verbatimExpectedText = null;
     this.failPendingSpeakStart();
+    this.clearBargeMuteTimer();
     this.muteUntilNextSend = false;
+    this.directMuteNeedsRecovery = false;
     this.interruptedTurnIds.clear();
     this.activeClientTurnId = ++this.clientTurnSeq;
     this.clearPostToolRescueTimer();
