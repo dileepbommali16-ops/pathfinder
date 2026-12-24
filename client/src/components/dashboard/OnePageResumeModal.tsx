@@ -210,7 +210,11 @@ export const OnePageResumeModal: React.FC<OnePageResumeModalProps> = ({
         )}
 
         {/* Resume Sheet Preview (Prints as clean white page) */}
-        <div className="overflow-y-auto flex-1 p-4 sm:p-8 flex justify-center items-start bg-black/60 print:overflow-visible print:p-0 print:bg-white">
+        <div
+          tabIndex={0}
+          aria-label="Resume preview"
+          className="overflow-y-auto flex-1 p-4 sm:p-8 flex justify-center items-start bg-black/60 print:overflow-visible print:p-0 print:bg-white"
+        >
           <div
             id="printable-ats-resume"
             className="w-full max-w-[800px] bg-white text-zinc-900 p-8 sm:p-12 shadow-2xl rounded-sm font-sans text-xs leading-relaxed print:shadow-none print:p-0 print:m-0 print:w-full"

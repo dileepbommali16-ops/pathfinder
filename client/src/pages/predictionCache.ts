@@ -47,14 +47,30 @@ export function readCachedLivePrediction(email: string | undefined): PredictionV
     const rec = data as { email?: unknown; prediction?: unknown };
     if (rec.email !== (email || "").toLowerCase()) return null;
     const pred = rec.prediction as Partial<PredictionView> | undefined;
-    if (!pred || typeof pred.chance !== "number") return null;
+    if (!pred || typeof pred.chance !== "number" || !Number.isFinite(pred.chance)) return null;
+    const isStringArray = (value: unknown): value is string[] =>
+      Array.isArray(value) && value.every((item) => typeof item === "string");
+    const isNumberRecord = (value: unknown): value is Record<string, number> =>
+      typeof value === "object" &&
+      value !== null &&
+      !Array.isArray(value) &&
+      Object.values(value as Record<string, unknown>).every(
+        (val) => typeof val === "number" && Number.isFinite(val)
+      );
+    if (
+      !isStringArray(pred.strengths) ||
+      !isStringArray(pred.priorities) ||
+      !isNumberRecord(pred.breakdown)
+    ) {
+      return null;
+    }
     return {
       chance: pred.chance,
       label: typeof pred.label === "string" ? pred.label : "",
       tone: pred.tone === "strong" || pred.tone === "steady" || pred.tone === "focus" ? pred.tone : "focus",
-      strengths: Array.isArray(pred.strengths) ? pred.strengths : [],
-      priorities: Array.isArray(pred.priorities) ? pred.priorities : [],
-      breakdown: pred.breakdown && typeof pred.breakdown === "object" ? pred.breakdown : {},
+      strengths: pred.strengths,
+      priorities: pred.priorities,
+      breakdown: pred.breakdown,
     };
   } catch {
     return null;

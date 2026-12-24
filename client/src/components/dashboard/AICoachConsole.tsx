@@ -295,7 +295,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
   // Tutor state with persistent local storage
-  const [, setTutorState] = useState<VoiceTutorState | null>(() => {
+  const [tutorState, setTutorState] = useState<VoiceTutorState | null>(() => {
     if (typeof window !== "undefined") {
       try {
         const stored = localStorage.getItem("pathfinder_voice_tutor_state");
@@ -307,6 +307,15 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     }
     return null;
   });
+
+  const buildMessageWithTutorContext = (trimmed: string, alwaysAttach: boolean): string => {
+    if (!tutorState) return trimmed;
+    const projectLabel = tutorState.projectTitle || tutorState.currentProjectId;
+    if (!projectLabel) return trimmed;
+    const isContinue = /^(continue|next|proceed|go on)\b/i.test(trimmed);
+    if (!alwaysAttach && !isContinue) return trimmed;
+    return `[Active Project Tutor: ${projectLabel}, step ${tutorState.stepIndex}/${tutorState.totalSteps}] ${trimmed}`;
+  };
 
   const updateTutorState = (st: VoiceTutorState | null) => {
     setTutorState(st);
@@ -602,7 +611,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     // Feed user message immediately to the console (Unified Gemini 3.8 Live Puck handles both text + 24kHz voice)
     setActiveProvider("Gemini 3.8 Live Puck Native Audio");
     startTransition(() => {
-      onSendMessage(trimmed);
+      onSendMessage(buildMessageWithTutorContext(trimmed, true));
     });
     setVoiceStatus("speaking");
     setTimeout(() => {
@@ -828,7 +837,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     if (!trimmed || isLoading || now - lastActionTimeRef.current < 600) return;
     lastActionTimeRef.current = now;
     startTransition(() => {
-      onSendMessage(trimmed);
+      onSendMessage(buildMessageWithTutorContext(trimmed, false));
     });
   };
 

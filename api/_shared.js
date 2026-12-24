@@ -377,7 +377,8 @@ function getEdgeClientIp(request) {
 }
 
 async function upstashIncrementWindow(key, windowSec) {
-  const url = (process.env.UPSTASH_REDIS_REST_URL || "").trim().replace(/\/+$/, "");
+  let url = (process.env.UPSTASH_REDIS_REST_URL || "").trim();
+  while (url.endsWith("/")) url = url.slice(0, -1);
   const token = (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
   if (!url || !token) return null;
 

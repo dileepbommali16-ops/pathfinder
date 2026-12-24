@@ -131,7 +131,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       return DAS_LAYOUT === "docked" && window.innerWidth >= 1280;
     }
   });
-  const { } = useScreenWatcher(activeTab);
+  useScreenWatcher(activeTab);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
