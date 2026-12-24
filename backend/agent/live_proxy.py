@@ -2119,7 +2119,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         pass
 
         async def _voice_response_watchdog(req_voice_seq: int, captured_pcm: bytes, watched_sess):
-            await asyncio.sleep(2.4)
+            await asyncio.sleep(4.5)
             if (
                 websocket.client_state == WebSocketState.DISCONNECTED
                 or voice_turn_seq != req_voice_seq
@@ -2531,6 +2531,8 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         part_text_in_turn = False
                         audio_turn_open = False
                         audio_turn_responded = False
+                        live_output_text_buf.clear()
+                        live_input_tx_buf.clear()
                         live_voice_buf.clear()
                         fallback_audio_buf.clear()
                         continue
@@ -2585,6 +2587,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 live_logger.warning(f"[Audio Chunk Notice] {a_err}")
 
                     elif msg_type == "audio_stream_end":
+                        is_final_end = bool(msg.get("final", False))
                         audio_turn_open = False
                         already_responded = audio_turn_responded
                         audio_turn_responded = False
@@ -2599,7 +2602,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         use_fallback_now = fallback_audio_active or active_sess is None
                         if len(captured) < 4800 or already_responded or use_fallback_now:
                             fallback_audio_active = False
-                            if active_sess is not None:
+                            if active_sess is not None and is_final_end:
                                 try:
                                     async with send_lock:
                                         await active_sess.send_realtime_input(audio_stream_end=True)
@@ -2625,18 +2628,21 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         pending_text_dispatch_seq = 0
                         voice_turn_seq += 1
                         this_voice_seq = voice_turn_seq
-                        try:
-                            async with send_lock:
-                                await active_sess.send_realtime_input(audio_stream_end=True)
-                        except Exception:
-                            await close_live_session(active_sess)
-                            if this_voice_seq in responded_voice_seqs or audio_turn_responded:
-                                audio_turn_responded = False
+                        # Keep the continuous audio stream open between conversational turns so Gemini's
+                        # built-in VAD handles Turn 2+ naturally; only send audio_stream_end when mic stops.
+                        if is_final_end:
+                            try:
+                                async with send_lock:
+                                    await active_sess.send_realtime_input(audio_stream_end=True)
+                            except Exception:
+                                await close_live_session(active_sess)
+                                if this_voice_seq in responded_voice_seqs or audio_turn_responded:
+                                    audio_turn_responded = False
+                                    continue
+                                t = asyncio.create_task(_deliver_fallback_audio_turn(captured, req_voice_seq=this_voice_seq))
+                                fallback_tasks.add(t)
+                                t.add_done_callback(fallback_tasks.discard)
                                 continue
-                            t = asyncio.create_task(_deliver_fallback_audio_turn(captured, req_voice_seq=this_voice_seq))
-                            fallback_tasks.add(t)
-                            t.add_done_callback(fallback_tasks.discard)
-                            continue
 
                         if audio_turn_responded or this_voice_seq in responded_voice_seqs:
                             audio_turn_responded = False

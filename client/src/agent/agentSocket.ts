@@ -363,9 +363,23 @@ class DasAgentSocket {
   }
 
 
+  public notifyUserSpeechStart() {
+    this.clearBargeMuteTimer();
+    this.muteUntilNextSend = false;
+    this.interruptedTurnIds.clear();
+    this.activeClientTurnId = 0;
+  }
+
   public muteActiveTurn(cancelTour = true) {
     this.clearBargeMuteTimer();
     this.muteUntilNextSend = true;
+    // Safety auto-expiry: a muted text/greeting turn must never permanently drop future voice turns.
+    if (typeof window !== "undefined") {
+      this.bargeMuteTimer = window.setTimeout(() => {
+        this.bargeMuteTimer = null;
+        this.muteUntilNextSend = false;
+      }, 1200);
+    }
     if (cancelTour && typeof window !== "undefined") {
       presenterEngine.stop();
       window.dispatchEvent(new CustomEvent("das-cancel-tour"));
@@ -895,8 +909,8 @@ CORE AUTONOMOUS CAPABILITIES:
             automaticActivityDetection: {
               startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
               endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
-              prefixPaddingMs: 100,
-              silenceDurationMs: 380,
+              prefixPaddingMs: 140,
+              silenceDurationMs: 520,
             },
           },
           contextWindowCompression: {
@@ -2036,7 +2050,7 @@ CORE AUTONOMOUS CAPABILITIES:
 
   public sendFallbackAudioEndIfNeeded() {
     if (!this.isDirectGoogle && this.isSocketConnected && this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ type: "audio_stream_end" }));
+      this.ws.send(JSON.stringify({ type: "audio_stream_end", final: false }));
     }
   }
 
@@ -2045,7 +2059,7 @@ CORE AUTONOMOUS CAPABILITIES:
     if (this.isDirectGoogle) {
       this.ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
     } else {
-      this.ws.send(JSON.stringify({ type: "audio_stream_end" }));
+      this.ws.send(JSON.stringify({ type: "audio_stream_end", final: true }));
     }
   }
 
@@ -2103,12 +2117,12 @@ CORE AUTONOMOUS CAPABILITIES:
         // Ignore transient socket close during interrupt
       }
     }
-    // Failsafe: if the barge-in speech is never transcribed, don't drop the next reply.
+    // Short failsafe so fast replies right after a user barge-in are never dropped.
     this.clearBargeMuteTimer();
     this.bargeMuteTimer = window.setTimeout(() => {
       this.bargeMuteTimer = null;
       this.muteUntilNextSend = false;
-    }, 1800);
+    }, 650);
   }
 
 

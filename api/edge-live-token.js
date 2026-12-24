@@ -20,8 +20,10 @@ export { OPTIONS };
 export async function POST(request) {
   try {
     const { error } = await guardRequest(request, {
-      requireAuth: true,
-      authenticatedLimit: 5,
+      requireAuth: false,
+      authenticatedLimit: 8,
+      guestLimit: 4,
+      guestDailyLimit: 24,
     });
     if (error) return error;
 

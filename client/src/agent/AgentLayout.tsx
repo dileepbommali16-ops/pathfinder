@@ -1134,14 +1134,13 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       deviceId: deviceId || undefined,
       rawMode: false,
       continuousStream: true,
-      // Strict Listen ONLY -> Execute Task FIRST -> Then Speak gate:
-      // suppress mic capture while DAS is executing tools, awaiting response, or speaking
+      // Suppress echo only while DAS is actively speaking or running a tool (never mute while awaiting)
       shouldSuppressEcho: () =>
         audioEngine.isSpeaking() ||
         dasSocket.isAgentSpeaking ||
-        dasSocket.isExecutingTool ||
-        dasSocket.isAwaitingResponse,
+        dasSocket.isExecutingTool,
       onSpeechStart: () => {
+        dasSocket.notifyUserSpeechStart();
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("das-cancel-tour"));
         }
@@ -1221,7 +1220,11 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     if (connected) {
+      const hadRec = Boolean(speechRecRef.current);
       stopParallelSpeechRec();
+      if (hadRec && micActive && !audioEngine.isMicTrackLive()) {
+        void beginMicStream(selectedMicIdRef.current).catch(() => { });
+      }
     }
   }, [connected]);
 
@@ -1336,6 +1339,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         restTtsAbortRef.current = null;
         speaker.stop();
         audioEngine.clearAudioQueue();
+        dasSocket.notifyUserSpeechStart();
         try {
           await beginMicStream(selectedMicIdRef.current);
           if (!dasSocket.isSocketConnected) {

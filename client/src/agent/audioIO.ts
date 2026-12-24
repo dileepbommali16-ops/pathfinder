@@ -2695,7 +2695,7 @@ class AudioEngine {
     const suppressRequested = options?.shouldSuppressEcho?.() ?? false;
     const echoActive =
       this.isSpeaking() ||
-      now < this.echoGuardUntilPerfMs + (isMobileDevice ? 220 : 0) ||
+      now < this.echoGuardUntilPerfMs + (isMobileDevice ? 100 : 0) ||
       suppressRequested;
     // Barge-in: natural human speech ("stop", "wait", follow-up question) while DAS is talking or buffering
     if (options?.onBargeIn && (this.isSpeaking() || suppressRequested)) {
@@ -2705,20 +2705,20 @@ class AudioEngine {
         if (this.bargePreRoll.length > 8) this.bargePreRoll.shift();
       }
       const echoBase = this.bargeEchoLevel;
-      // First 180ms of playback calibrates speaker-echo floor under browser AEC.
-      const calibrating = this.bargeCalibMs < 180;
+      // First 140ms of playback calibrates speaker-echo floor under browser AEC.
+      const calibrating = this.bargeCalibMs < 140;
       if (calibrating) {
         this.bargeCalibMs += frameMs;
         this.bargeEchoLevel = echoBase === 0 ? rms : echoBase * 0.7 + rms * 0.3;
       }
-      const bargeThreshold = Math.max(0.032, echoBase * 1.95);
+      const bargeThreshold = Math.max(0.018, echoBase * 1.6);
       const loud = !calibrating && rms >= bargeThreshold;
       if (!loud && !calibrating) {
         // After calibration, only quiet (non-interruption) frames update the baseline.
         this.bargeEchoLevel = echoBase === 0 ? rms : echoBase * 0.97 + rms * 0.03;
       }
       this.bargeInMs = loud ? this.bargeInMs + frameMs : Math.max(0, this.bargeInMs - frameMs * 1.2);
-      if (this.bargeInMs >= 140) {
+      if (this.bargeInMs >= 110) {
         this.bargeInMs = 0;
         const buffered = this.bargePreRoll;
         this.bargePreRoll = [];
@@ -2814,6 +2814,12 @@ class AudioEngine {
       this.preRollChunks = [];
     }
     onPcmChunk(b64);
+  }
+
+  public isMicTrackLive(): boolean {
+    if (!this.micStream) return false;
+    const tracks = this.micStream.getAudioTracks();
+    return tracks.length > 0 && tracks.some((t) => t.readyState === "live" && !t.muted);
   }
 
   // Start capturing 16kHz PCM audio across all hardware (Bluetooth buds, headphones, earphones, built-in mic)
