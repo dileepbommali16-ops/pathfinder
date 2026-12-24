@@ -48,6 +48,7 @@ export default defineConfig(({ mode }: { mode: string }) => {
       outDir: path.resolve(rootDir, "dist"),
       emptyOutDir: true,
       sourcemap: false,
+      chunkSizeWarningLimit: 1500,
       rollupOptions: {
         output: {
           manualChunks(id: string) {

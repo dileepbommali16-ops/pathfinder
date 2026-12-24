@@ -1,7 +1,7 @@
 class DasPcmPlayer extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.cap = 24000 * 30;
+    this.cap = 24000 * 60;
     this.ring = new Float32Array(this.cap);
     this.readPos = 0;
     this.writePos = 0;
@@ -64,9 +64,9 @@ class DasPcmPlayer extends AudioWorkletProcessor {
   process(inputs, outputs) {
     const out = outputs[0] && outputs[0][0];
     if (!out) return true;
-    // Fast 0.12s initial prebuffer and 0.05s rebuffer eliminate startup lag while smoothing transient jitter
-    const prebuffer = Math.round(this.srcRate * (this.turnStarted ? 0.022 : 0.04));
-    const waitCapFrames = Math.max(1, Math.round((this.turnStarted ? 0.05 : 0.08) * (sampleRate / out.length)));
+    // Smooth 110ms initial prebuffer and 65ms rebuffer prevent choppy Puck audio on mobile/Render jitter
+    const prebuffer = Math.round(this.srcRate * (this.turnStarted ? 0.065 : 0.11));
+    const waitCapFrames = Math.max(1, Math.round((this.turnStarted ? 0.12 : 0.16) * (sampleRate / out.length)));
     if (this.buffering) {
       if (this.avail > 0) {
         this.waitFrames++;

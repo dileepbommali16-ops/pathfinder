@@ -2517,20 +2517,30 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             fut.set_result(msg.get("result") or {})
                         continue
 
-                    # 2. Real-time 16kHz Mic PCM chunks from Browser (non-blocking + rolling capture)
+                    # 1c. Immediate User Barge-In / Interrupt from Browser
+                    if msg_type == "interrupt":
+                        _mark_activity()
+                        if active_turn_task and not active_turn_task.done():
+                            active_turn_task.cancel()
+                        if active_voice_watchdog_task and not active_voice_watchdog_task.done():
+                            active_voice_watchdog_task.cancel()
+                        gemini_turn_active = False
+                        audio_end_mono = 0.0
+                        pending_response_until_mono = 0.0
+                        output_tx_in_turn = False
+                        part_text_in_turn = False
+                        audio_turn_open = False
+                        audio_turn_responded = False
+                        live_voice_buf.clear()
+                        fallback_audio_buf.clear()
+                        continue
+
+                    # 2. Real-time 16kHz Mic PCM chunks from Browser (full-duplex + barge-in enabled)
                     if msg_type == "audio":
                         pcm_b64 = msg.get("pcm_base64")
                         if pcm_b64:
                             now_m = time.monotonic()
-                            # Auto-recover stale gemini_turn_active so mic audio is NEVER permanently dropped
-                            if gemini_turn_active and now_m > audio_end_mono + 2.0 and (now_m - last_activity_mono) > 3.5:
-                                live_logger.warning("[DAS Live Proxy] Clearing stale gemini_turn_active lock to keep mic responsive.")
-                                gemini_turn_active = False
-                                audio_end_mono = 0.0
-                                pending_response_until_mono = 0.0
-                                output_tx_in_turn = False
-                                part_text_in_turn = False
-                            if gemini_turn_active or in_flight_tool_calls > 0 or now_m < audio_end_mono + 0.75:
+                            if in_flight_tool_calls > 0:
                                 continue
                             try:
                                 pcm_bytes = base64.b64decode(pcm_b64)

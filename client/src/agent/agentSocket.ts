@@ -891,6 +891,7 @@ CORE AUTONOMOUS CAPABILITIES:
             },
           },
           realtimeInputConfig: {
+            activityHandling: "START_OF_ACTIVITY_INTERRUPTS",
             automaticActivityDetection: {
               startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
               endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
@@ -2095,12 +2096,19 @@ CORE AUTONOMOUS CAPABILITIES:
     this.muteActiveTurn(false);
     this.lastUnansweredText = null;
     this.lastUnansweredSetAt = 0;
+    if (!this.isDirectGoogle && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(JSON.stringify({ type: "interrupt" }));
+      } catch {
+        // Ignore transient socket close during interrupt
+      }
+    }
     // Failsafe: if the barge-in speech is never transcribed, don't drop the next reply.
     this.clearBargeMuteTimer();
     this.bargeMuteTimer = window.setTimeout(() => {
       this.bargeMuteTimer = null;
       this.muteUntilNextSend = false;
-    }, 2500);
+    }, 1800);
   }
 
 

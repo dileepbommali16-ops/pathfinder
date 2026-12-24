@@ -665,8 +665,8 @@ class DasPcmPlayer extends AudioWorkletProcessor {
   process(inputs, outputs) {
     const out = outputs[0] && outputs[0][0];
     if (!out) return true;
-    const prebuffer = Math.round(this.srcRate * (this.turnStarted ? 0.022 : 0.04));
-    const waitCapFrames = Math.max(1, Math.round((this.turnStarted ? 0.05 : 0.08) * (sampleRate / out.length)));
+    const prebuffer = Math.round(this.srcRate * (this.turnStarted ? 0.065 : 0.11));
+    const waitCapFrames = Math.max(1, Math.round((this.turnStarted ? 0.12 : 0.16) * (sampleRate / out.length)));
     if (this.buffering) {
       if (this.avail > 0) {
         this.waitFrames++;
@@ -2691,39 +2691,42 @@ class AudioEngine {
       this.hadHealthySignal = true;
     }
 
-    // Ironclad Echo & Keyboard-Click Shield: keep trailing speaker echo suppressed across mobile/tablet speakers
+    // Echo & Keyboard-Click Shield: keep trailing speaker echo suppressed while allowing fast user barge-in
+    const suppressRequested = options?.shouldSuppressEcho?.() ?? false;
     const echoActive =
       this.isSpeaking() ||
-      now < this.echoGuardUntilPerfMs + (isMobileDevice ? 450 : 0) ||
-      (options?.shouldSuppressEcho?.() ?? false);
-    // Barge-in: sustained LOUD voice while DAS is talking = user said "stop"/"wait"
-    if (options?.onBargeIn && this.isSpeaking()) {
+      now < this.echoGuardUntilPerfMs + (isMobileDevice ? 220 : 0) ||
+      suppressRequested;
+    // Barge-in: natural human speech ("stop", "wait", follow-up question) while DAS is talking or buffering
+    if (options?.onBargeIn && (this.isSpeaking() || suppressRequested)) {
       const bargePcm = downsampleTo16k(filtered, inputSampleRate, Math.max(1.0, this.softGain), true);
       if (bargePcm.length > 0) {
         this.bargePreRoll.push(encodeInt16ToBase64(bargePcm));
-        if (this.bargePreRoll.length > 6) this.bargePreRoll.shift();
+        if (this.bargePreRoll.length > 8) this.bargePreRoll.shift();
       }
       const echoBase = this.bargeEchoLevel;
-      // First 300ms of playback is treated as echo-only: learn the baseline, never count barge-in.
-      const calibrating = this.bargeCalibMs < 300;
+      // First 180ms of playback calibrates speaker-echo floor under browser AEC.
+      const calibrating = this.bargeCalibMs < 180;
       if (calibrating) {
         this.bargeCalibMs += frameMs;
         this.bargeEchoLevel = echoBase === 0 ? rms : echoBase * 0.7 + rms * 0.3;
       }
-      const loud = !calibrating && rms >= Math.max(0.07, echoBase * 2.2);
+      const bargeThreshold = Math.max(0.032, echoBase * 1.95);
+      const loud = !calibrating && rms >= bargeThreshold;
       if (!loud && !calibrating) {
         // After calibration, only quiet (non-interruption) frames update the baseline.
         this.bargeEchoLevel = echoBase === 0 ? rms : echoBase * 0.97 + rms * 0.03;
       }
-      this.bargeInMs = loud ? this.bargeInMs + frameMs : Math.max(0, this.bargeInMs - frameMs * 2);
-      if (this.bargeInMs >= 240) {
+      this.bargeInMs = loud ? this.bargeInMs + frameMs : Math.max(0, this.bargeInMs - frameMs * 1.2);
+      if (this.bargeInMs >= 140) {
         this.bargeInMs = 0;
         const buffered = this.bargePreRoll;
         this.bargePreRoll = [];
         this.bargeEchoLevel = 0;
         this.bargeCalibMs = 0;
+        this.echoGuardUntilPerfMs = 0;
         options.onBargeIn();
-        // Includes the triggering frame, even though echoActive still blocks it below.
+        // Forward the triggering speech frames immediately so Gemini hears the interruption + question.
         for (const chunk of buffered) onPcmChunk(chunk);
         // Mark an utterance as started so the Render fallback still gets onSpeechIdle -> audio_stream_end.
         this.inUtterance = true;
