@@ -334,6 +334,7 @@ class DasAgentSocket {
   private hasConversationActivity = false;
   private muteUntilNextSend = false;
   private directMuteNeedsRecovery = false;
+  private upstreamRequestInFlight = false;
   private bargeMuteTimer: number | null = null;
   private clearBargeMuteTimer() {
     if (this.bargeMuteTimer !== null) {
@@ -364,25 +365,37 @@ class DasAgentSocket {
   }
 
 
+  private hasActiveUpstreamTurn(): boolean {
+    const hasInProgressTranscript =
+      !this.awaitingNextTurn && Boolean(this.currentAgentTranscript);
+    return (
+      this.isSpeakingTurn ||
+      this.audioChunksInTurn > 0 ||
+      hasInProgressTranscript ||
+      this.isAwaitingResponse ||
+      this.upstreamRequestInFlight ||
+      Boolean(this.verbatimExpectedText || this.pendingSpeakStartCb || this.pendingSpeakFailCb)
+    );
+  }
+
   public notifyUserSpeechStart() {
     this.clearBargeMuteTimer();
     this.muteUntilNextSend = false;
     this.directMuteNeedsRecovery = false;
+    this.upstreamRequestInFlight = false;
     this.activeClientTurnId = 0;
   }
 
   public muteActiveTurn(cancelTour = true) {
     this.clearBargeMuteTimer();
-    const hadActiveUpstreamTurn =
-      this.isSpeakingTurn ||
-      this.audioChunksInTurn > 0 ||
-      Boolean(this.currentAgentTranscript) ||
-      this.isAwaitingResponse;
-    this.muteUntilNextSend = hadActiveUpstreamTurn || !this.isDirectGoogle;
-    this.directMuteNeedsRecovery = this.isDirectGoogle && hadActiveUpstreamTurn;
+    const hadActiveUpstreamTurn = this.hasActiveUpstreamTurn();
+    // Preserve any already-active mute/recovery across repeated cancellations until a terminal
+    // boundary or new user action releases them; keep idle Direct Live sessions intact.
+    this.muteUntilNextSend =
+      this.muteUntilNextSend || hadActiveUpstreamTurn || !this.isDirectGoogle;
+    this.directMuteNeedsRecovery =
+      this.isDirectGoogle && (this.directMuteNeedsRecovery || hadActiveUpstreamTurn);
     const muteConnSeq = this.connSeq;
-    // Only schedule recovery when an upstream turn actually needs cancellation; muting an idle
-    // Direct Live socket for a local greeting preserves the healthy session.
     if (typeof window !== "undefined" && this.muteUntilNextSend) {
       this.bargeMuteTimer = window.setTimeout(() => {
         this.bargeMuteTimer = null;
@@ -413,6 +426,7 @@ class DasAgentSocket {
     this.clearAudioRescueTimer();
     this.cancelTtsFallback();
     this.clearTurnWatchdog();
+    this.upstreamRequestInFlight = false;
     this.isSpeakingTurn = false;
     this.awaitingNextTurn = true;
     this.activeTranscriptTurnId = null;
@@ -539,6 +553,9 @@ class DasAgentSocket {
   }
 
   private closeExistingSocketOnly() {
+    this.clearBargeMuteTimer();
+    this.directMuteNeedsRecovery = false;
+    this.upstreamRequestInFlight = false;
     this.isFetchingLiveToken = false;
     if (this.liveTokenAbort) {
       this.liveTokenAbort.abort();
@@ -1681,6 +1698,7 @@ CORE AUTONOMOUS CAPABILITIES:
         }
 
         if (data.serverContent?.turnComplete) {
+          this.upstreamRequestInFlight = false;
           const completedVerbatim = this.verbatimExpectedText;
           // If turn completed without any audio chunk ever confirming playback, fail the pending start
           // so callers (e.g. speakTextPuckOrLocal) immediately fall back to HTTP Puck TTS instead of assuming audio played.
@@ -1736,6 +1754,7 @@ CORE AUTONOMOUS CAPABILITIES:
           this.clearBargeMuteTimer();
           this.muteUntilNextSend = false;
           this.directMuteNeedsRecovery = false;
+          this.upstreamRequestInFlight = false;
           this.failPendingSpeakStart();
           this.verbatimExpectedText = null;
           this.clearTurnWatchdog();
@@ -2146,12 +2165,15 @@ CORE AUTONOMOUS CAPABILITIES:
         // Ignore transient socket close during interrupt
       }
     }
-    // Short failsafe so fast replies right after a user barge-in are never dropped.
-    this.clearBargeMuteTimer();
-    this.bargeMuteTimer = window.setTimeout(() => {
-      this.bargeMuteTimer = null;
-      this.muteUntilNextSend = false;
-    }, 650);
+    // Short failsafe for Render WS (which receives explicit interrupt); Direct Live relies on
+    // muteActiveTurn's recovery timer so unfinished cancelled audio is never admitted early.
+    if (!this.isDirectGoogle) {
+      this.clearBargeMuteTimer();
+      this.bargeMuteTimer = window.setTimeout(() => {
+        this.bargeMuteTimer = null;
+        this.muteUntilNextSend = false;
+      }, 650);
+    }
   }
 
 
@@ -2169,7 +2191,9 @@ CORE AUTONOMOUS CAPABILITIES:
       return mySeq;
     }
     this.failPendingSpeakStart();
+    this.clearBargeMuteTimer();
     this.muteUntilNextSend = false;
+    this.directMuteNeedsRecovery = false;
     this.cancelTtsFallback();
     this.audioChunksInTurn = 0;
     this.activeTranscriptTurnId = null;
@@ -2201,6 +2225,7 @@ CORE AUTONOMOUS CAPABILITIES:
       } else {
         this.ws.send(JSON.stringify({ type: "speak_verbatim", text: cleaned, mode }));
       }
+      this.upstreamRequestInFlight = true;
     } catch {
       this.verbatimExpectedText = null;
       this.failPendingSpeakStart();
@@ -2297,6 +2322,7 @@ CORE AUTONOMOUS CAPABILITIES:
       } else {
         this.ws.send(JSON.stringify({ type: "text", text, client_turn_id: this.activeClientTurnId }));
       }
+      this.upstreamRequestInFlight = true;
     } catch {
       this.pendingTexts.push(text);
       this.forceReconnectNow();
