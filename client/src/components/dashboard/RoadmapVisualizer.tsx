@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { PROGRESS_UPDATED_EVENT } from "@/lib/progressTracker";
+import { ignoreError } from "@/lib/ignoreError";
 
 export interface RoadmapData {
   headline: string;
@@ -78,7 +79,7 @@ export const RoadmapVisualizer: React.FC<RoadmapVisualizerProps> = ({
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
       window.dispatchEvent(new CustomEvent(PROGRESS_UPDATED_EVENT));
-    } catch { }
+    } catch (error) { ignoreError(error); }
   };
 
   const toggleWeek = (index: number) => {

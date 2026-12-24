@@ -5,6 +5,7 @@ official GitHub REST API with Senior Engineering Manager calibration.
 Never fabricates fake green scores when a repository is small or GitHub is unreachable.
 """
 
+import logging
 import asyncio
 import os
 import re
@@ -425,7 +426,7 @@ async def _audit_user_profile(client: httpx.AsyncClient, username: str) -> Dict[
             if c_resp.status_code == 200:
                 top_repo_commits, top_repo_days, _ = _analyze_commit_messages(c_resp.json())
         except Exception:
-            pass
+            logging.getLogger(__name__).debug("Ignored non-fatal error", exc_info=True)
 
     created_year = int((user_data.get("created_at") or "2024")[:4])
     account_age_years = max(1, datetime.now().year - created_year)

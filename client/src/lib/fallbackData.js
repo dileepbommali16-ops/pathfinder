@@ -1,3 +1,4 @@
+// @ts-check
 // Fallback snapshot derived from 972-record synthetic placement dataset, generated to demonstrate the pipeline
 export const FALLBACK_BRANCHES = [
   {

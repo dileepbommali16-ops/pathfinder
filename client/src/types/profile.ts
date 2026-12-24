@@ -1,3 +1,4 @@
+import { ignoreError } from "@/lib/ignoreError";
 export interface CodingProfiles {
   github?: string;
   leetcode?: string;
@@ -137,7 +138,7 @@ export function buildInitialProfileFromStorage(
       if (parsed && typeof parsed === "object") {
         storedUser = parsed;
       }
-    } catch { }
+    } catch (error) { ignoreError(error); }
   }
 
   const storedEmail = String(storedUser.email || "").trim();
@@ -165,7 +166,7 @@ export function buildInitialProfileFromStorage(
           };
         }
       }
-    } catch { }
+    } catch (error) { ignoreError(error); }
   }
 
   if (storedEmail || storedName) {

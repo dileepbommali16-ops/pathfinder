@@ -27,9 +27,6 @@ import { buildDirectScreenContextParts } from "./screenContext";
 
 export type UserHonorificRole = "boss" | "sir" | "madam" | "guest";
 
-const GOOGLE_LIVE_WS_URL =
-  "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
-
 const RENDER_WS_URL =
   import.meta.env.VITE_WS_URL ||
   "wss://pathfinder-backend-sg.onrender.com/agent/ws";

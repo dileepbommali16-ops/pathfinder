@@ -4,6 +4,7 @@ Exposes standard system health, Kubernetes/Render liveness and readiness probes,
 cache metrics, and external AI service diagnostics.
 """
 
+import logging
 import os
 import time
 import subprocess
@@ -211,7 +212,7 @@ def gemini_ping(admin_user=Depends(require_admin)):
             try:
                 b = he.read().decode("utf-8", errors="replace")
             except Exception:
-                pass
+                logging.getLogger(__name__).debug("Ignored non-fatal error", exc_info=True)
             results[m] = {"status": "http_error", "code": he.code, "reason": he.reason, "body": b[:300]}
         except Exception as e:
             results[m] = {"status": "error", "message": str(e)}

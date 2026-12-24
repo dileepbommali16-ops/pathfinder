@@ -2,7 +2,7 @@
 
 Pathfinder 2.0 is a full-stack career readiness and technical interview preparation platform for engineering students. It unifies predictive placement analytics, resume tailoring, multi-language code execution, system architecture blueprints, and a real-time 3D voice mentor in one web workspace.
 
-**Live Website:** [https://pathfinder-client-fzom.vercel.app](https://pathfinder-client-fzom.vercel.app)
+**Live Website:** [https://pathfinderdas.me](https://pathfinderdas.me) (mirror: [pathfinder-client-fzom.vercel.app](https://pathfinder-client-fzom.vercel.app))
 
 ---
 

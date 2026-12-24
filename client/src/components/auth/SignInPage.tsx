@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { SIGNIN_HONORIFIC_KEY, getSignInHonorific } from "../../lib/auth";
 import { motion } from "framer-motion";
 import { API_BASE, fetchWithTimeout } from "@/lib/apiClient";
 import { PathfinderLogo } from "@/components/common/PathfinderLogo";
@@ -36,6 +37,15 @@ const STUDIO_HIGHLIGHTS = [
 export const SignInPage: React.FC<SignInPageProps> = ({ onLogin, initialError, onBack }) => {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [title, setTitle] = useState<string>(() => getSignInHonorific() || "Sir");
+  const chooseTitle = (value: string) => {
+    setTitle(value);
+    try {
+      localStorage.setItem(SIGNIN_HONORIFIC_KEY, value);
+    } catch {
+      // Storage blocked: DAS keeps the default title.
+    }
+  };
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError || null);
   const [socialLoading, setSocialLoading] = useState<"google" | "github" | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
@@ -297,6 +307,15 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onLogin, initialError, o
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
+              <fieldset className="flex items-center gap-4 text-sm">
+                <legend className="mb-1">How should DAS address you?</legend>
+                {["Sir", "Madam"].map((value) => (
+                  <label key={value} className="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="das-title" value={value} checked={title === value} onChange={() => chooseTitle(value)} />
+                    {value}
+                  </label>
+                ))}
+              </fieldset>
               <div>
                 <label
                   htmlFor="login-username-input"

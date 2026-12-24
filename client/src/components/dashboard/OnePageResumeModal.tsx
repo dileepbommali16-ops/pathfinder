@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { useFocusTrap } from "../../lib/useFocusTrap";
 import { createPortal } from "react-dom";
 import { Printer, ArrowLeft, Settings2 } from "lucide-react";
 import {
@@ -47,6 +48,9 @@ export const OnePageResumeModal: React.FC<OnePageResumeModalProps> = ({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
+
+  const dialogRef = React.useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, isOpen);
 
   if (!isOpen) return null;
 
@@ -138,6 +142,7 @@ export const OnePageResumeModal: React.FC<OnePageResumeModalProps> = ({
       />
       {/* Modal Container */}
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="one-page-resume-title"

@@ -7,10 +7,6 @@ import {
   Building,
   GraduationCap,
   Sparkles,
-  BookOpen,
-  Briefcase,
-  Code,
-  MessageSquare
 } from "lucide-react";
 
 import { StudentProfileState } from "@/types/profile";

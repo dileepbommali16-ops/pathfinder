@@ -77,7 +77,11 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(isOwnerAccount("any@github.local", "Dileep Bommali")).toBe(false);
     expect(inferHonorific("dileepbommali16@gmail.com", "Dileep")).toBe("Sir");
     expect(inferHonorific("arjun@gmail.com", "Arjun")).toBe("Sir");
+    // Names never decide gender; only the sign-in choice does.
+    expect(inferHonorific("priyankabommali2@gmail.com", "indala gayatri")).toBe("Sir");
+    localStorage.setItem("das_signin_honorific", "Madam");
     expect(inferHonorific("priyankabommali2@gmail.com", "indala gayatri")).toBe("Madam");
+    localStorage.removeItem("das_signin_honorific");
 
     // Only when the backend sets is_owner=true does Boss activate
     setServerIsOwner(true);
@@ -90,6 +94,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
   });
 
   it("blocks Boss escalation for girl or male visitors and persists Madam/Sir properly", () => {
+    localStorage.setItem("das_signin_honorific", "Madam");
     const girlRole = handleAuthLoginDetected("priyankabommali2@gmail.com", "indala gayatri");
     expect(girlRole).toBe("Madam");
     expect(getUserRole()).toBe("Madam");
@@ -98,6 +103,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(blocked).toBe("Madam");
     expect(localStorage.getItem("userRole")).toBe("Madam");
 
+    localStorage.removeItem("das_signin_honorific");
     const maleRole = handleAuthLoginDetected("arjun@college.edu", "Arjun");
     expect(maleRole).toBe("Sir");
     expect(getUserRole()).toBe("Sir");

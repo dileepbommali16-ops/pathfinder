@@ -95,7 +95,7 @@ class SecurityVault:
                 }
             },
             "protections": {
-                "rate_limiting": "SlidingWindowRateLimiter (12 req/min on login, 30 req/min on AI)",
+                "rate_limiting": "SlidingWindowRateLimiter (per-endpoint limits)",
                 "ai_daily_budget": "Enforced per-user / per-IP daily caps (200 requests/day)",
                 "per_user_isolation": "Verified (SQLite WAL / memory stores isolated by Bearer token)",
                 "xss_sanitization": "HTML entity escaping + script tag stripping on all inputs",

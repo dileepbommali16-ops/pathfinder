@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pathfinder 2.0 Centralized API Client & Autonomous Edge Engine
  * - Unified base URL resolution
@@ -61,7 +62,7 @@ export const getSessionId = () => {
 // for the real cloud backend to wake up and replays the same request with backoff.
 const WAKE_RETRY_DELAYS_MS = [2000, 3000, 5000, 8000, 10000, 12000, 15000];
 
-const emitBackendStatus = (status) => {
+const emitBackendStatus = (/** @type {"online" | "offline" | "waking"} */ status) => {
   if (typeof window === "undefined") return;
   try {
     window.__pathfinderBackendStatus = status;
@@ -71,7 +72,7 @@ const emitBackendStatus = (status) => {
   }
 };
 
-const isColdStartStatus = (status) => status === 502 || status === 503 || status === 504;
+const isColdStartStatus = (/** @type {number} */ status) => status === 502 || status === 503 || status === 504;
 
 const abortError = () => {
   try {
@@ -83,8 +84,8 @@ const abortError = () => {
   }
 };
 
-const sleepUnlessAborted = (ms, signal) =>
-  new Promise((resolve, reject) => {
+const sleepUnlessAborted = (/** @type {number} */ ms, /** @type {AbortSignal | null | undefined} */ signal) =>
+  /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(abortError());
       return;
@@ -98,10 +99,10 @@ const sleepUnlessAborted = (ms, signal) =>
       resolve();
     }, ms);
     signal?.addEventListener?.("abort", onAbort, { once: true });
-  });
+  }));
 
 // Structured FastAPI JSON errors (e.g. 503 GitHub rate limit detail) are real answers.
-const isStructuredBackendError = async (resp) => {
+const isStructuredBackendError = async (/** @type {Response} */ resp) => {
   const contentType = resp.headers?.get("content-type") || "";
   if (!contentType.includes("application/json")) return false;
   const data = await resp.clone().json().catch(() => null);
@@ -117,7 +118,7 @@ const backendWakingResponse = () =>
     { status: 503, headers: { "Content-Type": "application/json" } }
   );
 
-const isReplayableBody = (input, init) => {
+const isReplayableBody = (/** @type {RequestInfo | URL} */ input, /** @type {RequestInit | undefined} */ init) => {
   if (typeof Request !== "undefined" && input instanceof Request && input.body) return false;
   const body = init?.body;
   if (!body || typeof body === "string") return true;
@@ -132,7 +133,7 @@ let _nativeFetch =
     ? window.fetch.bind(window)
     : null;
 
-const callNativeFetch = (input, init) => {
+const callNativeFetch = (/** @type {RequestInfo | URL} */ input, /** @type {RequestInit | undefined} */ init) => {
   if (_nativeFetch) {
     return _nativeFetch(input, init);
   }
@@ -142,7 +143,7 @@ const callNativeFetch = (input, init) => {
   throw new Error("Fetch API is unavailable.");
 };
 
-export const guardedFetch = async (input, init) => {
+export const guardedFetch = async (/** @type {RequestInfo | URL} */ input, /** @type {RequestInit | undefined} */ init) => {
   const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input?.url || "";
   const isTargetBackend =
     urlStr.includes(".onrender.com") ||
@@ -169,7 +170,7 @@ export const guardedFetch = async (input, init) => {
       }
       lastResp = resp;
     } catch (err) {
-      if (err?.name === "AbortError" || signal?.aborted) throw err;
+      if (/** @type {Error} */ (err)?.name === "AbortError" || signal?.aborted) throw err;
       lastResp = null;
     }
     if (!replayable || attempt === WAKE_RETRY_DELAYS_MS.length) break;
@@ -209,7 +210,7 @@ export function getToken() {
   }
 }
 
-export function setToken(token) {
+export function setToken(/** @type {string} */ token) {
   if (typeof window === "undefined") return;
   try {
     if (token) {
@@ -233,7 +234,7 @@ export function clearToken() {
   }
 }
 
-export const fetchWithTimeout = async (url, options = {}, timeoutMs = 55000) => {
+export const fetchWithTimeout = async (/** @type {string} */ url, /** @type {any} */ options = {}, timeoutMs = 55000) => {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -280,10 +281,10 @@ export const fetchWithTimeout = async (url, options = {}, timeoutMs = 55000) => 
 };
 
 export const api = {
-  get: (url, options, timeoutMs = 50000) =>
+  get: (/** @type {string} */ url, /** @type {any} */ options = undefined, timeoutMs = 50000) =>
     fetchWithTimeout(url, { ...options, method: "GET" }, timeoutMs),
 
-  post: (url, body, options, timeoutMs = 50000) =>
+  post: (/** @type {string} */ url, /** @type {any} */ body, /** @type {any} */ options = undefined, timeoutMs = 50000) =>
     fetchWithTimeout(
       url,
       {
@@ -295,7 +296,7 @@ export const api = {
       timeoutMs
     ),
 
-  chat: (body, options, timeoutMs = 60000) =>
+  chat: (/** @type {any} */ body, /** @type {any} */ options = undefined, timeoutMs = 60000) =>
     fetchWithTimeout(
       "/api/chat",
       {
@@ -307,10 +308,10 @@ export const api = {
       timeoutMs
     ),
 
-  delete: (url, options, timeoutMs = 50000) =>
+  delete: (/** @type {string} */ url, /** @type {any} */ options = undefined, timeoutMs = 50000) =>
     fetchWithTimeout(url, { ...options, method: "DELETE" }, timeoutMs),
 
-  login: async (username, email) => {
+  login: async (/** @type {string} */ username, /** @type {string} */ email) => {
     const resp = await api.post("/api/auth/login", { username, email, device_key: getDeviceKey() });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({ detail: "Login failed" }));

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, startTransition } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { DashboardHeader, TabId } from "@/components/dashboard/DashboardHeader";
 import { HeroMetrics } from "@/components/dashboard/HeroMetrics";
@@ -39,8 +39,6 @@ import {
   getActivitySnapshot,
 } from "@/lib/activityMonitor";
 import { MyProgressJourney } from "@/components/dashboard/MyProgressJourney";
-import { getCareerAgentResponse, buildRagGeminiSystemPrompt } from "@/lib/careerAgent";
-import { geminiLive } from "@/agent/geminiLive";
 import { audioEngine } from "@/agent/audioIO";
 import { presenterEngine, PresenterState } from "@/agent/presenterEngine";
 import {
@@ -54,11 +52,8 @@ import {
 } from "@/lib/auth";
 import { Loader2 } from "lucide-react";
 import {
-  getApiBase,
   API_BASE,
   fetchWithTimeout,
-  api,
-  getSessionId,
   createSecureSessionId,
   getToken,
   setToken,
@@ -70,122 +65,12 @@ import { DAS_LAYOUT, DasLayoutMode } from "@/agent/AgentLayout";
 import { SlideTransitionBar, WORKSPACE_SLIDES } from "@/components/ui/TitaniumPrimitives";
 import { toast } from "sonner";
 import { getDeviceKey } from "@/lib/auth";
+import { PREDICTION_PENDING_LABEL, PREDICTION_WAKING_LABEL, type PredictionView, DEMO_SAMPLE_PREDICTION, readCachedLivePrediction, writeCachedLivePrediction, DEMO_FLAG_KEY, GUEST_EMAIL, GUEST_DRAFT_KEY, readGuestDraft, isDemoSampleProfile } from "./predictionCache";
+import { ignoreError } from "@/lib/ignoreError";
 
 export interface HomeProps {
   initialTab?: TabId;
   initialAuthView?: "landing" | "login";
-}
-
-const PREDICTION_PENDING_LABEL = "Calculating ML score...";
-const PREDICTION_WAKING_LABEL = "ML server waking up";
-const DEMO_SAMPLE_LOADING_LABEL = "Sample profile, live model loading";
-
-interface PredictionView {
-  chance: number | null;
-  label: string;
-  tone: "strong" | "steady" | "focus";
-  strengths: string[];
-  priorities: string[];
-  breakdown: Record<string, number>;
-}
-
-// Shown for the demo profile until the first live result: no number (chance null)
-// so the score never flickers from a canned value to the real one.
-const DEMO_SAMPLE_PREDICTION: PredictionView = {
-  chance: null,
-  label: DEMO_SAMPLE_LOADING_LABEL,
-  tone: "steady",
-  strengths: [
-    "Clears Standard Campus Cutoffs (CGPA 8.1/10 for Tier-2 & most product drives)",
-    "Clean Backlog Status (0 Active Backlogs)",
-    "Baseline Industry Exposure (1 internship recorded)",
-  ],
-  priorities: [
-    "CGPA 8.1 is borderline for strict 8.0+ Dream/Tier-1 shortlists — offset this with verified GitHub repos and DSA proof.",
-    "Deepen production impact from your internship with measurable latency/scale metrics in STAR & ATS bullets.",
-    "Unverified High Coding Claim (8.0/10): Link a live LeetCode/CodeChef profile and prove problem volume under timed conditions.",
-    "Missing GitHub Profile Link — Senior Hiring Managers audit live commits, tests, and README quality before interviews.",
-    "Upload and audit your PDF resume in Slide 02 (JD & Resume Lab — ATS Resume Studio) to verify keyword coverage & project rigor.",
-  ],
-  breakdown: {},
-};
-
-// Last live /api/predict result for this browser session, keyed by profile email,
-// so remounts and failed refetches show the real last value instead of a placeholder.
-const LIVE_PREDICTION_KEY = "pathfinder_last_live_prediction";
-
-function readCachedLivePrediction(email: string | undefined): PredictionView | null {
-  try {
-    const raw = window.sessionStorage.getItem(LIVE_PREDICTION_KEY);
-    if (!raw) return null;
-    const data: unknown = JSON.parse(raw);
-    if (typeof data !== "object" || data === null) return null;
-    const rec = data as { email?: unknown; prediction?: unknown };
-    if (rec.email !== (email || "").toLowerCase()) return null;
-    const pred = rec.prediction as Partial<PredictionView> | undefined;
-    if (!pred || typeof pred.chance !== "number") return null;
-    return {
-      chance: pred.chance,
-      label: typeof pred.label === "string" ? pred.label : "",
-      tone: pred.tone === "strong" || pred.tone === "steady" || pred.tone === "focus" ? pred.tone : "focus",
-      strengths: Array.isArray(pred.strengths) ? pred.strengths : [],
-      priorities: Array.isArray(pred.priorities) ? pred.priorities : [],
-      breakdown: pred.breakdown && typeof pred.breakdown === "object" ? pred.breakdown : {},
-    };
-  } catch {
-    return null;
-  }
-}
-
-function writeCachedLivePrediction(email: string | undefined, prediction: PredictionView): void {
-  try {
-    window.sessionStorage.setItem(
-      LIVE_PREDICTION_KEY,
-      JSON.stringify({ email: (email || "").toLowerCase(), prediction })
-    );
-  } catch {
-    // Storage unavailable: caching is best-effort.
-  }
-}
-
-
-// Remembers that the saved profile started as the demo sample, so the banner
-// survives a reload even after the student edits a few sample fields.
-const DEMO_FLAG_KEY = "pathfinder_profile_is_sample";
-
-// Guest-mode edits live under their own key that logout does not clear, so
-// re-entering guest mode restores them instead of resetting to the sample.
-const GUEST_EMAIL = "guest@pathfinder.ai";
-const GUEST_DRAFT_KEY = "pathfinder_guest_profile_draft";
-
-function readGuestDraft(): { profile: Record<string, unknown>; isDemo: boolean } | null {
-  try {
-    const raw = localStorage.getItem(GUEST_DRAFT_KEY);
-    if (!raw) return null;
-    const data: unknown = JSON.parse(raw);
-    if (typeof data !== "object" || data === null) return null;
-    const rec = data as { profile?: unknown; isDemo?: unknown };
-    if (typeof rec.profile !== "object" || rec.profile === null) return null;
-    const draft = rec.profile as Record<string, unknown>;
-    if (!draft.branch) return null;
-    return { profile: draft, isDemo: rec.isDemo === true };
-  } catch {
-    return null;
-  }
-}
-
-function isDemoSampleProfile(p: StudentProfileState | null | undefined): boolean {
-  if (!p) return false;
-  return (
-    (p.email || "").toLowerCase() === "guest@pathfinder.ai" &&
-    !isProfileUnconfigured(p) &&
-    Number(p.cgpa) === DEMO_GUEST_PROFILE.cgpa &&
-    p.branch === DEMO_GUEST_PROFILE.branch &&
-    Number(p.backlogs) === DEMO_GUEST_PROFILE.backlogs &&
-    Number(p.internships) === DEMO_GUEST_PROFILE.internships &&
-    Number(p.coding) === DEMO_GUEST_PROFILE.coding &&
-    Number(p.communication) === DEMO_GUEST_PROFILE.communication
-  );
 }
 
 export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
@@ -231,7 +116,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       try {
         const param = new URLSearchParams(window.location.search).get("dasLayout");
         if (param === "docked" || param === "background") return param;
-      } catch { }
+      } catch (error) { ignoreError(error); }
     }
     return DAS_LAYOUT;
   });
@@ -246,7 +131,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       return DAS_LAYOUT === "docked" && window.innerWidth >= 1280;
     }
   });
-  const { getScreenPayload } = useScreenWatcher(activeTab);
+  const { } = useScreenWatcher(activeTab);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -432,7 +317,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         }
         try {
           localStorage.setItem("pathfinder_profile_draft", JSON.stringify(next));
-        } catch { }
+        } catch (error) { ignoreError(error); }
         queueMicrotask(() => {
           void fetchPrediction(next);
           if (!e?.detail?.silentToast) {
@@ -753,7 +638,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         try {
           const parsed = JSON.parse(saved);
           if (parsed.username) return parsed.username;
-        } catch { }
+        } catch (error) { ignoreError(error); }
       }
     }
     return "Student";
@@ -766,7 +651,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         try {
           const parsed = JSON.parse(saved);
           if (parsed.email) return parsed.email;
-        } catch { }
+        } catch (error) { ignoreError(error); }
       }
     }
     return "";
@@ -779,7 +664,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         try {
           const parsed = JSON.parse(saved);
           if (parsed.role) return parsed.role;
-        } catch { }
+        } catch (error) { ignoreError(error); }
       }
     }
     return "student";
@@ -844,7 +729,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         if (pathname !== "/login" && pathname !== "/signin") {
           window.history.pushState({ authView: "login" }, "", "/login");
         }
-      } catch { }
+      } catch (error) { ignoreError(error); }
     }
   };
 
@@ -855,7 +740,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         if (window.location.pathname !== "/" || window.location.search) {
           window.history.pushState({ authView: "landing" }, "", "/");
         }
-      } catch { }
+      } catch (error) { ignoreError(error); }
     }
   };
 
@@ -893,7 +778,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
           url.searchParams.set("tab", urlTab);
           window.history.replaceState({}, "", `${url.pathname}?${url.searchParams.toString()}`);
         }
-      } catch { }
+      } catch (error) { ignoreError(error); }
     }
   }, [activeTab, isAuthenticated, authView, interviewWorkspace, interviewMode]);
 
@@ -1006,7 +891,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               ) {
                 priorIsOwner = Boolean(prevUser.is_owner);
               }
-            } catch { }
+            } catch (error) { ignoreError(error); }
             const resolvedIsOwner =
               typeof authData.user?.is_owner === "boolean"
                 ? authData.user.is_owner
@@ -1096,7 +981,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 ) {
                   priorIsOwner = Boolean(prevUser.is_owner);
                 }
-              } catch { }
+              } catch (error) { ignoreError(error); }
               const resolvedIsOwner =
                 typeof userData?.is_owner === "boolean"
                   ? userData.is_owner
@@ -1159,7 +1044,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       breakdown: {},
     };
   });
-  const [isCalculating, setIsCalculating] = useState(false);
+  const [, setIsCalculating] = useState(false);
   const predictionRetryRef = useRef<number>(0);
   const predictionReqSeqRef = useRef<number>(0);
   const predictionRetryTimerRef = useRef<number | null>(null);
@@ -1325,7 +1210,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         prevAuthProvider = String(prevUser.auth_provider || "");
         prevIsOwner = Boolean(prevUser.is_owner);
       }
-    } catch { }
+    } catch (error) { ignoreError(error); }
     const isOAuth =
       (prevAuthProvider === "google" || prevAuthProvider === "github") &&
       Boolean(getToken());
@@ -1437,7 +1322,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       immediateIsDemo = true;
       try {
         localStorage.setItem("pathfinder_profile_draft", JSON.stringify(immediateProfile));
-      } catch { }
+      } catch (error) { ignoreError(error); }
     } else if (matchedLocalDraft) {
       immediateProfile = {
         ...DEFAULT_STUDENT_PROFILE,
@@ -1479,7 +1364,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         if (pathname === "/login" || pathname === "/signin") {
           window.history.replaceState({}, "", "/?tab=overview");
         }
-      } catch { }
+      } catch (error) { ignoreError(error); }
     }
     setIsAuthenticated(true);
     if (isDemoSampleProfile(immediateProfile)) {
@@ -1523,7 +1408,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               }
             }
           }
-        } catch { }
+        } catch (error) { ignoreError(error); }
       }
 
       if (user.bypassOnboarding || loginSeqRef.current !== seq) return;
@@ -1621,7 +1506,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
           );
         }
       }
-    } catch { }
+    } catch (error) { ignoreError(error); }
   }
 
   const handleSaveProfile = async (updated: StudentProfileState) => {
@@ -1916,7 +1801,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
   };
 
   // 3. AI Coach Messages
-  const [messages, setMessages] = useState<Message[]>(() => {
+  const [, setMessages] = useState<Message[]>(() => {
     const initialRole = typeof window !== "undefined" ? getUserRole() : "Boss";
     return [
       {
@@ -1925,11 +1810,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       },
     ];
   });
-  const [isChatLoading, setIsChatLoading] = useState(false);
-  const [isChatWakingUp, setIsChatWakingUp] = useState(false);
   const [isGlobalServerWakingUp, setIsGlobalServerWakingUp] = useState(false);
-  const chatAbortRef = useRef<AbortController | null>(null);
-  const isChatSendingRef = useRef(false);
 
   useEffect(() => {
     const handleBackendStatusEvent = (e: Event) => {
@@ -1942,400 +1823,6 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       window.removeEventListener("pathfinder-backend-status", handleBackendStatusEvent);
     };
   }, []);
-
-  const handleStopChat = () => {
-    if (chatAbortRef.current) {
-      chatAbortRef.current.abort();
-      chatAbortRef.current = null;
-    }
-    isChatSendingRef.current = false;
-    setIsChatLoading(false);
-    setIsChatWakingUp(false);
-  };
-
-  const handleSendMessage = async (
-    userText: string,
-    customHistory?: Message[],
-    originTab?: string,
-    cardContext?: string
-  ) => {
-    const trimmed = userText.trim();
-    if (!trimmed || isChatSendingRef.current) return;
-    isChatSendingRef.current = true;
-
-    startTransition(() => {
-      setMessages((prev) => [...prev, { role: "user", content: trimmed }]);
-      setIsChatLoading(true);
-      setIsChatWakingUp(false);
-    });
-
-    if (chatAbortRef.current) {
-      chatAbortRef.current.abort();
-    }
-    const abortCtrl = new AbortController();
-    chatAbortRef.current = abortCtrl;
-
-    const coldStartTimer = setTimeout(() => {
-      setIsChatWakingUp(true);
-    }, 8000);
-
-    const currentBase = customHistory || messages;
-    const cleanHistory = currentBase
-      .filter((m, idx) => !(idx === 0 && m.role === "assistant"))
-      .slice(-12)
-      .map((m) => ({ role: m.role, content: m.content }));
-
-    const effectiveTab = originTab || activeTab;
-    const tabKnowledge = getTabKnowledge(effectiveTab);
-
-    const chatPayload = {
-      message: trimmed,
-      history: cleanHistory,
-      profile: {
-        cgpa: profile.cgpa,
-        backlogs: profile.backlogs,
-        internships: profile.internships,
-        communication: profile.communication,
-        coding: profile.coding,
-        target_role: profile.targetRole,
-        target_tier: profile.targetTier,
-        branch: profile.branch,
-      },
-      active_tab: effectiveTab,
-      page_context: {
-        activeTabTitle: tabKnowledge?.title || effectiveTab,
-        screenName: tabKnowledge?.title || effectiveTab,
-        screenPurpose: tabKnowledge?.purpose || "",
-        cardContext: cardContext || "",
-        honorific: getUserRole(),
-        userName: username,
-        userEmail: email,
-        placementReadinessChance:
-          prediction.chance !== null ? `${prediction.chance}%` : "Unconfigured",
-        placementReadinessLabel: prediction.label,
-        candidateBranch: profile.branch,
-        targetRole: profile.targetRole,
-        cgpa: profile.cgpa,
-        backlogs: profile.backlogs,
-        internships: profile.internships,
-        codingConfidence: profile.coding,
-        communicationRating: profile.communication,
-        cohortYear: cohortFilters.year,
-        cohortBranch: cohortFilters.branch,
-      },
-    };
-
-    const streamBackend = async (): Promise<boolean> => {
-      try {
-        let voiceReplyEnabled = true;
-        try {
-          const stored = localStorage.getItem("pathfinder_voice_reply_enabled");
-          if (stored !== null) voiceReplyEnabled = stored === "true";
-        } catch { }
-
-        const ragPrompt = buildRagGeminiSystemPrompt({
-          query: trimmed,
-          profile: chatPayload.profile,
-          honorific: getUserRole(),
-          activeTab: effectiveTab,
-          readinessChance:
-            prediction.chance !== null ? `${prediction.chance}%` : "Unconfigured",
-        });
-
-        let hasAppendedLivePlaceholder = false;
-        const liveReply = await geminiLive.sendTurn(trimmed, {
-          systemPrompt: ragPrompt,
-          speakAudio: voiceReplyEnabled,
-          callbacks: {
-            onToken: (fullText: string) => {
-              if (abortCtrl.signal.aborted) return;
-              clearTimeout(coldStartTimer);
-              setIsChatWakingUp(false);
-              if (!hasAppendedLivePlaceholder) {
-                hasAppendedLivePlaceholder = true;
-                startTransition(() => {
-                  setMessages((prev) => [...prev, { role: "assistant", content: fullText }]);
-                });
-              } else {
-                startTransition(() => {
-                  setMessages((prev) => {
-                    const updated = [...prev];
-                    if (updated.length > 0 && updated[updated.length - 1].role === "assistant") {
-                      updated[updated.length - 1] = {
-                        ...updated[updated.length - 1],
-                        content: fullText,
-                      };
-                    }
-                    return updated;
-                  });
-                });
-              }
-            },
-          },
-        });
-
-        if (liveReply && liveReply.trim().length >= 5) {
-          clearTimeout(coldStartTimer);
-          setIsChatWakingUp(false);
-          if (!hasAppendedLivePlaceholder) {
-            startTransition(() => {
-              setMessages((prev) => [...prev, { role: "assistant", content: liveReply.trim() }]);
-            });
-          }
-          return true;
-        }
-      } catch (liveErr) {
-        console.warn("[Home] Gemini Live WebSocket stream notice, trying SSE backup:", liveErr);
-      }
-
-      try {
-        const resp = await fetch(`${API_BASE}/api/chat/stream`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Session-ID": getSessionId(),
-          },
-          signal: abortCtrl.signal,
-          body: JSON.stringify(chatPayload),
-        });
-
-        if (!resp.ok || !resp.body) {
-          return false;
-        }
-
-        const reader = resp.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let accumulated = "";
-        let hasAppendedPlaceholder = false;
-        let streamErrored = false;
-        let streamDone = false;
-        let finalSource: "ai" | "fallback" | null = null;
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          if (abortCtrl.signal.aborted) {
-            reader.cancel().catch(() => { });
-            return true;
-          }
-
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() || "";
-
-          for (const line of lines) {
-            const trimmedLine = line.trim();
-            if (!trimmedLine.startsWith("data:")) continue;
-            const jsonStr = trimmedLine.replace(/^data:\s*/, "").trim();
-            if (!jsonStr) continue;
-
-            try {
-              const parsed = JSON.parse(jsonStr);
-              const parsedSource: "ai" | "fallback" | null =
-                parsed.source === "fallback" || parsed.fallback === true
-                  ? "fallback"
-                  : parsed.source === "ai" || parsed.fallback === false
-                    ? "ai"
-                    : null;
-              if (parsedSource) {
-                finalSource = parsedSource;
-              }
-              if (parsed.error) {
-                streamErrored = true;
-                streamDone = true;
-                break;
-              }
-              if (parsed.token) {
-                clearTimeout(coldStartTimer);
-                setIsChatWakingUp(false);
-                accumulated += parsed.token;
-                const currentContent = accumulated;
-                const currentSource: "ai" | "fallback" = finalSource ?? "ai";
-
-                if (!hasAppendedPlaceholder) {
-                  hasAppendedPlaceholder = true;
-                  startTransition(() => {
-                    setMessages((prev) => [
-                      ...prev,
-                      { role: "assistant", content: currentContent, source: currentSource },
-                    ]);
-                  });
-                } else {
-                  startTransition(() => {
-                    setMessages((prev) => {
-                      const updated = [...prev];
-                      if (updated.length > 0 && updated[updated.length - 1].role === "assistant") {
-                        updated[updated.length - 1] = {
-                          ...updated[updated.length - 1],
-                          content: currentContent,
-                          source: currentSource,
-                        };
-                      }
-                      return updated;
-                    });
-                  });
-                }
-              } else if (parsedSource && hasAppendedPlaceholder) {
-                const updatedSource = parsedSource;
-                startTransition(() => {
-                  setMessages((prev) => {
-                    const updated = [...prev];
-                    if (updated.length > 0 && updated[updated.length - 1].role === "assistant") {
-                      updated[updated.length - 1] = {
-                        ...updated[updated.length - 1],
-                        source: updatedSource,
-                      };
-                    }
-                    return updated;
-                  });
-                });
-              }
-              if (parsed.done) {
-                streamDone = true;
-                break;
-              }
-            } catch { }
-          }
-          if (streamDone) break;
-        }
-
-        if (streamErrored) {
-          reader.cancel().catch(() => { });
-          if (hasAppendedPlaceholder) {
-            startTransition(() => {
-              setMessages((prev) => {
-                if (prev.length > 0 && prev[prev.length - 1].role === "assistant") {
-                  return prev.slice(0, -1);
-                }
-                return prev;
-              });
-            });
-          }
-          return false;
-        }
-
-        const isSubstantialStream = accumulated.trim().length >= 10;
-        if (!isSubstantialStream && hasAppendedPlaceholder) {
-          startTransition(() => {
-            setMessages((prev) => {
-              if (prev.length > 0 && prev[prev.length - 1].role === "assistant") {
-                return prev.slice(0, -1);
-              }
-              return prev;
-            });
-          });
-        }
-        return isSubstantialStream;
-      } catch (err: any) {
-        if (abortCtrl.signal.aborted) return true;
-        return false;
-      }
-    };
-
-    const callBackend = async (
-      isRetry = false
-    ): Promise<{ reply: string; source: "ai" | "fallback" } | null> => {
-      try {
-        const resp = await fetchWithTimeout(
-          `${API_BASE}/api/chat`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Session-ID": getSessionId(),
-            },
-            signal: abortCtrl.signal,
-            body: JSON.stringify(chatPayload),
-          },
-          60000
-        );
-
-        if (resp.ok) {
-          const data = await resp.json();
-          if (data.reply && data.reply.trim()) {
-            const replySource: "ai" | "fallback" =
-              data.source === "fallback" || data.fallback === true ? "fallback" : "ai";
-            return { reply: data.reply.trim(), source: replySource };
-          }
-        }
-
-        if (resp.status === 429) {
-          const errData = await resp.json().catch(() => null);
-          if (errData && errData.detail) {
-            return { reply: String(errData.detail), source: "fallback" };
-          }
-        }
-
-        if (!isRetry && resp.status >= 500) {
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-          return callBackend(true);
-        }
-
-        return null;
-      } catch (err: any) {
-        if (abortCtrl.signal.aborted) {
-          return null;
-        }
-        if (!isRetry) {
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-          return callBackend(true);
-        }
-        return null;
-      }
-    };
-
-    try {
-      const streamSuccess = await streamBackend();
-      clearTimeout(coldStartTimer);
-      setIsChatWakingUp(false);
-
-      if (abortCtrl.signal.aborted) {
-        return;
-      }
-
-      if (!streamSuccess) {
-        const backendRes = await callBackend(false);
-        if (abortCtrl.signal.aborted) return;
-
-        startTransition(() => {
-          if (backendRes) {
-            setMessages((prev) => [
-              ...prev,
-              { role: "assistant", content: backendRes.reply, source: backendRes.source },
-            ]);
-          } else {
-            const instantReply = getCareerAgentResponse(trimmed, cleanHistory, profile, getUserRole());
-            setMessages((prev) => [
-              ...prev,
-              { role: "assistant", content: instantReply, source: "fallback" },
-            ]);
-          }
-        });
-      }
-    } catch (err: any) {
-      clearTimeout(coldStartTimer);
-      setIsChatWakingUp(false);
-      if (abortCtrl.signal.aborted) {
-        return;
-      }
-      const instantReply = getCareerAgentResponse(trimmed, cleanHistory, profile, getUserRole());
-      startTransition(() => {
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: instantReply, source: "fallback" },
-        ]);
-      });
-    } finally {
-      clearTimeout(coldStartTimer);
-      isChatSendingRef.current = false;
-      startTransition(() => {
-        setIsChatLoading(false);
-        setIsChatWakingUp(false);
-      });
-      chatAbortRef.current = null;
-    }
-  };
 
   const handleAskCoach = (query: string, originTab?: string, cardContext?: string) => {
     const trimmedQuery = query.trim();
@@ -2375,19 +1862,6 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
         },
       })
     );
-  };
-
-  const handleRegenerateChat = () => {
-    if (isChatSendingRef.current) return;
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role === "user") {
-        const lastUserText = messages[i].content;
-        const priorMessages = messages.slice(0, i);
-        setMessages(priorMessages);
-        void handleSendMessage(lastUserText, priorMessages);
-        break;
-      }
-    }
   };
 
   // 4. Cohort Analytics State
@@ -2502,7 +1976,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
           if (errJson?.detail && typeof errJson.detail === "string") {
             errDetail = errJson.detail;
           }
-        } catch { }
+        } catch (error) { ignoreError(error); }
         if (loginSeqRef.current === scanLoginSeq) {
           toast.error(errDetail);
         }
@@ -2624,7 +2098,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     if (typeof window !== "undefined") {
       try {
         window.history.replaceState({}, "", "/");
-      } catch { }
+      } catch (error) { ignoreError(error); }
       document.title = "Pathfinder 2.0 · Autonomous AI Career Intelligence";
       window.dispatchEvent(
         new CustomEvent("pathfinder:auth-change", { detail: { authenticated: false } })
@@ -2633,15 +2107,8 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     try {
       const targetOrigin = new URL(document.referrer || window.location.href).origin;
       window.parent.postMessage({ type: "PATHFINDER_LOGOUT" }, targetOrigin);
-    } catch { }
+    } catch (error) { ignoreError(error); }
   };
-
-  const isProfilePartiallyIncomplete =
-    Boolean(profile.onboardingCompleted) &&
-    (!profile.githubUrl ||
-      !profile.leetcodeUrl ||
-      !profile.certifications ||
-      profile.certifications.length === 0);
 
   const handleClearDemoProfile = () => {
     const cleanGuest = {
@@ -2651,7 +2118,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     setProfile(cleanGuest);
     try {
       localStorage.setItem("pathfinder_profile_draft", JSON.stringify(cleanGuest));
-    } catch { }
+    } catch (error) { ignoreError(error); }
     setDemoProfile(false);
     setPrediction(UNCONFIGURED_PREDICTION);
     setActiveTab("profile");
@@ -2669,7 +2136,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     setProfile(sampleGuest);
     try {
       localStorage.setItem("pathfinder_profile_draft", JSON.stringify(sampleGuest));
-    } catch { }
+    } catch (error) { ignoreError(error); }
     setDemoProfile(true);
     setPrediction(readCachedLivePrediction(sampleGuest.email) ?? DEMO_SAMPLE_PREDICTION);
     void fetchPrediction(sampleGuest);
