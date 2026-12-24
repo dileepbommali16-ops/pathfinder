@@ -86,7 +86,7 @@ def _bind_verified_owner(user_context: Any, request: Request) -> Dict[str, Any]:
 
 
         except Exception:
-            pass
+            logger.debug("Ignored non-fatal error", exc_info=True)
     return ctx
 
 
@@ -333,7 +333,7 @@ async def cohort_insight_endpoint(
                 gender = body.get("gender", gender)
                 skill = body.get("skill", skill)
         except Exception:
-            pass
+            logger.debug("Ignored non-fatal error", exc_info=True)
 
     eff_year = 2026 if year is None else year
     eff_branch = branch or "All"

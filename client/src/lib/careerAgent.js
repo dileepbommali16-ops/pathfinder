@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * DAS AI — Local 384-D semantic search and offline career coaching helper.
  */
@@ -18,11 +19,12 @@ import {
   isPureGuestNameIntroduction,
   normalizeQueryForMatch,
 } from "@/lib/auth";
+import { ignoreError } from "@/lib/ignoreError";
 
 export const EMBEDDING_DIM = 384;
 export const MAX_SYSTEM_PROMPT_TOKENS = 2000;
 
-const matchesExactQuery = (text, pattern) => {
+const matchesExactQuery = (/** @type {string} */ text, /** @type {RegExp} */ pattern) => {
   return pattern.test(normalizeQueryForMatch(text));
 };
 
@@ -61,15 +63,15 @@ export const DAS_TOOLS = [
 /**
  * Retrieve top-3 local semantic context matches for a query
  */
-export async function getRelevantContext(query) {
+export async function getRelevantContext(/** @type {string} */ query) {
   const fallback = semanticSearchSync(query, {}, 3);
-  return fallback.map((m) => `${m.title}: ${m.content}`).join("\n");
+  return fallback.map((/** @type {any} */ m) => `${m.title}: ${m.content}`).join("\n");
 }
 
 /**
  * Unified Gemini Live Streaming -> Pipes token deltas and native 24kHz audio in real time
  */
-export async function askDas(userQuery, onChunk) {
+export async function askDas(/** @type {string} */ userQuery, /** @type {any} */ onChunk) {
   const context = await getRelevantContext(userQuery);
   const activeRole = typeof window !== "undefined" ? getUserRole() : "Guest";
   const rememberedGuest = activeRole === "Guest" ? getRememberedGuestName() : "";
@@ -106,7 +108,7 @@ Rules:
       return reply;
     }
   } catch (err) {
-    console.warn("[askDas Gemini Live Notice]:", err?.message || err);
+    console.warn("[askDas Gemini Live Notice]:", /** @type {Error} */ (err)?.message || err);
   }
 
   // Local intelligent fallback
@@ -127,7 +129,7 @@ export function tokenizeText(text = "") {
 /**
  * Deterministic 32-bit FNV-1a hash for feature hashing into 384-D vector space.
  */
-function fnv1aHash(str, seed = 0x811c9dc5) {
+function fnv1aHash(/** @type {any} */ str, seed = 0x811c9dc5) {
   let h = seed >>> 0;
   for (let i = 0; i < str.length; i++) {
     h ^= str.charCodeAt(i);
@@ -144,6 +146,7 @@ export function computeEmbedding384(text = "") {
   const tokens = tokenizeText(text);
   if (tokens.length === 0) return Array.from(vec);
 
+  /** @type {[string, number][]} */
   const features = [];
   for (let i = 0; i < tokens.length; i++) {
     features.push([tokens[i], 1.0]);
@@ -179,7 +182,7 @@ export function computeEmbedding384(text = "") {
 /**
  * Computes cosine similarity between two 384-D vectors.
  */
-export function cosineSimilarity(a, b) {
+export function cosineSimilarity(/** @type {any} */ a, /** @type {any} */ b) {
   let dot = 0;
   const len = Math.min(a.length, b.length);
   for (let i = 0; i < len; i++) {
@@ -224,6 +227,7 @@ const PLACEMENT_COHORT_VECTORS_RAW = COHORT_RECORDS.map((row) => {
   };
 });
 
+/** @type {any} */
 let _indexedKnowledgeStore = null;
 
 /**
@@ -270,7 +274,7 @@ export function getIndexedKnowledgeStore() {
  * Synchronous semantic search across the 28 blueprints + 972 placement records.
  * Returns strictly the Top-K (default 3) highest-scoring matches.
  */
-export function semanticSearchSync(query = "", profile = {}, topK = 3) {
+export function semanticSearchSync(query = "", /** @type {any} */ profile = {}, topK = 3) {
   const branch = String(profile?.branch || "CSE").toUpperCase();
   const targetRole = String(profile?.target_role || profile?.targetRole || "SDE");
   const enrichedQuery = `${query} ${branch} ${targetRole}`.trim();
@@ -278,7 +282,7 @@ export function semanticSearchSync(query = "", profile = {}, topK = 3) {
   const qTokens = new Set(tokenizeText(enrichedQuery));
 
   const store = getIndexedKnowledgeStore();
-  const scored = store.map((doc) => {
+  const scored = store.map((/** @type {any} */ doc) => {
     let score = cosineSimilarity(qVec, doc.embedding);
     if (doc.branch === "ALL" || String(doc.branch).toUpperCase().includes(branch)) {
       score += 0.12;
@@ -298,7 +302,7 @@ export function semanticSearchSync(query = "", profile = {}, topK = 3) {
     };
   });
 
-  scored.sort((a, b) => b.similarity - a.similarity);
+  scored.sort((/** @type {any} */ a, /** @type {any} */ b) => b.similarity - a.similarity);
   return scored.slice(0, topK);
 }
 
@@ -306,6 +310,7 @@ export function semanticSearchSync(query = "", profile = {}, topK = 3) {
  * Builds the optimized Gemini Live System Prompt with ONLY the Top 3 semantic RAG matches injected.
  * Guaranteed to be strictly < 2,000 tokens (typically ~380-480 tokens).
  */
+/** @param {{query?: string, profile?: any, honorific?: string, activeTab?: string, readinessChance?: any, topMatches?: any}} [options] */
 export function buildRagGeminiSystemPrompt({
   query = "",
   profile = {},
@@ -320,7 +325,7 @@ export function buildRagGeminiSystemPrompt({
       : semanticSearchSync(query, profile, 3);
 
   const ragContext = matches
-    .map((m, idx) => `${idx + 1}. ${m.content}`)
+    .map((/** @type {any} */ m, /** @type {number} */ idx) => `${idx + 1}. ${m.content}`)
     .join("\n");
 
   const branch = profile?.branch || "CSE";
@@ -379,8 +384,8 @@ WEBSITE CONTROLLING ACTIONS:
 
 export const getCareerAgentResponse = (
   message = "",
-  history = [],
-  profile = {},
+  /** @type {any[]} */ history = [],
+  /** @type {any} */ profile = {},
   honorific = ""
 ) => {
   const text = (message || "").toLowerCase().trim();
@@ -388,7 +393,6 @@ export const getCareerAgentResponse = (
   const hasCgpa = profile?.cgpa !== undefined && profile?.cgpa !== null && String(profile.cgpa).trim() !== "" && Number.isFinite(Number(profile.cgpa));
   const cgpa = hasCgpa ? Number(profile.cgpa).toFixed(1) : "not provided";
   const cgpaText = hasCgpa ? `${cgpa} CGPA` : "unspecified CGPA";
-  const backlogs = Number(profile?.backlogs || 0);
   const targetRole =
     profile?.target_role || profile?.targetRole || "Software Development Engineer (SDE)";
   const storedEmailNow =
@@ -445,7 +449,7 @@ export const getCareerAgentResponse = (
   // Perform semantic search first (Top 3 results from 28 blueprints + 972 placements)
   const top3Rag = semanticSearchSync(message, profile, 3);
   const top3Markdown = top3Rag
-    .map((m, i) => `${i + 1}. **${m.title}** *(score: ${m.similarity})*\n   ${m.content}`)
+    .map((/** @type {any} */ m, /** @type {number} */ i) => `${i + 1}. **${m.title}** *(score: ${m.similarity})*\n   ${m.content}`)
     .join("\n");
 
   const recentAssistantTexts = (history || [])
@@ -548,7 +552,7 @@ export const getCareerAgentResponse = (
     if (isOwnerAccount() || title === "Boss") {
       try {
         if (typeof window !== "undefined") localStorage.setItem("das_honorific_override", "Boss");
-      } catch { }
+      } catch (error) { ignoreError(error); }
       return `Welcome back, Boss! Identity confirmed as Dileep, creator of Pathfinder. All autonomous systems, 3D voice controls, and site navigation are at your command.|||👑 **Owner Identity Verified:** Addressing you as **Boss** across all voice and dashboard modules.`;
     }
     return `Boss Mode is locked strictly to the server-verified owner account, ${title}. All 3D voice, coding, and placement features remain ready to assist you!|||✨ **Verified Mode Active:** Assisting you respectfully as **${title}**.`;
@@ -561,7 +565,7 @@ export const getCareerAgentResponse = (
     }
     try {
       if (typeof window !== "undefined") localStorage.setItem("das_honorific_override", "Madam");
-    } catch { }
+    } catch (error) { ignoreError(error); }
     return `Certainly, Madam! I have switched to Madam mode and will address you respectfully as Madam. How may I assist you with Pathfinder today?|||🌸 **Identity Active:** Addressing you as **Madam**.`;
   }
   if (/\bcall\s*me\s*sir\b|\bi\s*am\s*a\s*(?:boy|man|male)\b/i.test(text)) {
@@ -572,13 +576,13 @@ export const getCareerAgentResponse = (
     }
     try {
       if (typeof window !== "undefined") localStorage.setItem("das_honorific_override", "Sir");
-    } catch { }
+    } catch (error) { ignoreError(error); }
     return `Understood, Sir! I have switched to Sir mode and will address you as Sir. How may I assist you with Pathfinder today?|||🎩 **Identity Active:** Addressing you as **Sir**.`;
   }
   if (/\b(guest\s*mode|i\s*am\s*a\s*(?:guest|visitor))\b/i.test(text)) {
     try {
       if (typeof window !== "undefined") localStorage.setItem("das_honorific_override", "Guest");
-    } catch { }
+    } catch (error) { ignoreError(error); }
     return rememberedGuestName
       ? `Guest session active, ${rememberedGuestName}! How can I help you today?|||👤 **Guest Session:** ${rememberedGuestName}.`
       : `Guest session active! Tell me your name once and I'll remember it throughout your session.|||👤 **Guest Session Active.**`;
@@ -644,7 +648,6 @@ export const getCareerAgentResponse = (
       branch
     );
     const steps = buildProjectExecutionSteps(picked, bpNum);
-    const bpTag = `#${String(bpNum).padStart(2, "0")}`;
     const stepsMarkdown = steps
       .map((s) => `- **${s.phase} — ${s.title}:** ${s.detail}`)
       .join("\n");

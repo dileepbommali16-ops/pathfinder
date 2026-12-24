@@ -478,7 +478,7 @@ def _provider_error_summary(resp: httpx.Response) -> str:
         if isinstance(data, dict):
             return f"error={data.get('error')} description={data.get('error_description')}"
     except Exception:
-        pass
+        logger.debug("Ignored non-fatal error", exc_info=True)
     return "unparseable_body"
 
 

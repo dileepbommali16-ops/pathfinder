@@ -221,7 +221,7 @@ async def execute_code_live(
                 try:
                     conn.close()
                 except Exception:
-                    pass
+                    logger.debug("Ignored non-fatal error", exc_info=True)
 
     # Sanitize Java: 'public class Main' -> 'class Main' for single-file compilation
     working_code = source_code

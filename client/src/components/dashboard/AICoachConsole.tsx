@@ -6,39 +6,27 @@ import {
   Trash2,
   Copy,
   Check,
-  User,
-  Lightbulb,
-  Loader2,
   Mic,
   MicOff,
   Volume2,
   VolumeX,
-  Activity,
-  Radio,
   MessageSquare,
-  ShieldCheck,
   ChevronRight,
-  ChevronDown,
-  Code2,
-  Layers,
-  HelpCircle,
   Square,
-  RotateCcw,
-  RefreshCw,
   Globe,
   FileText,
   AlertCircle,
-  Headphones,
   MoreVertical,
-  X
+  X,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { StudentProfileState } from "@/types/profile";
 import { API_BASE } from "@/lib/apiClient";
 import { logDebug } from "@/lib/log";
-import { Avatar3D } from "@/agent/Avatar3D";
+
 import { speaker } from "@/agent/audioIO";
 import { geminiLive } from "@/agent/geminiLive";
+import { ignoreError } from "@/lib/ignoreError";
 
 export interface Message {
   role: "user" | "assistant";
@@ -208,28 +196,6 @@ export const extractShortSpokenReply = (
   return joined;
 };
 
-const PROMPT_SUGGESTIONS = [
-  "Analyze my career path 🚀",
-  "Find my skill gaps",
-  "Start a mock interview",
-  "Create my 6-week roadmap",
-  "Suggest an AI project",
-  "Prepare me for placements",
-  "Naku job kavali bro",
-  "Why am I not getting shortlisted?",
-  "Python or Java for campus drives?",
-  "naaku python baaga istam"
-];
-
-const QUICK_ACTIONS = [
-  { label: "💡 Explain Pathfinder simply", prompt: "Explain Pathfinder simply in 5 lines and what it does." },
-  { label: "🤝 Explain to a non-technical person", prompt: "Explain Pathfinder and how its AI works to a non-technical person with a real-life analogy." },
-  { label: "🚀 Project ideas for my branch", prompt: "Give me project ideas (small, medium, hard) for my branch with realistic architectures." },
-  { label: "🛠️ Build this project step by step", prompt: "Take the project we discussed and let's build it step by step. Start with Step 1." },
-  { label: "🎙️ Start Mock Interview", prompt: "Let's do an interactive mock interview for my role. Ask me question 1." },
-  { label: "🗺️ Build 6-Week Roadmap", prompt: "Can you create a detailed 6-week milestone roadmap for my placement preparation?" },
-];
-
 const ASK_ME_QUESTIONS = [
   {
     icon: "🎯",
@@ -301,13 +267,9 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
   onSendMessage,
   onClearChat,
   onStopGeneration,
-  onRegenerate,
   isLoading,
   isServerWakingUp,
-  targetRole,
-  profile,
   activeTab,
-  onNavigateTab,
   onOpenResumeBuilder,
 }) => {
   const [input, setInput] = useState("");
@@ -324,17 +286,16 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
         if (stored === "auto" || stored === "en-IN" || stored === "te-IN" || stored === "hi-IN") {
           return stored as VoiceLanguage;
         }
-      } catch {}
+      } catch (error) { ignoreError(error); }
     }
     return "auto";
   });
   const [voiceStatus, setVoiceStatus] = useState<"idle" | "listening" | "thinking" | "speaking">("idle");
   const [currentSpokenSentence, setCurrentSpokenSentence] = useState<string>("");
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [collapsedScreenMap, setCollapsedScreenMap] = useState<Record<number, boolean>>({});
 
   // Tutor state with persistent local storage
-  const [tutorState, setTutorState] = useState<VoiceTutorState | null>(() => {
+  const [, setTutorState] = useState<VoiceTutorState | null>(() => {
     if (typeof window !== "undefined") {
       try {
         const stored = localStorage.getItem("pathfinder_voice_tutor_state");
@@ -342,7 +303,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
           const parsed = JSON.parse(stored);
           if (parsed && typeof parsed.stepIndex === "number") return parsed;
         }
-      } catch {}
+      } catch (error) { ignoreError(error); }
     }
     return null;
   });
@@ -356,7 +317,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
         } else {
           localStorage.removeItem("pathfinder_voice_tutor_state");
         }
-      } catch {}
+      } catch (error) { ignoreError(error); }
     }
   };
 
@@ -365,7 +326,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     if (typeof window !== "undefined") {
       try {
         localStorage.setItem("pathfinder_voice_lang", lang);
-      } catch {}
+      } catch (error) { ignoreError(error); }
     }
   };
 
@@ -398,7 +359,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     if (typeof window !== "undefined") {
       try {
         return localStorage.getItem("pathfinder_dismiss_te_notice") === "1";
-      } catch {}
+      } catch (error) { ignoreError(error); }
     }
     return false;
   });
@@ -431,7 +392,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
       try {
         const stored = localStorage.getItem("pathfinder_voice_reply_enabled");
         if (stored !== null) return stored === "true";
-      } catch {}
+      } catch (error) { ignoreError(error); }
     }
     return true; // Default true: voice reply is ON by default so the face speaks every answer
   });
@@ -442,7 +403,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     if (typeof window !== "undefined") {
       try {
         localStorage.setItem("pathfinder_voice_reply_enabled", String(next));
-      } catch {}
+      } catch (error) { ignoreError(error); }
     }
   };
 
@@ -491,20 +452,6 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     }
   };
 
-  // Analyze filler words and speech cadence in real-time
-  const analyzeCandidateSpeech = (text: string) => {
-    if (!text.trim()) return { fillers: 0, words: 0, list: [] as string[], score: 100 };
-    const words = text.trim().split(/\s+/).length;
-    const fillerMatches = text.match(/\b(um|umm|uh|uhh|like|actually|basically|you know|sort of|kind of|i mean)\b/gi) || [];
-    const fillers = fillerMatches.length;
-    const uniqueFillers = Array.from(new Set(fillerMatches.map((f) => f.toLowerCase())));
-    const penalty = Math.min(50, Math.round((fillers / Math.max(words, 1)) * 100));
-    const score = Math.max(30, 100 - penalty);
-    return { fillers, words, list: uniqueFillers, score };
-  };
-
-  const speechMetrics = analyzeCandidateSpeech(input);
-
   // Clean navigation / action / tutor / provider markers from user-facing text
   const cleanDisplayContent = (content: string) => {
     return content
@@ -527,7 +474,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
         } else {
           recognitionRef.current.stop();
         }
-      } catch {}
+      } catch (error) { ignoreError(error); }
       recognitionRef.current = null;
     }
   };
@@ -547,7 +494,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     if (voiceAbortRef.current) {
       try {
         voiceAbortRef.current.abort();
-      } catch {}
+      } catch (error) { ignoreError(error); }
       voiceAbortRef.current = null;
     }
 
@@ -555,7 +502,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
       try {
         serverAudioRef.current.pause();
         serverAudioRef.current.currentTime = 0;
-      } catch {}
+      } catch (error) { ignoreError(error); }
       serverAudioRef.current = null;
     }
 
@@ -566,7 +513,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     if (onStopGeneration) {
       try {
         onStopGeneration();
-      } catch {}
+      } catch (error) { ignoreError(error); }
     }
   };
 
@@ -623,13 +570,6 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     }
   };
 
-  const queueSentenceForTts = (sentence: string, targetLang: "te-IN" | "hi-IN" | "en-IN", genId: number) => {
-    const cleaned = cleanTtsSpokenText(sentence);
-    if (!cleaned) return;
-    speechQueueRef.current.push(cleaned);
-    void processSpeechQueue(targetLang, genId);
-  };
-
   // Streaming Voice Query Handler: POST /api/voice/stream with Sentence-by-Sentence TTS
   const handleVoiceQuery = async (queryText: string) => {
     const trimmed = queryText.trim();
@@ -658,37 +598,6 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
 
     // Warm backend
     fetch(`${API_BASE}/api/health`).catch(() => {});
-
-    const queryScript = detectTextLanguage(trimmed);
-    const streamLang: "auto" | "en-IN" | "te-IN" | "hi-IN" =
-      voiceLang === "auto" ? (queryScript !== "en-IN" ? queryScript : "auto") : voiceLang;
-    const targetAudioLang: "te-IN" | "hi-IN" | "en-IN" =
-      streamLang === "auto" ? queryScript : streamLang;
-
-    const cleanHistory = messages
-      .filter((m, idx) => !(idx === 0 && m.role === "assistant"))
-      .slice(-6)
-      .map((m) => ({ role: m.role, content: m.content }));
-
-    const payload = {
-      message: trimmed,
-      language: streamLang,
-      history: cleanHistory,
-      profile: profile
-        ? {
-            cgpa: profile.cgpa,
-            backlogs: profile.backlogs,
-            internships: profile.internships,
-            communication: profile.communication,
-            coding: profile.coding,
-            target_role: profile.targetRole,
-            target_tier: profile.targetTier,
-            branch: profile.branch,
-          }
-        : undefined,
-      active_tab: activeTab || "coach",
-      tutor_state: tutorState,
-    };
 
     // Feed user message immediately to the console (Unified Gemini 3.8 Live Puck handles both text + 24kHz voice)
     setActiveProvider("Gemini 3.8 Live Puck Native Audio");
@@ -770,7 +679,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
         silenceTimerRef.current = setTimeout(() => {
           try {
             recognition.stop();
-          } catch {}
+          } catch (error) { ignoreError(error); }
         }, 1500);
       };
 
@@ -896,7 +805,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
             isBlueprintTrigger = true;
             sessionStorage.removeItem("pathfinder_blueprint_voice_trigger");
           }
-        } catch {}
+        } catch (error) { ignoreError(error); }
 
         // Strictly speak ONLY if this turn was explicitly initiated by microphone voice or interactive voice trigger
         const shouldSpeak = (isVoiceTriggeredRef.current || isBlueprintTrigger) && !isSpeakingRef.current;
@@ -930,7 +839,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     if (voiceStatus === "listening") {
       try {
         recognitionRef.current?.stop();
-      } catch {}
+      } catch (error) { ignoreError(error); }
       setVoiceStatus("idle");
     }
     setInput("");
@@ -1147,7 +1056,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
               setDismissTeluguNotice(true);
               try {
                 localStorage.setItem("pathfinder_dismiss_te_notice", "1");
-              } catch {}
+              } catch (error) { ignoreError(error); }
             }}
             className="text-[#D4D4D8] hover:text-white font-bold ml-2 cursor-pointer"
             title="Dismiss notice"

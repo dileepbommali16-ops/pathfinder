@@ -5,6 +5,7 @@
     "noEmit": true,
     "module": "ESNext",
     "strict": true,
+    "target": "ES2022",
     "lib": ["esnext", "dom", "dom.iterable"],
     "jsx": "react-jsx",
     "esModuleInterop": true,

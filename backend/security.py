@@ -1,7 +1,6 @@
 import os
 import time
 import re
-import hashlib
 import threading
 from typing import Dict, Optional, Tuple, Any
 from collections import defaultdict
@@ -283,7 +282,6 @@ SECURITY_HEADERS = {
 # 8. WEBHOOK SIGNATURE VERIFICATION
 # ==========================================
 
-import hmac
 
 # ==========================================
 # 9. BOT PROTECTION & HONEYPOT

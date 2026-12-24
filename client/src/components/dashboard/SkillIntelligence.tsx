@@ -54,7 +54,7 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
     (FALLBACK_SKILLS_DATA.skillAnalytics || []) as unknown as SkillMetric[]
   );
   const [baselineRate, setBaselineRate] = useState<number>(
-    FALLBACK_SKILLS_DATA.baselinePlacementRate || 75.0
+    FALLBACK_SKILLS_DATA.baselinePlacementRate ?? 50.9
   );
   const [selectedSkillName, setSelectedSkillName] = useState<string>("AIML");
   const hasLiveDataRef = React.useRef(false);
@@ -82,7 +82,7 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
           setSkillAnalytics(data.skillAnalytics);
           hasLiveDataRef.current = true;
           setDataNotice(null);
-          setBaselineRate(data.baselinePlacementRate || 75.0);
+          setBaselineRate(data.baselinePlacementRate ?? 50.9);
           if (data.skillAnalytics.length > 0) {
             setSelectedSkillName(data.skillAnalytics[0].skill);
           }

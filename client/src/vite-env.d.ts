@@ -9,6 +9,7 @@ interface ImportMetaEnv {
   readonly [key: string]: string | boolean | undefined;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 interface ImportMeta {
   readonly env: ImportMetaEnv;
   readonly dirname?: string;

@@ -44,8 +44,6 @@ import { isPlaceholderCandidateName } from "@/types/profile";
 import { toast } from "sonner";
 import {
   AudioLines,
-  Volume2,
-  User,
   Mic,
   PenLine,
   SendHorizontal,
@@ -1795,29 +1793,6 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [userTranscript]);
 
   const earlierHudTurns = getEarlierHudTurns(hudHistory, userTranscript, transcript);
-  const hudTurnKeyCounts = new Map<string, number>();
-  const hudHistoryList =
-    earlierHudTurns.length > 0 ? (
-      <div
-        data-testid="das-hud-history"
-        aria-label="Recent DAS conversation"
-        className="max-h-16 overflow-y-auto das-scrollbar rounded-xl px-2.5 py-1 flex flex-col gap-0.5 text-[10px] leading-snug border border-white/[0.06] bg-[#0E0E12]"
-      >
-        {earlierHudTurns.map((turn) => {
-          const baseKey = `${turn.role}:${turn.content.slice(0, 48)}`;
-          const seenCount = (hudTurnKeyCounts.get(baseKey) ?? 0) + 1;
-          hudTurnKeyCounts.set(baseKey, seenCount);
-          return (
-            <div
-              key={`${baseKey}#${seenCount}`}
-              className={`whitespace-pre-wrap ${turn.role === "user" ? "text-[#A1A1AA]" : "text-[#D4D4D8]"}`}
-            >
-              <span className="font-semibold">{turn.role === "user" ? "You" : "DAS"}:</span> {turn.content}
-            </div>
-          );
-        })}
-      </div>
-    ) : null;
 
   const renderHudChat = (
     boxRef: React.RefObject<HTMLDivElement | null>,

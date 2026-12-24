@@ -7,6 +7,7 @@ import { API_BASE } from "@/lib/apiClient";
 import { toast } from "sonner";
 import { evaluateMockInterviewAnswer } from "@/lib/interviewEvaluator";
 import { recordProgressEvent } from "@/lib/progressTracker";
+import { ignoreError } from "@/lib/ignoreError";
 
 interface MockInterviewConsoleProps {
   profile: StudentProfileState;
@@ -156,10 +157,7 @@ const QUESTION_BANK: QuestionItem[] = [
 export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
   profile,
   initialCompany,
-  initialRole,
-  initialMode = "company",
-  onNavigateTab,
-  onAskCoach
+  initialMode = "company"
 }) => {
   const [selectedTrack, setSelectedTrack] = useState<"company" | "defense">(initialMode);
   const [selectedQuestionIndex, setSelectedQuestionIndex] = useState<number>(0);
@@ -325,7 +323,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
-      } catch { }
+      } catch (error) { ignoreError(error); }
     }
     setIsSpeaking(false);
   };
@@ -390,7 +388,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
     if (speechRecognitionRef.current) {
       try {
         speechRecognitionRef.current.stop();
-      } catch { }
+      } catch (error) { ignoreError(error); }
       speechRecognitionRef.current = null;
     }
     setIsRecording(false);

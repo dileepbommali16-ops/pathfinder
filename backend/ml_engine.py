@@ -41,7 +41,7 @@ def get_trained_model() -> Tuple[Any, List[str]]:
                 if _cached_model is not None:
                     return _cached_model, _cached_features
         except Exception:
-            pass
+            _ml_logger.debug("Ignored non-fatal error", exc_info=True)
 
     # 2. Train on the 972-record SYNTHETIC demo dataset if pkl not present
     df = get_placement_df().copy()
@@ -68,7 +68,7 @@ def get_trained_model() -> Tuple[Any, List[str]]:
         with open(MODEL_PKL_PATH, "wb") as f:
             pickle.dump({"model": model, "features": features}, f)
     except Exception:
-        pass
+        _ml_logger.debug("Ignored non-fatal error", exc_info=True)
 
     return _cached_model, _cached_features
 
