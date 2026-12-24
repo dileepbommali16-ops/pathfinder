@@ -366,17 +366,27 @@ class DasAgentSocket {
   public notifyUserSpeechStart() {
     this.clearBargeMuteTimer();
     this.muteUntilNextSend = false;
-    this.interruptedTurnIds.clear();
     this.activeClientTurnId = 0;
   }
 
   public muteActiveTurn(cancelTour = true) {
     this.clearBargeMuteTimer();
     this.muteUntilNextSend = true;
-    // Safety auto-expiry: a muted text/greeting turn must never permanently drop future voice turns.
+    const muteConnSeq = this.connSeq;
+    // Safety recovery: never permanently wedge future turns, while keeping unfinished Direct Live
+    // responses blocked until an upstream turnComplete/interrupted clears the mute.
     if (typeof window !== "undefined") {
       this.bargeMuteTimer = window.setTimeout(() => {
         this.bargeMuteTimer = null;
+        if (!this.muteUntilNextSend || this.connSeq !== muteConnSeq) return;
+        if (this.isDirectGoogle) {
+          // If an unfinished Direct Live turn is still streaming without a turn boundary, recycle
+          // the socket to recover cleanly without ever admitting audio from the cancelled response.
+          if (this.ws && this.ws.readyState === WebSocket.OPEN && !this.manualClose) {
+            this.forceReconnectNow();
+          }
+          return;
+        }
         this.muteUntilNextSend = false;
       }, 1200);
     }

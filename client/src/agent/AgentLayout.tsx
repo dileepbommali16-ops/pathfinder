@@ -291,6 +291,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const spokenGreetingKeyRef = useRef<string>("");
   const hiGreetCountRef = useRef<number>(0);
   const micBusyRef = useRef<boolean>(false);
+  const micStartSeqRef = useRef<number>(0);
   const speechRecRef = useRef<any>(null);
   const speechRecTimerRef = useRef<number | null>(null);
   const lastAgentActivityAtRef = useRef<number>(0);
@@ -1126,6 +1127,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [isAuthenticated]);
 
   const beginMicStream = async (deviceId?: string) => {
+    const startSeq = ++micStartSeqRef.current;
     micSilentRef.current = false;
     setMicSilentWarning(false);
     setMicHealthHint("");
@@ -1140,6 +1142,12 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         dasSocket.isAgentSpeaking ||
         dasSocket.isExecutingTool,
       onSpeechStart: () => {
+        // Supersede any in-flight typed request so its fallback timer or TTS never overlaps new speech.
+        askCoachNonceRef.current += 1;
+        askCoachUnbindRef.current?.();
+        askCoachUnbindRef.current = null;
+        restTtsAbortRef.current?.abort();
+        restTtsAbortRef.current = null;
         dasSocket.notifyUserSpeechStart();
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("das-cancel-tour"));
@@ -1193,6 +1201,10 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       },
     });
+    if (startSeq !== micStartSeqRef.current) {
+      audioEngine.stopMicCapture();
+      return;
+    }
     const lbl = audioEngine.activeMicLabel || "Default Microphone";
     activeMicLabelRef.current = lbl;
     setActiveMicLabel(lbl);
@@ -1364,6 +1376,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           toast.error("Please allow Microphone permission in your browser.");
         }
       } else {
+        micStartSeqRef.current += 1;
         stopParallelSpeechRec();
         audioEngine.stopMicCapture();
         dasSocket.sendAudioStreamEnd();

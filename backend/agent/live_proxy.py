@@ -2551,7 +2551,14 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 if pcm_bytes:
                                     _mark_activity()
                                     if active_voice_watchdog_task and not active_voice_watchdog_task.done():
-                                        active_voice_watchdog_task.cancel()
+                                        # Only cancel watchdog when actual speech resumes; silent continuous PCM must not prevent recovery.
+                                        sample_step = max(2, (len(pcm_bytes) // 32) & ~1)
+                                        peak_amp = max(
+                                            (abs(int.from_bytes(pcm_bytes[i:i+2], "little", signed=True)) for i in range(0, len(pcm_bytes) - 1, sample_step)),
+                                            default=0,
+                                        )
+                                        if peak_amp >= 450:
+                                            active_voice_watchdog_task.cancel()
                                     if not audio_turn_open:
                                         audio_turn_responded = False
                                         active_client_turn_id = 0

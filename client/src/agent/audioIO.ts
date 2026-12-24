@@ -2860,8 +2860,9 @@ class AudioEngine {
       ? { deviceId: { ideal: options.deviceId } }
       : {};
 
+    let acquiredStream: MediaStream;
     try {
-      this.micStream = await navigator.mediaDevices.getUserMedia({
+      acquiredStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           ...devConstraint,
           echoCancellation: !raw,
@@ -2872,14 +2873,22 @@ class AudioEngine {
       });
     } catch {
       try {
-        this.micStream = await navigator.mediaDevices.getUserMedia({
+        acquiredStream = await navigator.mediaDevices.getUserMedia({
           audio: options?.deviceId ? { deviceId: { ideal: options.deviceId } } : true,
         });
       } catch (err) {
-        this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        acquiredStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         void err;
       }
     }
+
+    if (this.captureToken !== token) {
+      acquiredStream.getTracks().forEach((t) => {
+        try { t.stop(); } catch { }
+      });
+      return;
+    }
+    this.micStream = acquiredStream;
 
     // Re-init playback context AFTER Bluetooth HFP/mobile microphone acquisition so output routing stays active without hanging
     this.initContext();
@@ -2890,7 +2899,17 @@ class AudioEngine {
       ]);
     }
 
-    const tracks = this.micStream.getAudioTracks();
+    if (this.captureToken !== token) {
+      acquiredStream.getTracks().forEach((t) => {
+        try { t.stop(); } catch { }
+      });
+      if (this.micStream === acquiredStream) {
+        this.micStream = null;
+      }
+      return;
+    }
+
+    const tracks = acquiredStream.getAudioTracks();
     this.activeMicLabel = tracks[0]?.label || "Default Microphone";
     if (tracks[0]) {
       tracks[0].onended = () => {
@@ -2901,10 +2920,6 @@ class AudioEngine {
           }).catch(() => { });
         }
       };
-    }
-
-    if (this.captureToken !== token) {
-      return;
     }
 
     this.micCtx = new AudioContextClass({ latencyHint: "interactive" });
