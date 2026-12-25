@@ -79,9 +79,6 @@ from backend.routers.export_router import export_router
 from backend.routers.github_router import github_router
 from backend.routers.voice_routes import router as voice_routes, prewarm_puck_greetings
 from backend.agent.router import agent_router
-import logging
-
-logger = logging.getLogger(__name__)
 
 # Setup application logger
 setup_logging()
