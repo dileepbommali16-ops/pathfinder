@@ -1,3 +1,5 @@
+import { logDebug } from "@/lib/log";
+import { apiFetch } from "@/lib/apiClient";
 import React, { useState, useEffect, useRef } from "react";
 import { SIGNIN_HONORIFIC_KEY, getSignInHonorific } from "../../lib/auth";
 import { motion } from "framer-motion";
@@ -60,7 +62,7 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onLogin, initialError, o
 
   // Wake the Render backend early; fire and forget
   useEffect(() => {
-    fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
+    apiFetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch((err) => { logDebug("SignInPage", err); });
   }, []);
 
   // Reset the social loading state when the page is restored from back/forward cache

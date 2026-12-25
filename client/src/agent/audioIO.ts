@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/apiClient";
 import { logDebug } from "@/lib/log";
 /**
  * audioIO.ts - Unified Gemini Puck Voice Audio I/O & 3D Lip-Sync Analyser
@@ -111,7 +112,7 @@ export class Speaker {
     if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
     const unlock = () => {
       if (this.ctxRef && this.ctxRef.state === "suspended") {
-        this.ctxRef.resume().catch(() => { });
+        this.ctxRef.resume().catch((err) => { logDebug("audioIO", err); });
       }
     };
     window.addEventListener("pointerdown", unlock, { passive: true, once: true });
@@ -156,7 +157,7 @@ export class Speaker {
     if (ctx.state === "suspended") {
       try {
         await ctx.resume();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
     }
   }
 
@@ -172,7 +173,7 @@ export class Speaker {
     if ("speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
     }
 
     const beforeDetails = raw.split("|||")[0] || "";
@@ -230,7 +231,7 @@ export class Speaker {
     if (ctx.state === "suspended") {
       try {
         await ctx.resume();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
     }
 
     let binary: string;
@@ -335,7 +336,7 @@ export class Speaker {
     const AC = window.AudioContext || (window as any).webkitAudioContext;
     const micCtx: AudioContext = new AC();
     if (micCtx.state === "suspended") {
-      micCtx.resume().catch(() => { });
+      micCtx.resume().catch((err) => { logDebug("audioIO", err); });
     }
     const inputSampleRate = micCtx.sampleRate;
     const source = micCtx.createMediaStreamSource(stream);
@@ -360,9 +361,9 @@ export class Speaker {
       try {
         processor.disconnect();
         source.disconnect();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
       stream.getTracks().forEach((t: MediaStreamTrack) => t.stop());
-      micCtx.close().catch(() => { });
+      micCtx.close().catch((err) => { logDebug("audioIO", err); });
     };
   }
 
@@ -382,12 +383,12 @@ export class Speaker {
       try {
         s.onended = null;
         s.stop();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
     });
     this.scheduledPcmSources.clear();
     try {
       this.currentSource?.stop();
-    } catch { }
+    } catch (err) { logDebug("audioIO", err); }
     this.currentSource = undefined;
     this.pending = 0;
     this.activeSpeaking = false;
@@ -777,7 +778,7 @@ class AudioEngine {
         const stored = Number(sessionStorage.getItem("das_render_tts_geo_until") || "0");
         return Number.isFinite(stored) ? stored : 0;
       }
-    } catch { }
+    } catch (err) { logDebug("audioIO", err); }
     return 0;
   })();
 
@@ -787,7 +788,7 @@ class AudioEngine {
       if (typeof sessionStorage !== "undefined") {
         sessionStorage.setItem("das_render_tts_geo_until", String(this.renderTtsGeoBlockedUntil));
       }
-    } catch { }
+    } catch (err) { logDebug("audioIO", err); }
   }
   private nextPlayTime: number = 0;
   private activeSources: AudioBufferSourceNode[] = [];
@@ -921,12 +922,12 @@ class AudioEngine {
         // Only pause without removeAttribute("src")/load() so mobile Chrome/iOS Safari preserve
         // the unlocked media element gesture token across Turn 1 -> Turn 2+ WebSocket replies.
         this.htmlAudioEl.pause();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
     }
     if (this.htmlAudioUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
       try {
         URL.revokeObjectURL(this.htmlAudioUrl);
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
       this.htmlAudioUrl = null;
     }
     if (notify) {
@@ -964,7 +965,7 @@ class AudioEngine {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
-    } catch { }
+    } catch (err) { logDebug("audioIO", err); }
 
     const rate = Math.max(8000, sampleRate);
     const ramped = new Float32Array(float32Data);
@@ -1045,7 +1046,7 @@ class AudioEngine {
         this.flushPendingResumeChunks();
       }
       if (this.micCtx && (this.micCtx.state === "suspended" || (this.micCtx.state as string) === "interrupted")) {
-        this.micCtx.resume().catch(() => { });
+        this.micCtx.resume().catch((err) => { logDebug("audioIO", err); });
       }
       const queuedSpeech = this.pendingUnlockSpeech;
       if (queuedSpeech) {
@@ -1062,7 +1063,7 @@ class AudioEngine {
     this.speakingListeners.add(cb);
     try {
       cb(this.isSpeaking());
-    } catch { }
+    } catch (err) { logDebug("audioIO", err); }
     return () => {
       this.speakingListeners.delete(cb);
     };
@@ -1089,7 +1090,7 @@ class AudioEngine {
     this.speakingListeners.forEach((cb) => {
       try {
         cb(speaking);
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
     });
   }
 
@@ -1212,7 +1213,7 @@ class AudioEngine {
       this.analyser.connect(this.masterGain);
       this.masterGain.connect(this.audioCtx.destination);
       if (this.selectedSpeakerId && typeof (this.audioCtx as any).setSinkId === "function") {
-        (this.audioCtx as any).setSinkId(this.selectedSpeakerId).catch(() => { });
+        (this.audioCtx as any).setSinkId(this.selectedSpeakerId).catch((err: unknown) => { logDebug("audioIO", err); });
       }
       this.audioCtx.onstatechange = () => {
         if (!this.audioCtx) return;
@@ -1224,7 +1225,7 @@ class AudioEngine {
             void this.speakTextPuckOrLocal(queuedSpeech.text, queuedSpeech.apiBase);
           }
         } else if (this.audioCtx.state === "suspended" || (this.audioCtx.state as string) === "interrupted") {
-          this.audioCtx.resume().catch(() => { });
+          this.audioCtx.resume().catch((err) => { logDebug("audioIO", err); });
         }
       };
       this.bindAutoDeviceChange();
@@ -1232,7 +1233,7 @@ class AudioEngine {
     if (this.audioCtx.state === "suspended" || (this.audioCtx.state as string) === "interrupted") {
       this.audioCtx.resume().then(() => {
         this.flushPendingResumeChunks();
-      }).catch(() => { });
+      }).catch((err) => { logDebug("audioIO", err); });
     }
   }
 
@@ -1262,7 +1263,7 @@ class AudioEngine {
       } else if (this.selectedSpeakerId !== (this.lastAppliedSinkId ?? "")) {
         await this.setOutputDevice(this.selectedSpeakerId, true);
       }
-    } catch { }
+    } catch (err) { logDebug("audioIO", err); }
   }
 
   public unlockAudio() {
@@ -1284,13 +1285,13 @@ class AudioEngine {
               el.pause();
               try {
                 URL.revokeObjectURL(silentUrl);
-              } catch { }
+              } catch (err) { logDebug("audioIO", err); }
             }
           }).catch(() => {
             this.htmlAudioUnlockPrimed = false;
             try {
               URL.revokeObjectURL(silentUrl);
-            } catch { }
+            } catch (err) { logDebug("audioIO", err); }
           });
         }
       }
@@ -1303,14 +1304,14 @@ class AudioEngine {
       if (this.audioCtx.state === "suspended" || (this.audioCtx.state as string) === "interrupted") {
         this.audioCtx.resume().then(() => {
           this.flushPendingResumeChunks();
-        }).catch(() => { });
+        }).catch((err) => { logDebug("audioIO", err); });
       }
       const silentBuf = this.audioCtx.createBuffer(1, 1, this.audioCtx.sampleRate || 24000);
       const src = this.audioCtx.createBufferSource();
       src.buffer = silentBuf;
       src.connect(this.masterGain);
       src.start(0);
-    } catch { }
+    } catch (err) { logDebug("audioIO", err); }
   }
 
   public async setOutputDevice(deviceId: string, isUserChoice = true) {
@@ -1711,7 +1712,7 @@ class AudioEngine {
             : null;
         let resp: Response;
         try {
-          resp = await fetch(prefetchUrl, {
+          resp = await apiFetch(prefetchUrl, {
             method: "POST",
             headers: getPuckTtsHeaders(prefetchUrl),
             signal: ac.signal,
@@ -1724,7 +1725,7 @@ class AudioEngine {
           if (prefetchUrl.includes("/api/voice/tts") && canUseSameOriginEdge) {
             this.markRenderTtsGeoBlocked(180_000);
             prefetchUrl = "/api/edge-tts";
-            const edgeResp = await fetch(prefetchUrl, {
+            const edgeResp = await apiFetch(prefetchUrl, {
               method: "POST",
               headers: getPuckTtsHeaders(prefetchUrl),
               body: JSON.stringify({ text: cleaned, voice: "Puck" }),
@@ -1746,7 +1747,7 @@ class AudioEngine {
           this.markRenderTtsGeoBlocked(1_800_000);
           if (!canUseSameOriginEdge) break;
           prefetchUrl = "/api/edge-tts";
-          const edgeResp = await fetch(prefetchUrl, {
+          const edgeResp = await apiFetch(prefetchUrl, {
             method: "POST",
             headers: getPuckTtsHeaders(prefetchUrl),
             body: JSON.stringify({ text: cleaned, voice: "Puck" }),
@@ -1794,7 +1795,7 @@ class AudioEngine {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
     }
     const cleaned = this.normalizePuckTtsText(rawText);
     if (!cleaned) return false;
@@ -1855,7 +1856,7 @@ class AudioEngine {
       const routeStartedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
       const routeName = url.includes("/api/voice/tts") ? "render-puck-tts" : "vercel-puck-tts";
       try {
-        const resp = await fetch(url, {
+        const resp = await apiFetch(url, {
           method: "POST",
           headers: getPuckTtsHeaders(url),
           signal: localAc.signal,
@@ -1940,7 +1941,7 @@ class AudioEngine {
     ) {
       if (this.audioCtx && (this.audioCtx.state === "suspended" || (this.audioCtx.state as string) === "interrupted")) {
         await Promise.race([
-          this.audioCtx.resume().catch(() => { }),
+          this.audioCtx.resume().catch((err) => { logDebug("audioIO", err); }),
           new Promise<void>((r) => setTimeout(r, 300)),
         ]);
       }
@@ -2107,7 +2108,7 @@ class AudioEngine {
       try {
         prev.stop();
         prev.disconnect();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
     }
     this.stopHtmlAudioPlayback(false);
     this.notifySpeakingListeners();
@@ -2128,7 +2129,7 @@ class AudioEngine {
     this.initContext();
     if (this.audioCtx && this.isAudioCtxSleeping()) {
       await Promise.race([
-        this.audioCtx.resume().catch(() => { }),
+        this.audioCtx.resume().catch((err) => { logDebug("audioIO", err); }),
         new Promise<void>((r) => setTimeout(r, 350)),
       ]);
     }
@@ -2150,7 +2151,7 @@ class AudioEngine {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
-    } catch { }
+    } catch (err) { logDebug("audioIO", err); }
 
     this.applyEdgeRamps(float32Data, rate);
 
@@ -2244,7 +2245,7 @@ class AudioEngine {
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
           window.speechSynthesis.cancel();
         }
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
     }
 
     this.liveTurnFlushed = false;
@@ -2263,7 +2264,7 @@ class AudioEngine {
       if (this.audioCtx && !this.isCtxStalled() && this.isAudioCtxSleeping()) {
         this.audioCtx.resume().then(() => {
           this.flushPendingResumeChunks();
-        }).catch(() => { });
+        }).catch((err) => { logDebug("audioIO", err); });
       }
       this.notifySpeakingListeners();
       return;
@@ -2347,7 +2348,7 @@ class AudioEngine {
               s.onended = null;
               s.stop();
               s.disconnect();
-            } catch { }
+            } catch (err) { logDebug("audioIO", err); }
           }
           this.activeSources = [];
           this.pendingResumeChunks.push(...rescued);
@@ -2501,12 +2502,12 @@ class AudioEngine {
       try {
         prevWhole.stop();
         prevWhole.disconnect();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
     }
     if (this.playerNode) {
       try {
         this.playerNode.port.postMessage({ type: "clear" });
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
     }
     this.activeSources.forEach((src) => {
       try {
@@ -2560,7 +2561,7 @@ class AudioEngine {
         deviceId: chosen.deviceId,
         rawMode: false,
       });
-    } catch { }
+    } catch (err) { logDebug("audioIO", err); }
   }
 
   private processCapturedFloatFrame(
@@ -2666,7 +2667,7 @@ class AudioEngine {
         deviceLabel: this.activeMicLabel || "Audio Input",
         volumePercent: 0,
       });
-      void this.switchAwayFromDeadMic(onPcmChunk, options).catch(() => { });
+      void this.switchAwayFromDeadMic(onPcmChunk, options).catch((err) => { logDebug("audioIO", err); });
       return;
     }
 
@@ -2884,7 +2885,7 @@ class AudioEngine {
 
     if (this.captureToken !== token) {
       acquiredStream.getTracks().forEach((t) => {
-        try { t.stop(); } catch { }
+        try { t.stop(); } catch (err) { logDebug("audioIO", err); }
       });
       return;
     }
@@ -2894,14 +2895,14 @@ class AudioEngine {
     this.initContext();
     if (this.audioCtx && (this.audioCtx.state === "suspended" || (this.audioCtx.state as string) === "interrupted")) {
       await Promise.race([
-        this.audioCtx.resume().catch(() => { }),
+        this.audioCtx.resume().catch((err) => { logDebug("audioIO", err); }),
         new Promise<void>((r) => setTimeout(r, 300)),
       ]);
     }
 
     if (this.captureToken !== token) {
       acquiredStream.getTracks().forEach((t) => {
-        try { t.stop(); } catch { }
+        try { t.stop(); } catch (err) { logDebug("audioIO", err); }
       });
       if (this.micStream === acquiredStream) {
         this.micStream = null;
@@ -2917,7 +2918,7 @@ class AudioEngine {
           this.startMicCapture(onPcmChunk, {
             ...options,
             deviceId: undefined,
-          }).catch(() => { });
+          }).catch((err) => { logDebug("audioIO", err); });
         }
       };
     }
@@ -2925,12 +2926,12 @@ class AudioEngine {
     this.micCtx = new AudioContextClass({ latencyHint: "interactive" });
     if (this.micCtx.state === "suspended" || (this.micCtx.state as string) === "interrupted") {
       await Promise.race([
-        this.micCtx.resume().catch(() => { }),
+        this.micCtx.resume().catch((err) => { logDebug("audioIO", err); }),
         new Promise<void>((r) => setTimeout(r, 400)),
       ]);
     }
     if (this.audioCtx && this.isAudioCtxSleeping()) {
-      void this.audioCtx.resume().catch(() => { });
+      void this.audioCtx.resume().catch((err) => { logDebug("audioIO", err); });
     }
 
     const inputSampleRate = this.micCtx.sampleRate;
@@ -2940,10 +2941,10 @@ class AudioEngine {
     // Watchdog keeps both mic and speaker contexts awake across Windows/MacBook/iOS BT transitions
     this.keepaliveTimer = window.setInterval(() => {
       if (this.micCtx && (this.micCtx.state === "suspended" || (this.micCtx.state as string) === "interrupted")) {
-        this.micCtx.resume().catch(() => { });
+        this.micCtx.resume().catch((err) => { logDebug("audioIO", err); });
       }
       if (this.audioCtx && (this.audioCtx.state === "suspended" || (this.audioCtx.state as string) === "interrupted")) {
-        this.audioCtx.resume().then(() => this.flushPendingResumeChunks()).catch(() => { });
+        this.audioCtx.resume().then(() => this.flushPendingResumeChunks()).catch((err) => { logDebug("audioIO", err); });
       }
     }, 1200);
 
@@ -3021,38 +3022,38 @@ class AudioEngine {
       try {
         this.workletNode.port.onmessage = null;
         this.workletNode.disconnect();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
       this.workletNode = null;
     }
     if (this.workletBlobUrl) {
       try {
         URL.revokeObjectURL(this.workletBlobUrl);
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
       this.workletBlobUrl = null;
     }
     if (this.processor) {
       try {
         this.processor.onaudioprocess = null;
         this.processor.disconnect();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
       this.processor = null;
     }
     if (this.micSource) {
       try {
         this.micSource.disconnect();
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
       this.micSource = null;
     }
     if (this.micStream) {
       try {
         this.micStream.getTracks().forEach((track) => track.stop());
-      } catch { }
+      } catch (err) { logDebug("audioIO", err); }
       this.micStream = null;
     }
     if (this.micCtx) {
       const ctxToClose = this.micCtx;
       this.micCtx = null;
-      void ctxToClose.close().catch(() => { });
+      void ctxToClose.close().catch((err) => { logDebug("audioIO", err); });
     }
     this.micVolume = 0;
     this.activeMicLabel = "";

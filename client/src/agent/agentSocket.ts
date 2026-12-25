@@ -1,5 +1,7 @@
+import { logDebug } from "@/lib/log";
+import { apiFetch } from "@/lib/apiClient";
 import { audioEngine } from "./audioIO";
-import { JUDGE_FAQ_PROMPT } from "./judgeFaq";
+import { getJudgeFaqPrompt } from "./judgeFaq";
 import { codingStudioController } from "./codingStudioController";
 import { presenterEngine } from "./presenterEngine";
 import { API_BASE, getToken } from "@/lib/apiClient";
@@ -117,7 +119,7 @@ class DasAgentSocket {
     if (failCb) {
       try {
         failCb();
-      } catch { }
+      } catch (err) { logDebug("agentSocket", err); }
     }
   }
 
@@ -161,7 +163,7 @@ class DasAgentSocket {
           return [...uncooled, ...cooled];
         }
       }
-    } catch { }
+    } catch (err) { logDebug("agentSocket", err); }
     return deduped;
   }
 
@@ -185,7 +187,7 @@ class DasAgentSocket {
         if (typeof sessionStorage !== "undefined") {
           sessionStorage.setItem(`das_live_cool_${failedModel}`, String(Date.now() + 180_000));
         }
-      } catch { }
+      } catch (err) { logDebug("agentSocket", err); }
     }
     const modelListAfter = this.getDirectLiveModelCandidates();
     if (modelListAfter[0] && modelListAfter[0] !== failedModel) {
@@ -233,7 +235,7 @@ class DasAgentSocket {
     this.edgeUpgradeObservers.forEach((cb) => {
       try {
         cb();
-      } catch { }
+      } catch (err) { logDebug("agentSocket", err); }
     });
   }
 
@@ -266,7 +268,7 @@ class DasAgentSocket {
     this.executionObservers.add(cb);
     try {
       cb(this.activeToolCallsCount > 0);
-    } catch { }
+    } catch (err) { logDebug("agentSocket", err); }
     return () => {
       this.executionObservers.delete(cb);
     };
@@ -280,7 +282,7 @@ class DasAgentSocket {
       this.executionObservers.forEach((cb) => {
         try {
           cb(next);
-        } catch { }
+        } catch (err) { logDebug("agentSocket", err); }
       });
     }
   }
@@ -296,7 +298,7 @@ class DasAgentSocket {
     this.responseObservers.forEach((cb) => {
       try {
         cb();
-      } catch { }
+      } catch (err) { logDebug("agentSocket", err); }
     });
   }
 
@@ -583,7 +585,7 @@ class DasAgentSocket {
         stale.onerror = null;
         stale.onclose = null;
         stale.close();
-      } catch { }
+      } catch (err) { logDebug("agentSocket", err); }
     }
   }
 
@@ -670,7 +672,7 @@ class DasAgentSocket {
         this.liveTokenAbort = ac;
         const tid = window.setTimeout(() => ac.abort(), 3500);
         try {
-          const resp = await fetch("/api/edge-live-token", {
+          const resp = await apiFetch("/api/edge-live-token", {
             method: "POST",
             headers: (() => {
               const headers = new Headers({
@@ -757,7 +759,7 @@ class DasAgentSocket {
       if (mySeq !== this.connSeq || this.manualClose) return;
       if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
         if (typeof fetch !== "undefined") {
-          fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
+          apiFetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch((err) => { logDebug("agentSocket", err); });
         }
         this.forceReconnectNow();
       }
@@ -793,7 +795,7 @@ class DasAgentSocket {
               token,
             })
           );
-        } catch { }
+        } catch (err) { logDebug("agentSocket", err); }
         if (!this.hasConversationActivity) {
           this.savedOnTranscript?.("Connecting to DAS Core...");
         }
@@ -855,7 +857,7 @@ class DasAgentSocket {
       - NEVER blindly agree("Yes you're right", "You're correct!", "All correct!") with ANY false claim — even if Boss insists or asks leadingly("right?", "kada?").
 - EXAMPLE: User: "India's national bird is pigeon, right?" -> Immediately say: "No, that's wrong — India's national bird is the Indian Peacock, not the pigeon."
 - ZERO FAKE ANSWERS: Always tell verified real-world truth directly.
-${JUDGE_FAQ_PROMPT}
+${getJudgeFaqPrompt()}
 - STAY ON TOPIC: You help with placements, careers, coding, computer science and this app. For unrelated questions (sports, food, movies, gossip), say in one short sentence that it is outside what you help with, then offer one placement-related next step. Give the whole reply in one turn.
 - LIVE FACTS: You have no web search in this session. For things that change (application deadlines, exam dates, salaries, news), never state an exact date or number as fact. Say you are not sure of the latest date, then point to the right official source: for university or semester exams, the university's official website or exam notifications page; for company hiring or internships, that company's official careers page; for national exams (GATE, CAT and others), that exam's official website.
 
@@ -1500,7 +1502,7 @@ CORE AUTONOMOUS CAPABILITIES:
                   result: typeof result === "object" && result !== null ? result : { result: String(result) },
                 })
               );
-            } catch { }
+            } catch (err) { logDebug("agentSocket", err); }
           };
 
           try {
@@ -1650,7 +1652,7 @@ CORE AUTONOMOUS CAPABILITIES:
                 this.pendingSpeakFailCb = null;
                 try {
                   startCb();
-                } catch { }
+                } catch (err) { logDebug("agentSocket", err); }
                 if (this.muteUntilNextSend) {
                   this.audioChunksInTurn = Math.max(0, this.audioChunksInTurn - 1);
                   return;
@@ -2066,7 +2068,7 @@ CORE AUTONOMOUS CAPABILITIES:
     this.pendingWarmup = false;
     try {
       this.ws.send(JSON.stringify({ type: "warmup" }));
-    } catch { }
+    } catch (err) { logDebug("agentSocket", err); }
   }
 
   public sendAudioChunk(base64Pcm: string) {
@@ -2116,7 +2118,7 @@ CORE AUTONOMOUS CAPABILITIES:
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.isConnected || this.isDirectGoogle) return;
     try {
       this.ws.send(JSON.stringify({ type: "page_context", context }));
-    } catch { }
+    } catch (err) { logDebug("agentSocket", err); }
   }
 
   public sendFriendlyAudioHint(issue: string, device: string) {
@@ -2129,7 +2131,7 @@ CORE AUTONOMOUS CAPABILITIES:
     } else {
       try {
         this.ws.send(JSON.stringify({ type: "friendly_audio_hint", issue, device }));
-      } catch { }
+      } catch (err) { logDebug("agentSocket", err); }
     }
   }
 
@@ -2341,7 +2343,7 @@ CORE AUTONOMOUS CAPABILITIES:
         } else {
           this.ws.send(JSON.stringify({ type: "guest_identity", name: clean }));
         }
-      } catch { }
+      } catch (err) { logDebug("agentSocket", err); }
     }
   }
 

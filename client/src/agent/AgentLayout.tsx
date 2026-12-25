@@ -1,3 +1,5 @@
+import { logDebug } from "@/lib/log";
+import { apiFetch } from "@/lib/apiClient";
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Avatar3D } from "./Avatar3D";
@@ -206,7 +208,7 @@ function resolveInitialFacePlacement(): DasFacePlacement {
     const face = params.get("dasFace");
     if (face === "corner" || face === "fullscreen") return face;
     if (params.get("dasLayout") === "background") return "fullscreen";
-  } catch { }
+  } catch (err) { logDebug("AgentLayout", err); }
   return DAS_FACE_PLACEMENT;
 }
 
@@ -215,7 +217,7 @@ function resolveInitialDasLayout(): DasLayoutMode {
   try {
     const param = new URLSearchParams(window.location.search).get("dasLayout");
     if (param === "docked" || param === "background") return param;
-  } catch { }
+  } catch (err) { logDebug("AgentLayout", err); }
   return DAS_LAYOUT;
 }
 
@@ -401,7 +403,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Preload facecap.glb + MeshoptDecoder while on Landing/Sign-In so the full 3D hologram appears instantly on dashboard entry
   useEffect(() => {
-    void preloadFacecapModel()?.catch(() => { });
+    void preloadFacecapModel()?.catch((err) => { logDebug("AgentLayout", err); });
   }, []);
 
   // Listen for login / logout & honorific changes across Pathfinder
@@ -606,7 +608,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         const abortId = window.setTimeout(() => controller.abort(), timeoutMs);
         try {
           const bearerToken = getToken();
-          const resp = await fetch(url, {
+          const resp = await apiFetch(url, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -650,7 +652,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         const res = await tryChatEndpoint(ep.url, ep.timeoutMs);
         if (res) return res;
       }
-    } catch { }
+    } catch (err) { logDebug("AgentLayout", err); }
     return {
       reply: getCareerAgentResponse(query, priorHistory, parsedProfile, activeHonorific),
       source: "fallback",
@@ -1095,7 +1097,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     // Wake Render backend proactively, warm Live upstream session if tab is visible, and pre-fetch primary Hi greeting lazily
-    fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
+    apiFetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch((err) => { logDebug("AgentLayout", err); });
     ensureSocketConnected();
     if (typeof document === "undefined" || document.visibilityState === "visible") {
       dasSocket.warmup();
@@ -1225,7 +1227,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         rec.onend = null;
         rec.onerror = null;
         rec.stop();
-      } catch { }
+      } catch (err) { logDebug("AgentLayout", err); }
     }
   };
 
@@ -1234,7 +1236,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       const hadRec = Boolean(speechRecRef.current);
       stopParallelSpeechRec();
       if (hadRec && micActive && !audioEngine.isMicTrackLive()) {
-        void beginMicStream(selectedMicIdRef.current).catch(() => { });
+        void beginMicStream(selectedMicIdRef.current).catch((err) => { logDebug("AgentLayout", err); });
       }
     }
   }, [connected]);
@@ -1327,12 +1329,12 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         if (speechRecRef.current === rec && !dasSocket.isSocketConnected) {
           try {
             rec.start();
-          } catch { }
+          } catch (err) { logDebug("AgentLayout", err); }
         }
       };
       speechRecRef.current = rec;
       rec.start();
-    } catch { }
+    } catch (err) { logDebug("AgentLayout", err); }
   };
 
   const toggleMic = async (e?: React.MouseEvent<HTMLButtonElement>) => {
@@ -1925,7 +1927,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                         .then(() => {
                           toast.success("Code copied to clipboard!");
                         })
-                        .catch(() => { });
+                        .catch((err) => { logDebug("AgentLayout", err); });
                     }}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#141419] hover:bg-[#1E1E26] border border-white/[0.12] rounded-lg text-xs text-[#FAFAFA] transition cursor-pointer"
                   >

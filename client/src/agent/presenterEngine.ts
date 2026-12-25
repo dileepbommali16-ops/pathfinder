@@ -4,6 +4,7 @@
  * section spotlights IN REAL TIME while DAS speaks (both live Gemini WS & REST Puck TTS).
  */
 
+import { logDebug } from "@/lib/log";
 import { audioEngine } from "./audioIO";
 
 export interface PresenterState {
@@ -209,7 +210,7 @@ class LivePresenterEngine {
     this.listeners.add(listener);
     try {
       listener(this.getState());
-    } catch { }
+    } catch (err) { logDebug("presenterEngine", err); }
     return () => {
       this.listeners.delete(listener);
     };
@@ -220,7 +221,7 @@ class LivePresenterEngine {
     this.listeners.forEach((fn) => {
       try {
         fn(snap);
-      } catch { }
+      } catch (err) { logDebug("presenterEngine", err); }
     });
   }
 
@@ -250,7 +251,7 @@ class LivePresenterEngine {
         this.activeSpotlightEl.style.boxShadow = this.activeSpotlightOrigShadow;
         this.activeSpotlightEl.style.transition = this.activeSpotlightOrigTransition;
         this.activeSpotlightEl.removeAttribute("data-das-spotlight");
-      } catch { }
+      } catch (err) { logDebug("presenterEngine", err); }
       this.activeSpotlightEl = null;
     }
   }
@@ -277,7 +278,7 @@ class LivePresenterEngine {
     if (scroll) {
       try {
         el.scrollIntoView({ behavior: "smooth", block: "center" });
-      } catch { }
+      } catch (err) { logDebug("presenterEngine", err); }
     }
 
     if (label) {

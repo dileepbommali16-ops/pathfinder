@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/apiClient";
 import React, { useState, useRef, useEffect, startTransition } from "react";
 import {
   Bot,
@@ -395,7 +396,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
 
   // Audio Unlock on First User Interaction
   const unlockAudio = () => {
-    speaker.initContext().catch(() => {});
+    speaker.initContext().catch((err) => { logDebug("AICoachConsole", err); });
   };
 
   // Persistent Auto-Speak (default true: face speaks every answer)
@@ -423,7 +424,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
   // Keep-alive ping to /api/health every 4 minutes to keep Render alive
   useEffect(() => {
     const interval = setInterval(() => {
-      fetch(`${API_BASE}/api/health`).catch(() => {});
+      apiFetch(`${API_BASE}/api/health`).catch((err) => { logDebug("AICoachConsole", err); });
     }, 4 * 60 * 1000);
     return () => clearInterval(interval);
   }, []);
@@ -610,7 +611,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     setVoiceError(null);
 
     // Warm backend
-    fetch(`${API_BASE}/api/health`).catch(() => {});
+    apiFetch(`${API_BASE}/api/health`).catch((err) => { logDebug("AICoachConsole", err); });
 
     // Feed user message immediately to the console (Unified Gemini 3.8 Live Puck handles both text + 24kHz voice)
     setActiveProvider("Gemini 3.8 Live Puck Native Audio");
@@ -652,7 +653,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     userTurnedListeningOnRef.current = true;
 
     try {
-      fetch(`${API_BASE}/api/health`).catch(() => {});
+      apiFetch(`${API_BASE}/api/health`).catch((err) => { logDebug("AICoachConsole", err); });
 
       const recognition = new SpeechRecognition();
       recognition.continuous = true;
@@ -870,7 +871,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
   };
 
   const handleCopy = (text: string, index: number) => {
-    navigator.clipboard.writeText(cleanDisplayContent(text)).catch(() => { });
+    navigator.clipboard.writeText(cleanDisplayContent(text)).catch((err) => { logDebug("AICoachConsole", err); });
     setCopiedIndex(index);
     setTimeout(() => setCopiedIndex(null), 2000);
   };

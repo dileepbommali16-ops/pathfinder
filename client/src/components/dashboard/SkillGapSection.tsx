@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/apiClient";
 import { logDebug } from "@/lib/log";
 import React from "react";
 import { SpotlightSurface } from "@/components/ui/TitaniumPrimitives";
@@ -50,7 +51,7 @@ export const SkillGapSection: React.FC<SkillGapSectionProps> = ({
         isMounted = false;
       };
     }
-    fetch(`${apiBase}/api/data/skills`)
+    apiFetch(`${apiBase}/api/data/skills`)
       .then((res) => {
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);

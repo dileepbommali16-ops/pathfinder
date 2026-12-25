@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/apiClient";
 import { logDebug } from "@/lib/log";
 import React, { useState, useEffect } from "react";
 import {
@@ -66,7 +67,7 @@ export const BranchIntelligence: React.FC<BranchIntelligenceProps> = ({
     };
     const fetchBranches = async () => {
       try {
-        const resp = await fetch(`${apiBase}/api/data/branches?year=${selectedYear}`);
+        const resp = await apiFetch(`${apiBase}/api/data/branches?year=${selectedYear}`);
         if (!resp.ok) {
           logDebug("BranchIntelligence:fetch", `HTTP ${resp.status}`);
           markRetainedNotice();

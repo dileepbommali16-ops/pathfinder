@@ -1,3 +1,4 @@
+import { logDebug } from "@/lib/log";
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { StudentProfileState } from "@/types/profile";
@@ -813,7 +814,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText(currentQ.benchmarkAnswer).catch(() => { });
+                        navigator.clipboard.writeText(currentQ.benchmarkAnswer).catch((err) => { logDebug("MockInterviewConsole", err); });
                         setCopiedBenchmark(true);
                         setTimeout(() => setCopiedBenchmark(false), 2000);
                       }}

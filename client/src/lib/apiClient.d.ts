@@ -13,3 +13,4 @@ export declare const getToken: () => string;
 export declare const setToken: (token: string | null | undefined) => void;
 export declare const clearToken: () => void;
 export declare const pingBackend: (timeoutMs?: number) => Promise<boolean>;
+export function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;

@@ -1,3 +1,4 @@
+import { logDebug } from "@/lib/log";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -31,7 +32,7 @@ let cachedFacecapBufferPromise: Promise<ArrayBuffer> | null = null;
 export function preloadFacecapModel(): Promise<ArrayBuffer> | null {
   if (typeof window === "undefined" || typeof fetch === "undefined") return null;
   if (!cachedFacecapBufferPromise) {
-    void Promise.resolve(MeshoptDecoder.ready).catch(() => { });
+    void Promise.resolve(MeshoptDecoder.ready).catch((err) => { logDebug("WireframeFace", err); });
     cachedFacecapBufferPromise = fetch(FACECAP_MODEL_URL, { cache: "force-cache" })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -1,8 +1,10 @@
+import { logDebug } from "@/lib/log";
+import { apiFetch } from "@/lib/apiClient";
 import { getToken } from "@/lib/apiClient";
 // client/src/agent/geminiLive.ts
 import { API_BASE, getSessionId } from "@/lib/apiClient";
 import { audioEngine } from "./audioIO";
-import { JUDGE_FAQ_PROMPT } from "./judgeFaq";
+import { getJudgeFaqPrompt } from "./judgeFaq";
 import { dasSocket } from "./agentSocket";
 import {
   executeWebsiteControl,
@@ -56,7 +58,7 @@ function resolveUserHonorific(): { honorific: HonorificTitle; isBoss: boolean } 
   try {
     const honorific = getUserRole();
     return { honorific, isBoss: honorific === "Boss" };
-  } catch { }
+  } catch (err) { logDebug("geminiLive", err); }
   return { honorific: "Guest", isBoss: false };
 }
 
@@ -97,7 +99,7 @@ ABOUT YOURSELF & PATHFINDER
 - ZERO SYCOPHANCY & HONEST REALISM: Never flatter or blindly agree ("Yes that's right", "All correct!") just to please anyone (even Boss or multiple users). If code, logic, or interview answers are flawed, explain honestly what is wrong. You are a voice and dashboard assistant with no live camera or webcam feed.
 - Pathfinder computes placement probability as a hybrid score: a cross-validated Random Forest score on the 972-record synthetic placement dataset, generated to demonstrate the pipeline; 5 features: cgpa, backlogs, internships, communication_score, coding_score, blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS).
 - When asked about dataset, data, training, or source, answer directly: "I am DAS, a Gemini Live voice mentor, and I do not train on a dataset. The placement probability is a hybrid score: a cross-validated Random Forest score on the 972-record synthetic placement dataset, generated to demonstrate the pipeline, blended with an evidence rubric (projects, skills, GitHub, LeetCode, certifications, ATS). It is a demo estimate, not a guarantee." Never say "I don't operate on a static dataset".
-${JUDGE_FAQ_PROMPT}
+${getJudgeFaqPrompt()}
 - Exact 6 Workspace Slides (plus Profile & Settings in the top-right user badge — NEVER call Slide 04 'Project Blueprints' or say 'Slide 07'): 01 Overview (Hybrid Readiness Score, 5-Axis Skill Gap Telemetry, Target Company Placement Radar), 02 JD & Resume Lab (JD Matcher, Missing Keywords, Google X-Y-Z ATS Tailor, 1-Page ATS PDF Export, PDF Scanner), 03 Coding & Viva Arena (11-Language Live Compiler, Dynamic AI Coding Problems, Complexity Viva, Hiring Verdicts, Company Mock Interview, STAR Project Defense), 04 What-If & GitHub Proof (Counterfactual Random Forest Sliders, Fastest Path to 75%+ Tier-1 ROI Optimizer, Live GitHub Proof-of-Work Audit, Verified Proof PDF), 05 Dataset & Roadmap (972-Record Synthetic Placement Analytics & 6-Week Strategic Placement Sprint Roadmap), and 06 My Progress (Live ML Readiness Trend & Activity Scores).
 
 TOPIC SCOPE & ENTITY ACCURACY
@@ -199,7 +201,7 @@ export class PathfinderGeminiLive {
     this.playing.forEach((s) => {
       try {
         s.stop();
-      } catch { }
+      } catch (err) { logDebug("geminiLive", err); }
     });
     this.playing = [];
     this.nextPlayTime = 0;
@@ -237,7 +239,7 @@ export class PathfinderGeminiLive {
         this.session.sendRealtimeInput({
           audio: { data: btoa(s), mimeType: "audio/pcm;rate=16000" }
         });
-      } catch { }
+      } catch (err) { logDebug("geminiLive", err); }
     };
     source.connect(this.micNode);
     this.micNode.connect(this.micCtx.destination);
@@ -246,13 +248,13 @@ export class PathfinderGeminiLive {
   private stopMic() {
     try {
       this.micNode?.disconnect();
-    } catch { }
+    } catch (err) { logDebug("geminiLive", err); }
     this.micNode = null;
     this.micStream?.getTracks().forEach((t) => t.stop());
     this.micStream = null;
     try {
       void this.micCtx?.close();
-    } catch { }
+    } catch (err) { logDebug("geminiLive", err); }
     this.micCtx = null;
   }
 
@@ -351,7 +353,7 @@ export class PathfinderGeminiLive {
     for (const endpoint of endpoints) {
       if (signal?.aborted) break;
       try {
-        const res = await fetch(endpoint.url, {
+        const res = await apiFetch(endpoint.url, {
           method: "POST",
           headers,
           signal,
@@ -497,7 +499,7 @@ export class PathfinderGeminiLive {
     if (this.session) {
       try {
         this.session.close();
-      } catch { }
+      } catch (err) { logDebug("geminiLive", err); }
       this.session = null;
     }
   }

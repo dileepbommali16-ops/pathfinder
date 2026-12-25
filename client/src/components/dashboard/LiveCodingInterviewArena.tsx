@@ -1,3 +1,5 @@
+import { logDebug } from "@/lib/log";
+import { apiFetch } from "@/lib/apiClient";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { StudentProfileState } from "@/types/profile";
 import {
@@ -599,7 +601,7 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
     setIsGeneratingProblem(true);
     try {
       const trackInfo = ARENA_TRACKS.find((t) => t.id === activeTrack) || ARENA_TRACKS[0];
-      const resp = await fetch(`${apiBase}/api/ai/generate-coding-problem`, {
+      const resp = await apiFetch(`${apiBase}/api/ai/generate-coding-problem`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -894,7 +896,7 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
     try {
       const runRes = await runCodeOnBackend();
 
-      const resp = await fetch(`${apiBase}/api/ai/evaluate-coding-arena`, {
+      const resp = await apiFetch(`${apiBase}/api/ai/evaluate-coding-arena`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1339,7 +1341,7 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
                           .then(() => {
                             toast.success("Reference program copied.");
                           })
-                          .catch(() => {});
+                          .catch((err) => { logDebug("LiveCodingInterviewArena", err); });
                       }}
                       className="pf-btn-secondary inline-flex h-8 items-center rounded-lg px-3 text-[11px] font-medium cursor-pointer"
                     >

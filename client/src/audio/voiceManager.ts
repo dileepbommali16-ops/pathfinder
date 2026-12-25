@@ -3,6 +3,7 @@
  * - Delegates all speech to central Gemini Live Puck Voice engine
  */
 
+import { logDebug } from "@/lib/log";
 import { speaker } from "@/agent/audioIO";
 
 const listeners: ((speaking: boolean) => void)[] = [];
@@ -13,7 +14,7 @@ speaker.onState = (speaking: boolean) => {
   listeners.forEach((cb) => {
     try {
       cb(speaking);
-    } catch {}
+    } catch (err) { logDebug("voiceManager", err); }
   });
 };
 
