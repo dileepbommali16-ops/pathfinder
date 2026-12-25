@@ -683,6 +683,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                   src="/demo/pathfinder-launch.mp4"
                   poster="/og-image.png"
                   controls
+                  tabIndex={0}
                   autoPlay
                   playsInline
                   className="h-full w-full object-contain"
