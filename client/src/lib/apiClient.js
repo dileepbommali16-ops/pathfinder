@@ -117,11 +117,29 @@ const requestUrl = (/** @type {RequestInfo | URL} */ input) => {
   return input instanceof URL ? input.toString() : input?.url || "";
 };
 
-const isBackendUrl = (/** @type {string} */ url) =>
-  url.includes(".onrender.com") ||
-  url.startsWith("/api/") ||
-  (typeof window !== "undefined" && url.startsWith(`${window.location?.origin}/api/`)) ||
-  Boolean(API_BASE && url.startsWith(API_BASE));
+const parseUrl = (/** @type {string} */ url, /** @type {string} */ base) => {
+  try {
+    return new URL(url, base);
+  } catch {
+    return null;
+  }
+};
+
+// Origin and /api/ path must both match a supported backend (never a substring match).
+const isBackendUrl = (/** @type {string} */ url) => {
+  const pageOrigin =
+    (typeof window !== "undefined" && window.location?.origin) || "http://pathfinder.invalid";
+  const target = parseUrl(url, pageOrigin);
+  if (!target) return false;
+
+  // "" resolves to the page itself (relative /api/ calls).
+  return ["", API_BASE, PROD_BACKEND_URL].some((base) => {
+    const backend = parseUrl(base || "/", pageOrigin);
+    if (!backend || target.origin !== backend.origin) return false;
+    const prefix = backend.pathname.endsWith("/") ? backend.pathname : `${backend.pathname}/`;
+    return target.pathname.startsWith(`${prefix}api/`);
+  });
+};
 
 /**
  * fetch wrapper for app code. Only idempotent backend requests are retried (cold starts),
