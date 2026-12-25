@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { getUserRole, getRememberedGuestName } from "@/lib/auth";
 import { AnimatedMetric, SpotlightSurface } from "@/components/ui/TitaniumPrimitives";
 
@@ -68,6 +68,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
   onNavigateTab,
   onAskCoach,
 }) => {
+  const reduceMotion = useReducedMotion();
   const isConfigured = chance !== null && chance !== undefined;
   const isWaitingForModel = !isConfigured && /calculating|waking|loading/i.test(label || "");
   const cvAccuracyPercent = useCvAccuracyPercent(apiBase);
@@ -182,7 +183,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
               <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
                 <motion.div
                   className="h-full rounded-full bg-gradient-to-r from-[#A1A1AA] to-[#FAFAFA]"
-                  initial={{ width: 0 }}
+                  initial={reduceMotion ? false : { width: 0 }}
                   animate={{ width: `${clampedChance}%` }}
                   transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
                 />

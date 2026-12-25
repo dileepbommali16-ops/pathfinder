@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { StudentProfileState } from "@/types/profile";
 import { audioEngine, speaker } from "@/agent/audioIO";
 import { onVoiceStateChange } from "@/audio/voiceManager";
@@ -159,6 +159,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
   initialCompany,
   initialMode = "company"
 }) => {
+  const reduceMotion = useReducedMotion();
   const [selectedTrack, setSelectedTrack] = useState<"company" | "defense">(initialMode);
   const [selectedQuestionIndex, setSelectedQuestionIndex] = useState<number>(0);
   const [userAnswer, setUserAnswer] = useState<string>("");
@@ -679,7 +680,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
           <AnimatePresence>
             {evaluationResult && (
               <motion.div
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 className="space-y-5 rounded-xl border border-[#222226] bg-[#101014] p-6"

@@ -1367,6 +1367,16 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                               <div className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-200">
                                 <AlertCircle className="h-3 w-3 shrink-0" />
                                 <span>Fallback reply — live AI temporarily unavailable</span>
+                                {idx === messages.length - 1 && messages[idx - 1]?.role === "user" && (
+                                  <button
+                                    type="button"
+                                    disabled={isLoading}
+                                    onClick={() => handleSafeSend(cleanDisplayContent(messages[idx - 1].content))}
+                                    className="ml-2 rounded border border-amber-500/40 px-2 py-0.5 text-amber-100 hover:bg-amber-500/20 disabled:opacity-50"
+                                  >
+                                    Retry
+                                  </button>
+                                )}
                               </div>
                             )}
                             {hasScreen ? (

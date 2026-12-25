@@ -215,6 +215,25 @@ function buildSystemPrompt(honorific, activeTab, profile = {}, pageContext = {},
 }
 
 
+const BACKEND_URL = process.env.BACKEND_URL || "https://pathfinder-backend-sg.onrender.com";
+const FAQ_ACCURACY = "87.8%";
+let accuracyCache = { value: FAQ_ACCURACY, expires: 0 };
+
+/** Measured accuracy from the backend; the last known value is used while it is unreachable. */
+async function liveAccuracy() {
+  if (Date.now() < accuracyCache.expires) return accuracyCache.value;
+  let value = accuracyCache.value;
+  try {
+    const response = await fetch(`${BACKEND_URL}/api/health`, { signal: AbortSignal.timeout(1500) });
+    const percent = (await response.json())?.ml_service?.accuracy_percent;
+    if (typeof percent === "number") value = `${percent}%`;
+  } catch (error) {
+    console.warn("[edge-chat] live accuracy unavailable:", error?.message || error);
+  }
+  accuracyCache = { value, expires: Date.now() + 10 * 60 * 1000 };
+  return value;
+}
+
 export async function POST(request) {
   try {
     const { error, sess: verifiedSession } = await guardRequest(request, {
@@ -357,7 +376,8 @@ export async function POST(request) {
       contents.push({ role: "user", parts: [{ text: fencedMessage }] });
     }
 
-    const systemText = buildSystemPrompt(honorific, activeTab, profile, pageContext, guestName);
+    const systemText = buildSystemPrompt(honorific, activeTab, profile, pageContext, guestName)
+      .replaceAll(FAQ_ACCURACY, await liveAccuracy());
 
     const buildGenerationConfig = (model) => {
       // Gemini 3.5 Flash-Lite, 3.6 Flash, and 3.1 Flash-Lite support thinkingLevel: "minimal"

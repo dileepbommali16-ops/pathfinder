@@ -30,3 +30,7 @@ class TestNoFabricatedDefaults(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_evaluate_candidate_requires_cgpa():
+    assert "error" in data_service.execute_data_tool("evaluate_candidate", {})

@@ -531,7 +531,7 @@ def get_skills_deep_analytics(year: Optional[int] = 2026, branch: Optional[str] 
         return _cached_skills_aggregates[cache_key]
 
     df = filter_records(year=year, branch=branch, gender="All", skill="All")
-    baseline_placement_rate = round((df["placed"].sum() / len(df)) * 100.0, 1) if not df.empty else 75.0
+    baseline_placement_rate = round((df["placed"].sum() / len(df)) * 100.0, 1) if not df.empty else None
 
     skill_rows = []
     if not df.empty:
@@ -673,9 +673,9 @@ def _execute_data_tool_internal(tool_name: str, arguments: Dict[str, Any]) -> Di
         sorted_branches = sorted(analytics["branches"], key=lambda b: b.get("highestPackage", 0.0), reverse=True)
         top = sorted_branches[0] if sorted_branches else None
         return {
-            "top_branch_name": top["name"] if top else "Computer Science & Machine Learning",
-            "top_branch_code": top["code"] if top else "CSM",
-            "highest_package_lpa": top.get("highestPackage", 44.9) if top else 44.9,
+            "top_branch_name": top["name"] if top else None,
+            "top_branch_code": top["code"] if top else None,
+            "highest_package_lpa": top.get("highestPackage") if top else None,
             "all_branches_ranking": [
                 {
                     "code": b["code"],
@@ -720,7 +720,9 @@ def _execute_data_tool_internal(tool_name: str, arguments: Dict[str, Any]) -> Di
         return {"projects": filtered if filtered else projects[:2]}
 
     elif tool_name == "evaluate_candidate":
-        cgpa = float(arguments.get("cgpa", 7.5))
+        if arguments.get("cgpa") is None:
+            return {"error": "cgpa is required to evaluate a candidate."}
+        cgpa = float(arguments["cgpa"])
         backlogs = int(arguments.get("backlogs", 0))
         coding = float(arguments.get("coding", 7.0))
         comm = float(arguments.get("communication", 7.0))
@@ -729,7 +731,7 @@ def _execute_data_tool_internal(tool_name: str, arguments: Dict[str, Any]) -> Di
 
         df = get_placement_df()
         similar = df[(df["branch"].str.upper() == branch.upper()) & (df["cgpa"].between(cgpa - 0.7, cgpa + 0.7))]
-        similar_placed_rate = round((similar["placed"].sum() / len(similar)) * 100.0, 1) if not similar.empty else 76.0
+        similar_placed_rate = round((similar["placed"].sum() / len(similar)) * 100.0, 1) if not similar.empty else None
 
         return {
             "candidate_metrics": {

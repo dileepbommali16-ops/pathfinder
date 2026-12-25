@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { isOwnerAccount } from "@/lib/auth";
 import { PathfinderLogo } from "@/components/common/PathfinderLogo";
 import { WORKSPACE_SLIDES } from "@/components/ui/TitaniumPrimitives";
@@ -38,6 +38,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onLogout,
   userRole = "student",
 }) => {
+  const reduceMotion = useReducedMotion();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleSelectTab = (tabId: TabId) => {
@@ -213,7 +214,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       <AnimatePresence>
         {mobileMenuOpen && (
           <motion.div
-            initial={{ opacity: 0, height: 0 }}
+            initial={reduceMotion ? false : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}

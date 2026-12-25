@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { DashboardHeader, TabId } from "@/components/dashboard/DashboardHeader";
 import { HeroMetrics } from "@/components/dashboard/HeroMetrics";
 import { SkillGapSection } from "@/components/dashboard/SkillGapSection";
@@ -74,6 +74,7 @@ export interface HomeProps {
 }
 
 export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
+  const reduceMotion = useReducedMotion();
   const [presenterState, setPresenterState] = useState<PresenterState>(() => presenterEngine.getState());
   useEffect(() => presenterEngine.subscribe(setPresenterState), []);
 
@@ -2289,7 +2290,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               <motion.div
                 key="overview"
                 data-slide-theme="dashboard-black-plum"
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.12 }}
@@ -2362,7 +2363,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               <motion.div
                 key="interview"
                 data-slide-theme="dashboard-black-plum"
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.12 }}
@@ -2440,7 +2441,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 key="skills"
                 data-slide-theme="dashboard-black-plum"
                 data-das-id="roadmap-visualizer"
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.12 }}
@@ -2469,7 +2470,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 key="branches"
                 data-slide-theme="dashboard-black-plum"
                 data-das-id="branch-intelligence"
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.12 }}
@@ -2491,7 +2492,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 key="analytics"
                 data-slide-theme="dashboard-black-plum"
                 data-das-id="cohort-explorer"
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.12 }}
@@ -2528,7 +2529,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 key="progress"
                 data-slide-theme="dashboard-black-plum"
                 data-das-id="progress-journey"
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.12 }}
@@ -2558,7 +2559,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 key="profile"
                 data-slide-theme="dashboard-black-plum"
                 data-das-id="profile-settings"
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.12 }}
@@ -2599,7 +2600,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 key="resume"
                 data-slide-theme="dashboard-black-plum"
                 data-das-id="resume-lab"
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.12 }}
@@ -2652,7 +2653,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
                 key="projects"
                 data-slide-theme="dashboard-black-plum"
                 data-das-id="what-if-github"
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.12 }}
@@ -2678,7 +2679,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
               <motion.div
                 key="roles"
                 data-slide-theme="dashboard-black-plum"
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.12 }}

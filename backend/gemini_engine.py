@@ -636,7 +636,7 @@ SAVED CANDIDATE PROFILE:
             try:
                 hp_stats = execute_data_tool("get_highest_package_branch", {})
                 tool_iterations += 1
-                if hp_stats:
+                if hp_stats and hp_stats.get("top_branch_name"):
                     tool_grounding += (
                         f"\nSYNTHETIC DATASET DATA (Highest Package): "
                         f"Top branch is {hp_stats.get('top_branch_name')} ({hp_stats.get('top_branch_code')}) "

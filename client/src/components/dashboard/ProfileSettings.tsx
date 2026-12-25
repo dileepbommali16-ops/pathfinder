@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { StudentProfileState } from "@/types/profile";
 import { CollegeSelector } from "@/components/common/CollegeSelector";
 import { isOwnerAccount, isGuestAccount } from "@/lib/auth";
@@ -144,6 +144,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
   onResetToDefaults,
   onGoToDashboard,
 }) => {
+  const reduceMotion = useReducedMotion();
   const [formData, setFormData] = useState<StudentProfileState>({
     ...profile,
     currentYear: normalizeYearOption(profile.currentYear),
@@ -253,7 +254,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
 
         {errorMsg && (
           <motion.div
-            initial={{ opacity: 0, y: -6 }}
+            initial={reduceMotion ? false : { opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             role="alert"
             className="rounded-xl border border-[#F87171]/40 bg-[#1F1215] p-4 text-xs font-medium text-[#FCA5A5]"
@@ -264,7 +265,7 @@ export const ProfileSettings: React.FC<ProfileSettingsProps> = ({
 
         {successMsg && (
           <motion.div
-            initial={{ opacity: 0, y: -6 }}
+            initial={reduceMotion ? false : { opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             className="rounded-xl border border-white/[0.2] bg-[#16161C] p-4 text-xs font-medium text-[#FAFAFA]"
           >
