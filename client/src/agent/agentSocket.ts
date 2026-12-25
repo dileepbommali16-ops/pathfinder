@@ -678,12 +678,12 @@ class DasAgentSocket {
               });
 
               try {
-                const token = localStorage.getItem("sessionToken");
+                const token = getToken();
                 if (token) {
                   headers.set("Authorization", `Bearer ${token}`);
                 }
               } catch {
-                // Guest users continue without an Authorization header.
+                // No token: the API returns 401 and the Render socket is used below.
               }
 
               return headers;

@@ -157,3 +157,5 @@ htmlcov/
 *.pkl
 model.pkl
 .vercel/
+.vercel
+.env*

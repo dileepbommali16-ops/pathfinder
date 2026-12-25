@@ -1181,7 +1181,7 @@ class TestAPIEndpoints(unittest.TestCase):
                     ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
                     _t.sleep(0.05)
                     ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
-                    ws.send_json({"type": "audio_stream_end"})
+                    ws.send_json({"type": "audio_stream_end", "final": True})
                     msgs = []
                     for _ in range(12):
                         m = ws.receive_json()
@@ -1347,7 +1347,7 @@ class TestAPIEndpoints(unittest.TestCase):
                     import time as _t
                     _t.sleep(0.05)
                     ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
-                    ws.send_json({"type": "audio_stream_end"})
+                    ws.send_json({"type": "audio_stream_end", "final": True})
                     v_msgs = []
                     for _ in range(10):
                         m = ws.receive_json()
@@ -1626,7 +1626,7 @@ class TestAPIEndpoints(unittest.TestCase):
             self.assertIn(required_tool, decl_names)
 
         pv_src = inspect.getsource(puck_voice.create_gemini_live_config)
-        self.assertIn("silence_duration_ms=950", pv_src)
+        self.assertIn("silence_duration_ms=480", pv_src)
 
         ws_src = inspect.getsource(das_multimodal_live_ws)
         self.assertIn("len(pcm_coalesce_buf) >= 9600", ws_src)
