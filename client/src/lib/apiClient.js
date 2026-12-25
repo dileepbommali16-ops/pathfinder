@@ -128,7 +128,7 @@ const parseUrl = (/** @type {string} */ url, /** @type {string} */ base) => {
 // Origin and /api/ path must both match a supported backend (never a substring match).
 const isBackendUrl = (/** @type {string} */ url) => {
   const pageOrigin =
-    (typeof window !== "undefined" && window.location?.origin) || "http://pathfinder.invalid";
+    (typeof window !== "undefined" && window.location?.origin) || "https://pathfinder.invalid";
   const target = parseUrl(url, pageOrigin);
   if (!target) return false;
 
