@@ -670,7 +670,7 @@ def _execute_data_tool_internal(tool_name: str, arguments: Dict[str, Any]) -> Di
     elif tool_name == "get_highest_package_branch":
         year = arguments.get("year", 2026)
         analytics = get_branch_deep_analytics(year=year)
-        sorted_branches = sorted(analytics["branches"], key=lambda b: b.get("highestPackage", 0.0), reverse=True)
+        sorted_branches = sorted([b for b in analytics["branches"] if b.get("highestPackage", 0.0) > 0], key=lambda b: b.get("highestPackage", 0.0), reverse=True)
         top = sorted_branches[0] if sorted_branches else None
         return {
             "top_branch_name": top["name"] if top else None,
@@ -730,6 +730,8 @@ def _execute_data_tool_internal(tool_name: str, arguments: Dict[str, Any]) -> Di
         branch = arguments.get("branch", "CSE")
 
         df = get_placement_df()
+        if df.empty:
+            return {"error": "Placement dataset is unavailable."}
         similar = df[(df["branch"].str.upper() == branch.upper()) & (df["cgpa"].between(cgpa - 0.7, cgpa + 0.7))]
         similar_placed_rate = round((similar["placed"].sum() / len(similar)) * 100.0, 1) if not similar.empty else None
 

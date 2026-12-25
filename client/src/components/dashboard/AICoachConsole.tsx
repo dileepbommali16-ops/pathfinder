@@ -1371,7 +1371,12 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                                   <button
                                     type="button"
                                     disabled={isLoading}
-                                    onClick={() => handleSafeSend(cleanDisplayContent(messages[idx - 1].content))}
+                                    onClick={() => {
+                                      // Wait out the send throttle so the click is never silently dropped.
+                                      const text = messages[idx - 1].content;
+                                      const wait = Math.max(0, 600 - (Date.now() - lastActionTimeRef.current));
+                                      window.setTimeout(() => handleSafeSend(text), wait);
+                                    }}
                                     className="ml-2 rounded border border-amber-500/40 px-2 py-0.5 text-amber-100 hover:bg-amber-500/20 disabled:opacity-50"
                                   >
                                     Retry

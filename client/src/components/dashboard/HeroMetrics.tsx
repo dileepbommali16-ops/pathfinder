@@ -185,7 +185,7 @@ export const HeroMetrics: React.FC<HeroMetricsProps> = ({
                   className="h-full rounded-full bg-gradient-to-r from-[#A1A1AA] to-[#FAFAFA]"
                   initial={reduceMotion ? false : { width: 0 }}
                   animate={{ width: `${clampedChance}%` }}
-                  transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ duration: reduceMotion ? 0 : 0.7, ease: [0.22, 1, 0.36, 1] }}
                 />
               </div>
               <div className="flex justify-between font-mono text-[10px] text-[#8A8A92] tabular-nums">

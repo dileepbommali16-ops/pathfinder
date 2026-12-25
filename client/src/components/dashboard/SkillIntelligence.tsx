@@ -53,7 +53,7 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
   const [skillAnalytics, setSkillAnalytics] = useState<SkillMetric[]>(
     (FALLBACK_SKILLS_DATA.skillAnalytics || []) as unknown as SkillMetric[]
   );
-  const [baselineRate, setBaselineRate] = useState<number>(
+  const [baselineRate, setBaselineRate] = useState<number | null>(
     FALLBACK_SKILLS_DATA.baselinePlacementRate ?? 50.9
   );
   const [selectedSkillName, setSelectedSkillName] = useState<string>("AIML");
@@ -82,7 +82,7 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
           setSkillAnalytics(data.skillAnalytics);
           hasLiveDataRef.current = true;
           setDataNotice(null);
-          setBaselineRate(data.baselinePlacementRate ?? 50.9);
+          setBaselineRate(data.baselinePlacementRate ?? null);
           if (data.skillAnalytics.length > 0) {
             setSelectedSkillName(data.skillAnalytics[0].skill);
           }
@@ -191,7 +191,7 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
                 Placement Clearance Rate by Technical Skill
               </h3>
               <span className="font-mono text-xs text-[#A1A1AA] tabular-nums">
-                Baseline: {baselineRate}%
+                Baseline: {baselineRate === null ? "—" : `${baselineRate}%`}
               </span>
             </div>
 

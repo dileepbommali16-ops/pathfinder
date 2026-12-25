@@ -34,3 +34,17 @@ if __name__ == "__main__":
 
 def test_evaluate_candidate_requires_cgpa():
     assert "error" in data_service.execute_data_tool("evaluate_candidate", {})
+
+
+def test_highest_package_is_null_for_a_year_without_records():
+    data_service.clear_aggregates_cache()
+    result = data_service.execute_data_tool("get_highest_package_branch", {"year": 1999})
+    assert result["top_branch_name"] is None
+    assert result["top_branch_code"] is None
+    assert result["highest_package_lpa"] is None
+
+
+def test_evaluate_candidate_reports_missing_dataset():
+    data_service.clear_aggregates_cache()
+    with patch.object(data_service, "get_placement_df", return_value=pd.DataFrame()):
+        assert "error" in data_service.execute_data_tool("evaluate_candidate", {"cgpa": 8})
