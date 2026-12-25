@@ -1,5 +1,6 @@
 import { loadJudgeFaqAccuracy } from "@/agent/judgeFaq";
 import { API_BASE } from "@/lib/apiClient";
+import { MotionConfig } from "framer-motion";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "@/auth/authListener";
@@ -17,6 +18,10 @@ if (typeof window !== "undefined") {
   });
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <MotionConfig reducedMotion="user">
+    <App />
+  </MotionConfig>
+);
 
 void loadJudgeFaqAccuracy(API_BASE);

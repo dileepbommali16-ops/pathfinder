@@ -137,21 +137,21 @@ async def lifespan(app: FastAPI):
             try:
                 await ml_benchmark_task
             except (asyncio.CancelledError, Exception):
-                pass
+                logger.debug("Ignored exception in api", exc_info=True)
 
         if puck_warmup_task and not puck_warmup_task.done():
             puck_warmup_task.cancel()
             try:
                 await puck_warmup_task
             except (asyncio.CancelledError, Exception):
-                pass
+                logger.debug("Ignored exception in api", exc_info=True)
 
         if not warmup_task.done():
             warmup_task.cancel()
             try:
                 await warmup_task
             except (asyncio.CancelledError, Exception):
-                pass
+                logger.debug("Ignored exception in api", exc_info=True)
 
         logger.info("Pathfinder 2.0 backend shutting down: flushing caches and closing connections.")
         cache.clear()

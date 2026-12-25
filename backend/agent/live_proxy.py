@@ -728,6 +728,8 @@ _GLOBAL_UNAVAILABLE_LIVE_MODELS: dict[str, float] = {}
 
 from backend.reliability import is_geo_blocked_error as _is_geo_blocked_err
 
+logger = logging.getLogger(__name__)
+
 
 async def _lookup_factual_info_async(query: str) -> dict:
     """Fast grounded lookup via Gemini Google Search with Wikipedia REST fallback."""
@@ -1323,12 +1325,12 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 try:
                     await asyncio.wait_for(reader_to_cancel, timeout=1.2)
                 except (asyncio.CancelledError, Exception):
-                    pass
+                    logger.debug("Ignored exception in live_proxy", exc_info=True)
             if cm_to_close:
                 try:
                     await asyncio.wait_for(cm_to_close.__aexit__(None, None, None), timeout=1.2)
                 except Exception:
-                    pass
+                    logger.debug("Ignored exception in live_proxy", exc_info=True)
 
         async def _execute_single_tool_call(
             fc_name: str,
@@ -1962,7 +1964,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             tc_pkt["client_turn_id"] = client_turn_id
                         await websocket.send_json(tc_pkt)
                     except Exception:
-                        pass
+                        logger.debug("Ignored exception in live_proxy", exc_info=True)
 
         def _normalize_quiet_pcm16(pcm_bytes: bytes) -> bytes:
             even = len(pcm_bytes) - (len(pcm_bytes) % 2)
@@ -1987,7 +1989,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             samples.byteswap()
                         return samples.tobytes()
             except Exception:
-                pass
+                logger.debug("Ignored exception in live_proxy", exc_info=True)
             return pcm_bytes
 
         async def _deliver_fallback_audio_turn(pcm_bytes: bytes, req_voice_seq: int = 0):
@@ -2116,7 +2118,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         completed_turn_id = turn_id
                         await websocket.send_json({"type": "turn_complete", "turn_id": turn_id})
                     except Exception:
-                        pass
+                        logger.debug("Ignored exception in live_proxy", exc_info=True)
 
         async def _voice_response_watchdog(req_voice_seq: int, captured_pcm: bytes, watched_sess):
             await asyncio.sleep(4.5)
@@ -2162,7 +2164,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     try:
                         await asyncio.wait_for(stale_cm.__aexit__(None, None, None), timeout=1.2)
                     except Exception:
-                        pass
+                        logger.debug("Ignored exception in live_proxy", exc_info=True)
 
                 last_error = ""
                 current_keys = get_gemini_key_candidates()
@@ -2271,7 +2273,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         try:
                             await active_sess.send_realtime_input(audio_stream_end=True)
                         except Exception:
-                            pass
+                            logger.debug("Ignored exception in live_proxy", exc_info=True)
                     pending_text_dispatch_seq = this_dispatch_seq
                     pending_response_until_mono = time.monotonic() + 3.0
                     await active_sess.send_client_content(
@@ -2321,7 +2323,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         try:
                             await asyncio.wait_for(tool_calls_idle.wait(), timeout=10.0)
                         except asyncio.TimeoutError:
-                            pass
+                            logger.debug("Ignored exception in live_proxy", exc_info=True)
                         if in_flight_tool_calls > 0:
                             return
                         if (
@@ -2479,7 +2481,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                         try:
                             await active_sess.send_realtime_input(audio_stream_end=True)
                         except Exception:
-                            pass
+                            logger.debug("Ignored exception in live_proxy", exc_info=True)
                     pending_response_until_mono = time.monotonic() + 3.0
                     await active_sess.send_client_content(
                         turns=[types.Content(parts=[types.Part.from_text(text=read_prompt)], role="user")],
@@ -2614,7 +2616,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                     async with send_lock:
                                         await active_sess.send_realtime_input(audio_stream_end=True)
                                 except Exception:
-                                    pass
+                                    logger.debug("Ignored exception in live_proxy", exc_info=True)
                             # Re-check after await so a Live response that arrived during the wait keeps ownership
                             if already_responded or audio_turn_responded:
                                 audio_turn_responded = False
@@ -2706,7 +2708,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                                 turn_complete=False,
                                             )
                                     except Exception:
-                                        pass
+                                        logger.debug("Ignored exception in live_proxy", exc_info=True)
 
                     elif msg_type == "guest_identity":
                         g_nm = str(msg.get("name") or "").strip()
@@ -2729,7 +2731,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                             turn_complete=False,
                                         )
                                 except Exception:
-                                    pass
+                                    logger.debug("Ignored exception in live_proxy", exc_info=True)
 
                     # 3a-ter. Friendly Audio / Earphone Low-Volume / Muted Accessory Coaching
                     elif msg_type == "friendly_audio_hint":
@@ -2909,7 +2911,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                             t_w.add_done_callback(fallback_tasks.discard)
 
             except (WebSocketDisconnect, asyncio.CancelledError):
-                pass
+                logger.debug("Ignored exception in live_proxy", exc_info=True)
             except Exception as b_err:
                 live_logger.warning(f"[Browser Receive Notice] {b_err}")
             finally:
@@ -3366,7 +3368,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 try:
                     await asyncio.wait_for(activity_event.wait(), timeout=remaining)
                 except asyncio.TimeoutError:
-                    pass
+                    logger.debug("Ignored exception in live_proxy", exc_info=True)
                 activity_event.clear()
 
                 if websocket.client_state == WebSocketState.DISCONNECTED:
@@ -3387,7 +3389,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 try:
                     await asyncio.wait_for(session_auth_ready.wait(), timeout=0.15)
                 except asyncio.TimeoutError:
-                    pass
+                    logger.debug("Ignored exception in live_proxy", exc_info=True)
             if time.monotonic() < live_quota_cooldown_until or _PREWARM_SEM.locked():
                 return
             async with _PREWARM_SEM:
@@ -3407,17 +3409,17 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             await close_live_session()
 
     except (WebSocketDisconnect, asyncio.CancelledError):
-        pass
+        logger.debug("Ignored exception in live_proxy", exc_info=True)
     except Exception as e:
         live_logger.exception(f"[DAS Live Proxy Exception] {type(e).__name__}: {e}")
         try:
             await websocket.send_json({"type": "error", "message": DAS_RECONNECTING_MESSAGE})
             await websocket.close(code=1011, reason="DAS reconnecting")
         except Exception:
-            pass
+            logger.debug("Ignored exception in live_proxy", exc_info=True)
     finally:
         if session_cm:
             try:
                 await session_cm.__aexit__(None, None, None)
             except Exception:
-                pass
+                logger.debug("Ignored exception in live_proxy", exc_info=True)
