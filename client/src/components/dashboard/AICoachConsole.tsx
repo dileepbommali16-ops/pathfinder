@@ -277,6 +277,9 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const lastActionTimeRef = useRef(0);
+  const retryTimerRef = useRef<number | undefined>(undefined);
+  // Latest send function for delayed retries, so they never read stale loading state.
+  const retrySendRef = useRef<(text: string) => void>(() => {});
 
   // Voice Pipeline States (auto, en-IN, te-IN, hi-IN)
   const [voiceLang, setVoiceLang] = useState<VoiceLanguage>(() => {
@@ -842,6 +845,16 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     });
   };
 
+  useEffect(() => {
+    retrySendRef.current = (text: string) => {
+      if (isLoading || voiceStatus === "thinking") return;
+      handleSafeSend(text);
+    };
+  });
+
+  // A reset, a new message or unmount cancels a pending retry.
+  useEffect(() => () => window.clearTimeout(retryTimerRef.current), [messages]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const query = input.trim();
@@ -1375,7 +1388,8 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                                       // Wait out the send throttle so the click is never silently dropped.
                                       const text = messages[idx - 1].content;
                                       const wait = Math.max(0, 600 - (Date.now() - lastActionTimeRef.current));
-                                      window.setTimeout(() => handleSafeSend(text), wait);
+                                      window.clearTimeout(retryTimerRef.current);
+                                      retryTimerRef.current = window.setTimeout(() => retrySendRef.current(text), wait);
                                     }}
                                     className="ml-2 rounded border border-amber-500/40 px-2 py-0.5 text-amber-100 hover:bg-amber-500/20 disabled:opacity-50"
                                   >
