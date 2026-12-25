@@ -65,7 +65,7 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> UserSession
             try:
                 _active_sessions.move_to_end(token)
             except KeyError:
-                logger.debug("Ignored exception in auth_router", exc_info=True)
+                logger.debug("Session key already evicted in auth_router")
         return session
 
     signed_session = verify_signed_session_token(token)
