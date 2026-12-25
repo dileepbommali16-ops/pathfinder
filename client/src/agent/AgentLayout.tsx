@@ -1,9 +1,7 @@
 import { logDebug } from "@/lib/log";
 import { apiFetch } from "@/lib/apiClient";
-import React, { useState, useEffect, useRef } from "react";
+import React, { Suspense, lazy, useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Avatar3D } from "./Avatar3D";
-import { preloadFacecapModel } from "./WireframeFace";
 import { dasSocket, UserHonorificRole } from "./agentSocket";
 import { dedupeLiveTranscript, getEarlierHudTurns, type HudTurn } from "./transcriptUtils";
 import {
@@ -191,6 +189,9 @@ function getExactHiReply(roleKey: HonorificKey, greetCount: number): string {
   if (roleKey === "sir") return "Hi Sir, I'm here!";
   return "Hi Boss, I'm here!";
 }
+
+// Loaded on demand so three.js is not part of the first page download.
+const Avatar3D = lazy(() => import("./Avatar3D").then((module) => ({ default: module.Avatar3D })));
 
 export type DasLayoutMode = "background" | "docked";
 export const DAS_LAYOUT: DasLayoutMode = "background";
@@ -403,7 +404,9 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Preload facecap.glb + MeshoptDecoder while on Landing/Sign-In so the full 3D hologram appears instantly on dashboard entry
   useEffect(() => {
-    void preloadFacecapModel()?.catch((err) => { logDebug("AgentLayout", err); });
+    void import("./WireframeFace")
+      .then((face) => face.preloadFacecapModel())
+      .catch((err) => { logDebug("AgentLayout", err); });
   }, []);
 
   // Listen for login / logout & honorific changes across Pathfinder
@@ -2092,17 +2095,19 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                     }`
                 }
               >
-                <Avatar3D
-                  state={agentStage === "executing" ? "thinking" : agentStage}
-                  isListening={agentStage === "listening"}
-                  style={{
-                    position: "relative",
-                    inset: "auto",
-                    width: "100%",
-                    height: "100%",
-                    zIndex: 1,
-                  }}
-                />
+                <Suspense fallback={null}>
+                  <Avatar3D
+                    state={agentStage === "executing" ? "thinking" : agentStage}
+                    isListening={agentStage === "listening"}
+                    style={{
+                      position: "relative",
+                      inset: "auto",
+                      width: "100%",
+                      height: "100%",
+                      zIndex: 1,
+                    }}
+                  />
+                </Suspense>
               </div>
 
               {hudCollapsed && !focusMode ? (
@@ -2461,17 +2466,19 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
                 {/* Dedicated 3D Face Viewport (Singleton Canvas — Never Unmounted) */}
                 <div className="relative flex-1 min-h-[240px] w-full overflow-hidden bg-[radial-gradient(ellipse_at_50%_38%,rgba(30,30,38,0.55)_0%,rgba(6,6,9,0.98)_75%)]">
-                  <Avatar3D
-                    state={agentStage === "executing" ? "thinking" : agentStage}
-                    isListening={agentStage === "listening"}
-                    style={{
-                      position: "relative",
-                      inset: "auto",
-                      width: "100%",
-                      height: "100%",
-                      zIndex: 1,
-                    }}
-                  />
+                  <Suspense fallback={null}>
+                    <Avatar3D
+                      state={agentStage === "executing" ? "thinking" : agentStage}
+                      isListening={agentStage === "listening"}
+                      style={{
+                        position: "relative",
+                        inset: "auto",
+                        width: "100%",
+                        height: "100%",
+                        zIndex: 1,
+                      }}
+                    />
+                  </Suspense>
 
                   {focusMode && transcript && (
                     <div className="pointer-events-none absolute inset-x-4 bottom-4 z-10 flex justify-center">
