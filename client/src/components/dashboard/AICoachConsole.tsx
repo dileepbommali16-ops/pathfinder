@@ -19,6 +19,10 @@ import {
   AlertCircle,
   MoreVertical,
   X,
+  Target,
+  Rocket,
+  Wrench,
+  Languages,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { StudentProfileState } from "@/types/profile";
@@ -199,49 +203,49 @@ export const extractShortSpokenReply = (
 
 const ASK_ME_QUESTIONS = [
   {
-    icon: "🎯",
+    Icon: Target,
     title: "Placement chances",
     desc: "Tier-1 readiness & odds",
     prompt: "Evaluate my placement readiness score and odds for Tier-1 companies.",
   },
   {
-    icon: "📄",
+    Icon: FileText,
     title: "Resume builder",
     desc: "ATS optimization tips",
     prompt: "How do I optimize my resume to pass ATS filters at top tech companies?",
   },
   {
-    icon: "🚀",
+    Icon: Rocket,
     title: "Project ideas for my branch",
     desc: "Capstone architectures",
     prompt: "Suggest top production project architectures suitable for campus placements for my branch.",
   },
   {
-    icon: "🛠️",
+    Icon: Wrench,
     title: "Build a project step by step",
     desc: "Interactive tutor",
     prompt: "Take the hardest project architecture and teach me how to build it step by step. Start with Step 1.",
   },
   {
-    icon: "🎙️",
+    Icon: Mic,
     title: "Mock interview",
     desc: "STAR technical practice",
     prompt: "Start an interactive technical mock interview for an SDE role. Ask me question 1.",
   },
   {
-    icon: "🌐",
+    Icon: Globe,
     title: "Explain the website",
     desc: "Tour all tools & tabs",
     prompt: "Explain the Pathfinder website, its key tools, and how to use them.",
   },
   {
-    icon: "🗣️",
+    Icon: Languages,
     title: "తెలుగులో ప్రిపరేషన్ టిప్స్",
     desc: "ప్లేస్‌మెంట్ గైడెన్స్",
     prompt: "నా ప్లేస్‌మెంట్ ప్రిపరేషన్ ఎలా మొదలుపెట్టాలో తెలుగులో వివరించండి.",
   },
   {
-    icon: "🇮🇳",
+    Icon: MessageSquare,
     title: "प्लेसमेंट की तैयारी कैसे करें?",
     desc: "कोडिंग और कोर तैयारी",
     prompt: "कैंपस प्लेसमेंट के लिए सबसे महत्वपूर्ण कोडिंग और कोर टॉपिक्स क्या हैं?",
@@ -456,12 +460,12 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
       await speaker.initContext();
       speaker.say("Speaker test successful, Boss. Pathfinder Gemini Live voice agent is loud and clear.");
       setSpeakerTestState("success");
-      setSpeakerTestMsg("✅ Speaker Working! Gemini Live 24kHz native voice played successfully.");
+      setSpeakerTestMsg("Speaker working: Gemini Live 24kHz native voice played successfully.");
       setTimeout(() => setSpeakerTestState("idle"), 5000);
     } catch (err: any) {
       console.error("[SpeakerTest] Error:", err);
       setSpeakerTestState("error");
-      setSpeakerTestMsg("❌ Audio blocked or muted. Please check Windows speaker volume in taskbar.");
+      setSpeakerTestMsg("Audio blocked or muted. Please check your system speaker volume.");
       setTimeout(() => setSpeakerTestState("idle"), 6000);
     }
   };
@@ -1126,7 +1130,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
           <div className="flex items-center justify-center w-full my-auto py-2">
             <div className="w-full max-w-[360px] h-[320px] rounded-2xl flex flex-col items-center justify-center p-6 text-center shadow-2xl border border-[#27272A] bg-[#000000]/60 backdrop-blur-md">
               <div className="h-24 w-24 rounded-full border-2 border-[#27272A] flex items-center justify-center bg-[#27272A] animate-pulse">
-                <span className="text-3xl">🎙️</span>
+                <Mic className="h-10 w-10 text-[#f8fafc]" aria-hidden="true" />
               </div>
               <h4 className="mt-4 text-sm font-bold text-[#f8fafc]">DAS 3D AI Voice Stage</h4>
               <p className="mt-1 text-xs text-slate-400">
@@ -1222,7 +1226,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                 className="w-full text-left rounded-xl border border-white/5 bg-white/[0.03] hover:bg-[#27272A] hover:border-[#27272A] p-2.5 transition-all group cursor-pointer disabled:opacity-50"
               >
                 <div className="flex items-start gap-2.5">
-                  <span className="text-sm shrink-0 group-hover:scale-110 transition-transform">{q.icon}</span>
+                  <q.Icon className="h-4 w-4 shrink-0 text-zinc-300 group-hover:text-white group-hover:scale-110 transition-transform" aria-hidden="true" />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-semibold text-zinc-200 group-hover:text-white truncate">{q.title}</p>
                     <p className="text-[11px] text-zinc-400 line-clamp-1 mt-0.5">{q.desc}</p>
@@ -1251,7 +1255,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
             disabled={isLoading}
             className="shrink-0 flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-[#27272A] hover:border-[#27272A] active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
           >
-            <span>{q.icon}</span>
+            <q.Icon className="h-3.5 w-3.5 shrink-0 text-zinc-300" aria-hidden="true" />
             <span>{q.title}</span>
           </button>
         ))}
@@ -1405,7 +1409,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
                                   <Volume2 className="h-4 w-4 text-[#f8fafc] shrink-0 mt-0.5" />
                                   <div className="flex-1 leading-relaxed">
                                     <span className="text-[10px] font-bold uppercase tracking-wider text-[#f8fafc] block mb-1">
-                                      🎙️ Spoken Summary
+                                      Spoken Summary
                                     </span>
                                     {spoken}
                                   </div>

@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useRef } from "react";
 import { X, Lock, FileText, CheckCircle2, AlertCircle } from "lucide-react";
+import { useFocusTrap } from "@/hooks/useFocusTrap";
 
 interface ComplianceModalProps {
   isOpen: boolean;
@@ -8,14 +9,36 @@ interface ComplianceModalProps {
 }
 
 export const ComplianceModal: React.FC<ComplianceModalProps> = ({ isOpen, onClose, type }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useFocusTrap({
+    isOpen,
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose,
+  });
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-xl border border-white/[0.08] bg-[#000000] p-6 sm:p-8 shadow-2xl text-[#f8fafc]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="compliance-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-xl border border-white/[0.08] bg-[#000000] p-6 sm:p-8 shadow-2xl text-[#f8fafc]"
+      >
         {/* Close Button */}
         <button
+          ref={closeBtnRef}
           type="button"
+          aria-label="Close modal"
           onClick={onClose}
           className="absolute top-6 right-6 p-2 rounded-xl border border-white/[0.08] bg-[#000000] text-[#94a3b8] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
         >
@@ -29,7 +52,7 @@ export const ComplianceModal: React.FC<ComplianceModalProps> = ({ isOpen, onClos
                 <Lock className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-xl font-bold text-[#f8fafc]">
+                <h2 id="compliance-modal-title" className="text-xl font-bold text-[#f8fafc]">
                   Data Privacy Policy
                 </h2>
                 <p className="text-xs text-[#94a3b8]">Effective Date: October 2026 · Standard Enterprise Governance</p>
@@ -86,7 +109,7 @@ export const ComplianceModal: React.FC<ComplianceModalProps> = ({ isOpen, onClos
                 <FileText className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-xl font-bold text-[#f8fafc]">
+                <h2 id="compliance-modal-title" className="text-xl font-bold text-[#f8fafc]">
                   Terms of Service & Usage
                 </h2>
                 <p className="text-xs text-[#94a3b8]">Effective Date: October 2026 · Academic & Recruiter Evaluation</p>

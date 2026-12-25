@@ -1,4 +1,5 @@
 import { logDebug } from "@/lib/log";
+import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { apiFetch } from "@/lib/apiClient";
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -107,54 +108,21 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
     return () => window.clearTimeout(followUpId);
   }, []);
 
+  useFocusTrap({
+    isOpen: showDemoModal,
+    containerRef: modalDialogRef,
+    initialFocusRef: modalCloseBtnRef,
+    onClose: () => setShowDemoModal(false),
+  });
+
   useEffect(() => {
     if (!showDemoModal) return;
-    const prevFocused = document.activeElement as HTMLElement | null;
-    modalCloseBtnRef.current?.focus();
     const video = modalVideoRef.current;
     if (video) {
       video.currentTime = 0;
       video.muted = false;
       video.play().catch((err) => { logDebug("ComputeLandingPage", err); });
     }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setShowDemoModal(false);
-        return;
-      }
-      if (e.key === "Tab") {
-        const dialog = modalDialogRef.current;
-        if (!dialog) return;
-        const focusables = Array.from(
-          dialog.querySelectorAll<HTMLElement>(
-            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), video[controls], [tabindex]:not([tabindex="-1"])'
-          )
-        ).filter((el) => el.tabIndex !== -1 && el.offsetParent !== null);
-        if (focusables.length === 0) {
-          e.preventDefault();
-          modalCloseBtnRef.current?.focus();
-          return;
-        }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-        if (!active || !dialog.contains(active)) {
-          e.preventDefault();
-          (e.shiftKey ? last : first).focus();
-        } else if (e.shiftKey && active === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && active === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      prevFocused?.focus?.();
-    };
   }, [showDemoModal]);
 
   const activeSlide =

@@ -361,7 +361,7 @@ export const ProfileEvaluator: React.FC<ProfileEvaluatorProps> = ({
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#18181B] px-5 py-3 text-xs font-bold text-white shadow-[0_0_25px_rgba(0,0,0,0)] transition-all hover:bg-[#27272A] active:scale-95 disabled:opacity-50"
             >
               <Zap className="h-4 w-4" />
-              <span>{isCalculating ? "Evaluating with ML..." : "⚡ Calculate Placement Probability"}</span>
+              <span>{isCalculating ? "Evaluating with ML..." : "Calculate Placement Probability"}</span>
             </button>
 
             <button

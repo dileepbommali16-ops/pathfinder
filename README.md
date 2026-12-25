@@ -157,7 +157,9 @@ pathfinder-main/
 ## Model, Dataset & Runtime Transparency
 
 - **Synthetic Benchmark Dataset:** The 972 rows in `data/placement_records.csv` are synthetic records generated to demonstrate the analytics and ML pipeline — not historical student records.
+- **Hybrid Readiness Score (35% / 65% Weighting):** Placement readiness blends a **35%** Scikit-Learn `RandomForestClassifier` probability (120 trees trained on CGPA, backlogs, internships, communication score, and coding score from the synthetic dataset) with a **65%** deterministic evidence rubric (projects, skills, GitHub, LeetCode, certifications, and ATS resume score), then applies explicit eligibility caps (e.g., max `74%` without GitHub/LeetCode proof, `54%` with 1 active backlog, and `42%` with 2+ backlogs).
 - **Live Accuracy Reporting (`/api/health`):** The backend computes 5-fold stratified cross-validation accuracy for the Random Forest baseline asynchronously on startup and exposes it live under `GET /api/health` (`ml_service.baseline_accuracy_percent`). That figure measures the dataset-level baseline only and is not an employment guarantee.
+- **Deterministic Keyword-Hashing RAG (`sha512-v1`):** Knowledge retrieval encodes platform guides into deterministic SHA-512 lexical/keyword-hashing vectors (stored in Supabase `pgvector` with an automatic in-memory fallback) rather than external neural embedding models.
 - **Fallback & Execution Honesty:** Chat endpoints (`/api/chat`, `/api/chat/stream`) label responses with `source: "ai"` or `source: "fallback"` (`fallback: true`) when live LLM providers are unavailable. Browser code execution routes exclusively through backend `/api/compile` (do not paste secrets or personal data into the remote sandbox).
 
 ---

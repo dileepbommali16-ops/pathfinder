@@ -1,11 +1,11 @@
 import React, { Suspense, lazy } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AgentLayout } from "./agent/AgentLayout";
-import Home from "./pages/Home";
 import { Toaster } from "@/components/ui/sonner";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 
+const Home = lazy(() => import("./pages/Home"));
 const BlueprintDetail = lazy(() => import("./pages/BlueprintDetail"));
 const AtsResumeStudio = lazy(() => import("./pages/AtsResumeStudio"));
 const MockInterview = lazy(() => import("./pages/MockInterview"));

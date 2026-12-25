@@ -288,17 +288,14 @@ def get_gemini_live_key():
 async def test_live_debug(admin_user: UserSession = Depends(require_admin)):
     """Admin-only diagnostic endpoint to test Gemini Live API connectivity without exposing key material."""
     try:
-        from backend.agent.puck_voice import LIVE_MODEL, create_gemini_live_config
+        from backend.agent.puck_voice import LIVE_MODEL_CANDIDATES, create_gemini_live_config
         from backend.agent.live_proxy import DAS_TOOLS, get_das_system_instruction
         from backend.config.key_resolver import get_gemini_key_candidates
         from google import genai
         keys = get_gemini_key_candidates()
         if not keys:
             return {"ok": False, "error": "No GEMINI_API_KEY configured on server"}
-        models_to_try = []
-        for candidate in (LIVE_MODEL, "gemini-3.8-live"):
-            if candidate and candidate not in models_to_try:
-                models_to_try.append(candidate)
+        models_to_try = list(LIVE_MODEL_CANDIDATES)
         cfg = create_gemini_live_config(get_das_system_instruction("boss"), DAS_TOOLS)
         last_err = ""
         for key in keys:

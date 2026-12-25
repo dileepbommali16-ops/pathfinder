@@ -1177,9 +1177,12 @@ class TestAPIEndpoints(unittest.TestCase):
                     ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
                     import time as _t
                     _t.sleep(0.05)
-                    # Chunk 2 starts background warmup of session #2; wait briefly and send Chunk 3 on session #2
+                    # Chunk 2 starts background warmup of session #2; wait until session #2 connects before Chunk 3
                     ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
-                    _t.sleep(0.05)
+                    deadline = _t.monotonic() + 1.0
+                    while live_sess_holder["calls"] < 2 and _t.monotonic() < deadline:
+                        _t.sleep(0.01)
+                    _t.sleep(0.02)
                     ws.send_json({"type": "audio", "pcm_base64": base64.b64encode(ut_pcm).decode("utf-8")})
                     ws.send_json({"type": "audio_stream_end", "final": True})
                     msgs = []
