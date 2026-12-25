@@ -82,7 +82,7 @@ export interface ReadinessAuditData {
     branch_placement_rate: number;
     total_candidates: number;
     comparison_text: string;
-  };
+  } | null;
   next_steps: string[];
 }
 

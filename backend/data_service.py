@@ -749,19 +749,15 @@ def _execute_data_tool_internal(tool_name: str, arguments: Dict[str, Any]) -> Di
     return {"error": f"Unknown tool name: {tool_name}"}
 
 
-def compute_cohort_benchmark(branch: str = "CSE", cgpa: float = 7.5, **kwargs) -> Dict[str, Any]:
-    """Compute candidate's exact percentile and benchmark against the branch cohort."""
+def compute_cohort_benchmark(branch: str = "CSE", cgpa: float = 7.5, **kwargs) -> Optional[Dict[str, Any]]:
+    """
+    Compute the candidate's percentile and benchmark against the branch cohort.
+
+    Returns None when the placement dataset is unavailable, so no made-up numbers are shown.
+    """
     df = get_placement_df()
-    if df is None or df.empty:
-        return {
-            "branch": branch or "CSE",
-            "percentile": 75.0,
-            "top_percent": 25.0,
-            "branch_avg_cgpa": 7.8,
-            "branch_placement_rate": 65.0,
-            "total_candidates": 100,
-            "comparison_text": "Top 25% of engineering cohort based on academic benchmarks"
-        }
+    if df is None or df.empty or not {"branch", "cgpa", "placed"}.issubset(df.columns):
+        return None
 
     branch_clean = branch.strip().upper() if branch else "CSE"
     df_branch = df[df["branch"].astype(str).str.upper() == branch_clean]
@@ -769,16 +765,12 @@ def compute_cohort_benchmark(branch: str = "CSE", cgpa: float = 7.5, **kwargs) -
         df_branch = df
 
     total = len(df_branch)
-    placed_count = int(df_branch["placed"].sum()) if "placed" in df_branch.columns else 0
-    placement_rate = round((placed_count / total) * 100.0, 1) if total > 0 else 60.0
-    avg_cgpa = round(float(df_branch["cgpa"].mean()), 2) if "cgpa" in df_branch.columns else 7.8
+    placement_rate = round((int(df_branch["placed"].sum()) / total) * 100.0, 1)
+    avg_cgpa = round(float(df_branch["cgpa"].mean()), 2)
 
     # Calculate percentile: percentage of cohort with CGPA <= candidate's CGPA
-    if "cgpa" in df_branch.columns and total > 0:
-        at_or_below = int((df_branch["cgpa"] <= cgpa).sum())
-        percentile = round((at_or_below / total) * 100.0, 1)
-    else:
-        percentile = 70.0
+    at_or_below = int((df_branch["cgpa"] <= cgpa).sum())
+    percentile = round((at_or_below / total) * 100.0, 1)
 
     top_percent = max(1.0, round(100.0 - percentile, 1))
 
