@@ -62,7 +62,7 @@ def store_active_session(token: str, session: UserSession) -> None:
     try:
         _active_sessions.move_to_end(token)
     except KeyError:
-        pass
+        logger.debug("Ignored exception in oauth", exc_info=True)
     _active_sessions[token] = session
     while len(_active_sessions) > MAX_ACTIVE_SESSIONS:
         try:

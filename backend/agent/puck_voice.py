@@ -1,6 +1,9 @@
 import os
 import base64
 from google.genai import types
+import logging
+
+logger = logging.getLogger(__name__)
 
 SEND_SAMPLE_RATE = 16000
 RECEIVE_SAMPLE_RATE = 24000
@@ -41,7 +44,7 @@ try:
         _lc._LiveConnectConfig_to_mldev = _patched_live_cfg_to_mldev
         _lc._puck_camel_patched = True
 except Exception:
-    pass
+    logger.debug("Ignored exception in puck_voice", exc_info=True)
 
 
 def get_puck_speech_config() -> types.SpeechConfig:

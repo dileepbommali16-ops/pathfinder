@@ -32,6 +32,9 @@ from backend.oauth import (
 from backend.data_service import get_placement_df
 from backend.database import CREDENTIALS_USER_PREFIX
 from backend.logging_config import logger
+import logging
+
+logger = logging.getLogger(__name__)
 
 auth_router = APIRouter(tags=["Authentication & Sessions"])
 
@@ -62,7 +65,7 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> UserSession
             try:
                 _active_sessions.move_to_end(token)
             except KeyError:
-                pass
+                logger.debug("Ignored exception in auth_router", exc_info=True)
         return session
 
     signed_session = verify_signed_session_token(token)

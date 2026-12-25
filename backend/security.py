@@ -142,7 +142,7 @@ def get_session_or_client_key(request: Optional[Request], user_hint: str = "") -
                     return f"uid:{sess.user_id}"
             except Exception:
                 # Fall through to IP bucket if session verification fails
-                pass
+                logger.debug("Ignored exception in security", exc_info=True)
 
     return f"ip:{get_client_ip(request)}"
 
@@ -303,6 +303,8 @@ def check_bot_protection(honeypot_value: Optional[str] = None) -> bool:
 # ==========================================
 
 import logging
+
+logger = logging.getLogger(__name__)
 audit_logger = logging.getLogger("pathfinder.audit")
 
 def log_admin_action(admin_identifier: str, action: str, target: str = "", details: Dict[str, Any] = None):

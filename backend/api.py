@@ -79,6 +79,9 @@ from backend.routers.export_router import export_router
 from backend.routers.github_router import github_router
 from backend.routers.voice_routes import router as voice_routes, prewarm_puck_greetings
 from backend.agent.router import agent_router
+import logging
+
+logger = logging.getLogger(__name__)
 
 # Setup application logger
 setup_logging()
@@ -137,21 +140,21 @@ async def lifespan(app: FastAPI):
             try:
                 await ml_benchmark_task
             except (asyncio.CancelledError, Exception):
-                pass
+                logger.debug("Ignored exception in api", exc_info=True)
 
         if puck_warmup_task and not puck_warmup_task.done():
             puck_warmup_task.cancel()
             try:
                 await puck_warmup_task
             except (asyncio.CancelledError, Exception):
-                pass
+                logger.debug("Ignored exception in api", exc_info=True)
 
         if not warmup_task.done():
             warmup_task.cancel()
             try:
                 await warmup_task
             except (asyncio.CancelledError, Exception):
-                pass
+                logger.debug("Ignored exception in api", exc_info=True)
 
         logger.info("Pathfinder 2.0 backend shutting down: flushing caches and closing connections.")
         cache.clear()
