@@ -6,6 +6,8 @@ import {
   DAS_RECONNECTING_MESSAGE,
   getEarlierHudTurns,
   isNavigationRequest,
+  isTransientHudStatus,
+  type HudTurn,
   isSlideChangingToolCall,
   shouldBlockModelNavigation,
 } from "../agent/transcriptUtils";
@@ -96,5 +98,32 @@ describe("#4 HUD history", () => {
     expect(getEarlierHudTurns(history, "q3", "a3").map((t) => t.content)).toEqual(["q1", "a1", "q2", "a2"]);
     const long = Array.from({ length: 10 }, (_, i) => ({ role: "user" as const, content: `m${i}` }));
     expect(getEarlierHudTurns(long, "", "")).toHaveLength(6);
+  });
+
+  it("filters transient loading/status banners from earlier HUD history", () => {
+    expect(isTransientHudStatus("Thinking & Executing...")).toBe(true);
+    expect(isTransientHudStatus("Thinking & analyzing with DAS Coach...")).toBe(true);
+    expect(isTransientHudStatus("Executing request...")).toBe(true);
+    expect(isTransientHudStatus("Welcome to Pathfinder 2.0, Boss!")).toBe(false);
+
+    const history: HudTurn[] = [
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "Hi Boss! What can I do for you?" },
+      { role: "assistant", content: "Thinking & Executing..." },
+      { role: "user", content: "Im new client first what i will do now ?" },
+    ];
+    expect(
+      getEarlierHudTurns(history, "Im new client first what i will do now ?", "Welcome to Pathfinder 2.0!")
+        .map((t) => t.content)
+    ).toEqual(["hi", "Hi Boss! What can I do for you?"]);
+  });
+
+  it("SkillGapSection accepts both array and canonicalBenchmarks /api/data/skills payloads", () => {
+    const src = fs.readFileSync(
+      path.resolve(__dirname, "../components/dashboard/SkillGapSection.tsx"),
+      "utf-8"
+    );
+    expect(src).toContain("Array.isArray(data)");
+    expect(src).toContain("Array.isArray(data?.canonicalBenchmarks)");
   });
 });

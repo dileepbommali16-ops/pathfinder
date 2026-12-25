@@ -4,7 +4,7 @@ import { AvatarBoundary } from "./AvatarBoundary";
 import React, { lazy, useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { dasSocket, UserHonorificRole } from "./agentSocket";
-import { dedupeLiveTranscript, getEarlierHudTurns, type HudTurn } from "./transcriptUtils";
+import { dedupeLiveTranscript, getEarlierHudTurns, isTransientHudStatus, type HudTurn } from "./transcriptUtils";
 import {
   codingStudioController,
   SUPPORTED_LANGUAGES,
@@ -200,7 +200,6 @@ export const DAS_LAYOUT: DasLayoutMode = "background";
 // Where the 3D face sits in the "background" layout: a small docked corner box by default so it never
 // shows through the cards. `?dasLayout=background` (or `?dasFace=fullscreen`) keeps the full-viewport backdrop.
 export type DasFacePlacement = "corner" | "fullscreen";
-const HUD_TRANSIENT_RX = /^(?:\[Interrupted|Mic paused|DAS Ready|Ready —|Online —|Listening|Connecting|DAS Speaking|DAS is reconnecting)/;
 export const DAS_FACE_PLACEMENT: DasFacePlacement = "fullscreen";
 
 function resolveInitialFacePlacement(): DasFacePlacement {
@@ -842,16 +841,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     askCoachUnbindRef.current = cleanup;
 
     const latestTranscript = (transcriptRef.current || "").trim();
-    const isTransientBanner =
-      !latestTranscript ||
-      latestTranscript === "Thinking & Executing..." ||
-      latestTranscript === "Connecting to DAS Core..." ||
-      latestTranscript === "[Interrupted — Listening...]" ||
-      latestTranscript === "Mic paused." ||
-      latestTranscript.startsWith("DAS Ready") ||
-      latestTranscript.startsWith("Ready —") ||
-      latestTranscript.startsWith("Online —") ||
-      latestTranscript.startsWith("Listening...");
+    const isTransientBanner = !latestTranscript || isTransientHudStatus(latestTranscript);
     const isUntouchedInitial =
       chatHistoryRef.current.length === 0 &&
       !userTranscriptRef.current.trim() &&
@@ -1800,7 +1790,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       const recent = chatHistoryRef.current.slice(-4).map((t) => t.content);
       const additions: HudTurn[] = [];
       if (!recent.includes(prevUser)) additions.push({ role: "user", content: prevUser });
-      if (reply && !recent.includes(reply) && !HUD_TRANSIENT_RX.test(reply)) {
+      if (reply && !recent.includes(reply) && !isTransientHudStatus(reply)) {
         additions.push({ role: "assistant", content: reply, source: transcriptSourceRef.current });
       }
       if (additions.length > 0) {
@@ -2174,8 +2164,11 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   id="das-bottom-hud"
                   data-das-ignore="true"
                   data-state={agentStage}
-                  className={`fixed bottom-3 left-1/2 -translate-x-1/2 z-[130] w-[94%] sm:w-[84%] max-w-lg rounded-2xl border bg-[#09090B]/95 backdrop-blur-md px-3 py-1.5 shadow-2xl flex flex-col gap-1 transition-colors duration-200 ${isSpeaking ? "border-white/[0.24]" : "border-white/[0.12]"
-                    }`}
+                  className={`fixed bottom-3 z-[130] w-[94%] sm:w-[84%] rounded-2xl border bg-[#09090B]/95 backdrop-blur-md px-3 py-1.5 shadow-2xl flex flex-col gap-1 transition-colors duration-200 ${
+                    focusMode || faceInCorner
+                      ? "left-1/2 -translate-x-1/2 max-w-lg"
+                      : "left-1/2 -translate-x-1/2 max-w-lg lg:left-auto lg:right-4 lg:translate-x-0 lg:max-w-md"
+                  } ${isSpeaking ? "border-white/[0.24]" : "border-white/[0.12]"}`}
                 >
                   <div className="flex items-center justify-between text-[11px] px-0.5">
                     <div className="flex items-center gap-1.5">

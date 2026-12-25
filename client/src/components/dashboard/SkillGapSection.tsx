@@ -59,12 +59,14 @@ export const SkillGapSection: React.FC<SkillGapSectionProps> = ({
         return res.json();
       })
       .then((data) => {
-        if (
-          isMounted &&
-          Array.isArray(data?.canonicalBenchmarks) &&
-          data.canonicalBenchmarks.length > 0
-        ) {
-          setSkillsList(data.canonicalBenchmarks);
+        let benchmarks: typeof DEFAULT_RECOMMENDED_SKILLS = [];
+        if (Array.isArray(data)) {
+          benchmarks = data;
+        } else if (Array.isArray(data?.canonicalBenchmarks)) {
+          benchmarks = data.canonicalBenchmarks;
+        }
+        if (isMounted && benchmarks.length > 0) {
+          setSkillsList(benchmarks);
           hasLiveDataRef.current = true;
           setDataNotice(null);
         } else {

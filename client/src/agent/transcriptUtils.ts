@@ -86,6 +86,14 @@ export const NAV_NOT_REQUESTED = Object.freeze({ ok: false, reason: "navigation 
 
 export const DAS_RECONNECTING_MESSAGE = "DAS is reconnecting, one moment…";
 
+export const HUD_TRANSIENT_RX =
+  /^(?:\[Interrupted|Mic paused|DAS Ready|Ready —|Online —|Listening|Connecting|DAS Speaking|DAS is reconnecting|Thinking &|Executing request)/;
+
+/** True when text is a transient HUD status indicator rather than an assistant reply. */
+export function isTransientHudStatus(text: string | null | undefined): boolean {
+  return HUD_TRANSIENT_RX.test((text || "").trim());
+}
+
 /** True when the latest user utterance asks to open, switch, or tour slides. */
 export function isNavigationRequest(text: string | null | undefined): boolean {
   const clean = (text || "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -139,5 +147,8 @@ export function getEarlierHudTurns(
     else break;
     end--;
   }
-  return history.slice(0, end).filter((t) => t.content.trim()).slice(-max);
+  return history
+    .slice(0, end)
+    .filter((t) => t.content.trim() && !(t.role === "assistant" && isTransientHudStatus(t.content)))
+    .slice(-max);
 }
