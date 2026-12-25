@@ -164,7 +164,7 @@ describe("judge FAQ prompt stays honest and in sync", () => {
     expect(edgeChatSrc).toContain(`const JUDGE_FAQ = ${JSON.stringify(backendFaq)};`);
     const srcRoot = path.resolve(__dirname, "..");
     for (const file of ["agent/agentSocket.ts", "agent/geminiLive.ts"]) {
-      expect(fs.readFileSync(path.join(srcRoot, file), "utf-8")).toMatch(/\$\{JUDGE_FAQ_PROMPT\}/);
+      expect(fs.readFileSync(path.join(srcRoot, file), "utf-8")).toMatch(/\$\{getJudgeFaqPrompt\(\)\}/);
     }
   });
 

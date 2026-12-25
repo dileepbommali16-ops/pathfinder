@@ -1,3 +1,5 @@
+import { logDebug } from "@/lib/log";
+import { apiFetch } from "@/lib/apiClient";
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { API_BASE } from "@/lib/apiClient";
@@ -97,10 +99,10 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
     const pingAt =
       typeof window !== "undefined" ? Number(window.__PF_LANDING_HEALTH_PING_AT__ || 0) : 0;
     if (!pingAt || Date.now() - pingAt > 10000) {
-      fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
+      apiFetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch((err) => { logDebug("ComputeLandingPage", err); });
     }
     const followUpId = window.setTimeout(() => {
-      fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
+      apiFetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch((err) => { logDebug("ComputeLandingPage", err); });
     }, 25000);
     return () => window.clearTimeout(followUpId);
   }, []);
@@ -113,7 +115,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
     if (video) {
       video.currentTime = 0;
       video.muted = false;
-      video.play().catch(() => { });
+      video.play().catch((err) => { logDebug("ComputeLandingPage", err); });
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {

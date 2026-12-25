@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/apiClient";
 import { buildPlacementProofReportHtml } from "@/lib/reports/githubReport";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Circle, AlertCircle, Star } from "lucide-react";
@@ -112,7 +113,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
         setSimLoading(true);
         setSimError("");
         try {
-            const res = await fetch(`${apiBase}/api/predict`, {
+            const res = await apiFetch(`${apiBase}/api/predict`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(buildPredictPayload()),
@@ -186,7 +187,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
         try {
             const results = await Promise.all(
                 scenarios.map(async (sc) => {
-                    const res = await fetch(`${apiBase}/api/predict`, {
+                    const res = await apiFetch(`${apiBase}/api/predict`, {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(buildPredictPayload(sc.overrides)),
@@ -226,7 +227,7 @@ export const WhatIfGitHubSimulator: React.FC<WhatIfGitHubSimulatorProps> = ({
         setGhLoading(true);
         setGhError("");
         try {
-            const res = await fetch(`${apiBase}/api/verify-github`, {
+            const res = await apiFetch(`${apiBase}/api/verify-github`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ url_or_username: cleaned }),

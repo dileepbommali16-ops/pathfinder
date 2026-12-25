@@ -361,7 +361,7 @@ export async function POST(request) {
           clearTimeout(timer);
           try {
             ws.close();
-          } catch { }
+          } catch (err) { console.debug("[edge-tts]", err); }
           if (ok) resolve(resultOrErr);
           else reject(resultOrErr);
         };

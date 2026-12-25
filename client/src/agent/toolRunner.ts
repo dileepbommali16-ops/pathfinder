@@ -1,4 +1,5 @@
 // client/src/agent/toolRunner.ts
+import { logDebug } from "@/lib/log";
 import { codingStudioController, normalizeLanguage } from "./codingStudioController";
 
 export const ToolSchemaType = {
@@ -63,7 +64,7 @@ function labelOf(el: HTMLElement): string {
     try {
       const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`) as HTMLElement | null;
       associatedLabel = (lbl?.innerText || "").trim();
-    } catch { }
+    } catch (err) { logDebug("toolRunner", err); }
   }
   return (
     el.getAttribute("data-das") ||

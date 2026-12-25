@@ -1,3 +1,4 @@
+import { logDebug } from "@/lib/log";
 import React, { useState, useMemo, useEffect } from "react";
 import { StudentProfileState, isProfileUnconfigured } from "@/types/profile";
 import { toast } from "sonner";
@@ -648,7 +649,7 @@ export const JDCustomTailor: React.FC<JDCustomTailorProps> = ({
                     .then(() => {
                       toast.success("Template copied. Replace [X%] with your real numbers before sending.");
                     })
-                    .catch(() => {});
+                    .catch((err) => { logDebug("JDCustomTailor", err); });
                 }}
                 className="pf-btn-secondary inline-flex h-8 shrink-0 items-center rounded-lg px-3 text-[11px] font-medium cursor-pointer"
               >

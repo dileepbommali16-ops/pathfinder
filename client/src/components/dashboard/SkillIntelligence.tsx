@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/apiClient";
 import { logDebug } from "@/lib/log";
 import React, { useState, useEffect } from "react";
 import {
@@ -69,7 +70,7 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
     };
     const fetchSkills = async () => {
       try {
-        const resp = await fetch(
+        const resp = await apiFetch(
           `${apiBase}/api/data/skills?year=${selectedYear}&branch=${selectedBranch}`
         );
         if (!resp.ok) {

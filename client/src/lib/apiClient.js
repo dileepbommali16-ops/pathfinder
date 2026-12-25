@@ -109,95 +109,54 @@ const isStructuredBackendError = async (/** @type {Response} */ resp) => {
   return Boolean(data && typeof data.detail === "string");
 };
 
-const backendWakingResponse = () =>
-  new Response(
-    JSON.stringify({
-      status: "waking",
-      detail: "Pathfinder cloud backend is waking up. Please retry in a few seconds.",
-    }),
-    { status: 503, headers: { "Content-Type": "application/json" } }
-  );
+const MAX_GET_RETRIES = 3;
+const IDEMPOTENT_METHODS = new Set(["GET", "HEAD"]);
 
-const isReplayableBody = (/** @type {RequestInfo | URL} */ input, /** @type {RequestInit | undefined} */ init) => {
-  if (typeof Request !== "undefined" && input instanceof Request && input.body) return false;
-  const body = init?.body;
-  if (!body || typeof body === "string") return true;
-  if (typeof FormData !== "undefined" && body instanceof FormData) return true;
-  if (typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams) return true;
-  if (typeof Blob !== "undefined" && body instanceof Blob) return true;
-  return false;
+const requestUrl = (/** @type {RequestInfo | URL} */ input) => {
+  if (typeof input === "string") return input;
+  return input instanceof URL ? input.toString() : input?.url || "";
 };
 
-let _nativeFetch =
-  typeof window !== "undefined" && typeof window.fetch === "function"
-    ? window.fetch.bind(window)
-    : null;
+const isBackendUrl = (/** @type {string} */ url) =>
+  url.includes(".onrender.com") ||
+  url.startsWith("/api/") ||
+  (typeof window !== "undefined" && url.startsWith(`${window.location?.origin}/api/`)) ||
+  Boolean(API_BASE && url.startsWith(API_BASE));
 
-const callNativeFetch = (/** @type {RequestInfo | URL} */ input, /** @type {RequestInit | undefined} */ init) => {
-  if (_nativeFetch) {
-    return _nativeFetch(input, init);
-  }
-  if (typeof globalThis.fetch === "function" && globalThis.fetch !== guardedFetch) {
-    return globalThis.fetch(input, init);
-  }
-  throw new Error("Fetch API is unavailable.");
-};
+/**
+ * fetch wrapper for app code. Only idempotent backend requests are retried (cold starts),
+ * and the caller always receives the real response or error.
+ */
+export const apiFetch = async (/** @type {RequestInfo | URL} */ input, /** @type {RequestInit | undefined} */ init) => {
+  if (!isBackendUrl(requestUrl(input))) return globalThis.fetch(input, init);
 
-export const guardedFetch = async (/** @type {RequestInfo | URL} */ input, /** @type {RequestInit | undefined} */ init) => {
-  const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input?.url || "";
-  const isTargetBackend =
-    urlStr.includes(".onrender.com") ||
-    urlStr.startsWith("/api/") ||
-    (typeof window !== "undefined" && urlStr.startsWith(`${window.location.origin}/api/`)) ||
-    (API_BASE && urlStr.startsWith(API_BASE));
+  const isRequest = typeof Request !== "undefined" && input instanceof Request;
+  const method = (init?.method || (isRequest ? input.method : "GET")).toUpperCase();
+  const signal = init?.signal || (isRequest ? input.signal : undefined);
+  const retries = IDEMPOTENT_METHODS.has(method) ? Math.min(MAX_GET_RETRIES, WAKE_RETRY_DELAYS_MS.length) : 0;
 
-  if (!isTargetBackend) {
-    return callNativeFetch(input, init);
-  }
-
-  const signal = init?.signal || (typeof Request !== "undefined" && input instanceof Request ? input.signal : undefined);
-  const replayable = isReplayableBody(input, init);
-  let lastResp = null;
-
-  for (let attempt = 0; attempt <= WAKE_RETRY_DELAYS_MS.length; attempt++) {
+  for (let attempt = 0; ; attempt++) {
     try {
-      const resp = await callNativeFetch(input, init);
-      if (!isColdStartStatus(resp.status) || (await isStructuredBackendError(resp))) {
-        if (typeof window !== "undefined" && (attempt > 0 || window.__pathfinderBackendStatus !== "online")) {
-          emitBackendStatus("online");
-        }
+      const resp = await globalThis.fetch(input, init);
+      const isColdStart = isColdStartStatus(resp.status) && !(await isStructuredBackendError(resp));
+      if (!isColdStart) {
+        emitBackendStatus("online");
         return resp;
       }
-      lastResp = resp;
+      if (attempt >= retries) {
+        emitBackendStatus("offline");
+        return resp;
+      }
     } catch (err) {
-      if (/** @type {Error} */ (err)?.name === "AbortError" || signal?.aborted) throw err;
-      lastResp = null;
+      if (signal?.aborted || attempt >= retries) {
+        if (!signal?.aborted) emitBackendStatus("offline");
+        throw err;
+      }
     }
-    if (!replayable || attempt === WAKE_RETRY_DELAYS_MS.length) break;
     emitBackendStatus("waking");
     await sleepUnlessAborted(WAKE_RETRY_DELAYS_MS[attempt], signal);
   }
-
-  emitBackendStatus("offline");
-  return lastResp || backendWakingResponse();
 };
-
-export const installBackendFetchGuard = () => {
-  if (
-    typeof window !== "undefined" &&
-    typeof window.fetch === "function" &&
-    window.fetch !== guardedFetch &&
-    !window.__pathfinderFetchGuarded
-  ) {
-    _nativeFetch = window.fetch.bind(window);
-    window.__pathfinderFetchGuarded = true;
-    window.fetch = guardedFetch;
-  }
-};
-
-installBackendFetchGuard();
-
-// Cold-start wake-up retries are handled once, centrally, by the fetch guard above.
 
 const TOKEN_STORAGE_KEY = "pathfinder_token";
 
@@ -260,7 +219,7 @@ export const fetchWithTimeout = async (/** @type {string} */ url, /** @type {any
   const resolvedUrl = url.startsWith("http") ? url : `${API_BASE}${url.startsWith("/") ? "" : "/"}${url}`;
 
   try {
-    const resp = await guardedFetch(resolvedUrl, {
+    const resp = await apiFetch(resolvedUrl, {
       ...options,
       headers,
       signal: controller.signal,

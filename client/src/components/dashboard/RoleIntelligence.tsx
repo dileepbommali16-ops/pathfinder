@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/apiClient";
 import { logDebug } from "@/lib/log";
 import React, { useState, useEffect } from "react";
 import { StudentProfileState } from "./ProfileEvaluator";
@@ -337,7 +338,7 @@ export const RoleIntelligence: React.FC<RoleIntelligenceProps> = ({
         isMounted = false;
       };
     }
-    fetch(`${apiBase}/api/data/roles`)
+    apiFetch(`${apiBase}/api/data/roles`)
       .then((res) => {
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);

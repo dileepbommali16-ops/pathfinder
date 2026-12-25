@@ -1,3 +1,5 @@
+import { logDebug } from "@/lib/log";
+import { apiFetch } from "@/lib/apiClient";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { DashboardHeader, TabId } from "@/components/dashboard/DashboardHeader";
@@ -1160,7 +1162,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     void fetchCohortAnalytics({ year: 2026, branch: "All", gender: "All", skill: "All" });
 
     const coldTimer = setTimeout(() => setIsServerWakingUp(true), 2500);
-    fetch(`${API_BASE}/api/health`, { cache: "no-store" })
+    apiFetch(`${API_BASE}/api/health`, { cache: "no-store" })
       .then((res) => {
         if (res.ok) {
           clearTimeout(coldTimer);
@@ -1170,7 +1172,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       .catch(() => setIsServerWakingUp(true));
 
     const keepAlive = setInterval(() => {
-      fetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch(() => { });
+      apiFetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch((err) => { logDebug("Home", err); });
     }, 4 * 60 * 1000);
 
     const handleBackendStatus = (ev: Event) => {
@@ -2060,7 +2062,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
     }
     predictionRetryRef.current = 0;
     pendingAuthSyncRef.current = null;
-    void fetchWithTimeout(`${API_BASE}/api/auth/logout`, { method: "POST" }, 2000).catch(() => { });
+    void fetchWithTimeout(`${API_BASE}/api/auth/logout`, { method: "POST" }, 2000).catch((err) => { logDebug("Home", err); });
     localStorage.removeItem("pathfinder_user");
     clearToken();
     setServerIsOwner(false);

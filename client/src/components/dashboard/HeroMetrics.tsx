@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/apiClient";
 import React, { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { getUserRole, getRememberedGuestName } from "@/lib/auth";
@@ -33,7 +34,7 @@ function useCvAccuracyPercent(apiBase: string | undefined): number | null {
     const load = async () => {
       attempts += 1;
       try {
-        const resp = await fetch(`${apiBase}/api/health`);
+        const resp = await apiFetch(`${apiBase}/api/health`);
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data: unknown = await resp.json();
         const ml = (data as { ml_service?: { baseline_accuracy_percent?: unknown } } | null)?.ml_service;
