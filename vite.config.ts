@@ -48,7 +48,8 @@ export default defineConfig(({ mode }: { mode: string }) => {
       outDir: path.resolve(rootDir, "dist"),
       emptyOutDir: true,
       sourcemap: false,
-      chunkSizeWarningLimit: 1500,
+      // The three.js vendor chunk is just under 1000 kB; warn for anything larger.
+      chunkSizeWarningLimit: 1000,
       rollupOptions: {
         output: {
           manualChunks(id: string) {

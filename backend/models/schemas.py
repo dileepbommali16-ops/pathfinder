@@ -124,7 +124,7 @@ class ReadinessAuditResult(BaseModel):
     gaps: List[str]
     recommended_skills: List[str]
     breakdown: Dict[str, float]
-    cohort_comparison: Dict[str, Any]
+    cohort_comparison: Optional[Dict[str, Any]] = None
     next_steps: List[str]
     is_estimated: Optional[bool] = False
     data_source: Optional[str] = "Random Forest ML Engine"
