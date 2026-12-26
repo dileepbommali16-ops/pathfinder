@@ -1,6 +1,6 @@
 """
 Voice agent auxiliary TTS route.
-Synthesizes verbatim 24kHz Puck PCM audio via gemini-4-live (with gemini-3.8-live and 3.8 TTS fallback).
+Synthesizes verbatim 24kHz Puck PCM audio via gemini-live-1 (with gemini-4-live and 3.8 TTS fallback).
 """
 import asyncio
 import logging
@@ -245,7 +245,7 @@ def _normalize_tts_text(raw_text: str) -> str:
 
 
 async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str, Any]]:
-    """Synthesize clean verbatim 24kHz PCM speech via genuine gemini-4-live / gemini-3.8-live Puck voice first."""
+    """Synthesize clean verbatim 24kHz PCM speech via genuine gemini-live-1 / gemini-4-live Puck voice first."""
     from google import genai
     from google.genai import types
     from backend.config.key_resolver import (
@@ -440,7 +440,7 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
 
 
 async def prewarm_puck_greetings() -> None:
-    """Silently pre-synthesizes standard role greetings via genuine gemini-3.8-live Puck ONLY (never burns 10/day unary quota)."""
+    """Silently pre-synthesizes standard role greetings via genuine gemini-4-live Puck ONLY (never burns 10/day unary quota)."""
     global _UNARY_TTS_COOLDOWN_UNTIL
     try:
         # Temporarily shield unary 10/day Free Tier quota during boot prewarm; only prewarm if Live Puck succeeds!
@@ -517,7 +517,7 @@ async def synthesize_puck_pcm(text: str, prefer_unary: bool = False) -> Optional
 
 @router.post("/voice/tts")
 async def voice_tts(req: dict, request: Request):
-    """Synthesize exact verbatim 24kHz Puck PCM audio via gemini-4-live / gemini-3.8-live Puck."""
+    """Synthesize exact verbatim 24kHz Puck PCM audio via gemini-live-1 / gemini-4-live Puck."""
     from backend.security import rate_limiter, ai_budget_manager, get_client_ip, get_session_or_client_key
     client_ip = get_client_ip(request)
     session_key = get_session_or_client_key(request)

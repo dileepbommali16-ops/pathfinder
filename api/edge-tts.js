@@ -187,7 +187,7 @@ export async function POST(request) {
       return Response.json({ status: "unavailable", detail: "API key not configured." }, { status: 503 });
     }
 
-    // Strictly GA Gemini 3.8 Puck TTS models with Live WebSocket (gemini-4-live / 3.8-live) fallback
+    // Strictly GA Gemini 3.8 Puck TTS models with Live WebSocket (gemini-live-1 / 4-live) fallback
     // so Free Tier 10/day unary quota never leaves spoken replies silent.
     const ttsModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
     const liveTtsModels = [PRIMARY_LIVE_MODEL, FALLBACK_LIVE_MODEL];
@@ -477,7 +477,7 @@ export async function POST(request) {
 
     let winner = null;
 
-    // Wave 1: Real-time Gemini Live WebSocket Puck synthesis FIRST (gemini-4-live -> gemini-3.8-live)
+    // Wave 1: Real-time Gemini Live WebSocket Puck synthesis FIRST (gemini-live-1 -> gemini-4-live)
     // Guarantees Turn 1 ("Hi Boss!...") and any REST fallback use the EXACT same native Live Puck voice.
     if (typeof globalThis.WebSocket === "function") {
       const livePool = keys.slice(0, 3);

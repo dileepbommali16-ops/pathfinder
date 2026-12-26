@@ -10,8 +10,8 @@ RECEIVE_SAMPLE_RATE = 24000
 PUCK_SAMPLE_RATE = RECEIVE_SAMPLE_RATE
 CHUNK_SIZE = 1024
 
-# Production-grade Gemini Multimodal Live model defaulting to gemini-4-live
-# (with automatic fallback to gemini-3.8-live) locked strictly to 'Puck' voice
+# Production-grade Gemini Multimodal Live model defaulting to gemini-live-1
+# (with automatic fallback to gemini-4-live) locked strictly to 'Puck' voice
 from backend.model_names import DEFAULT_LIVE_MODEL, FALLBACK_LIVE_MODEL
 RAW_MODEL = os.getenv("GEMINI_LIVE_MODEL", DEFAULT_LIVE_MODEL).strip()
 if not RAW_MODEL or "2.0-flash-exp" in RAW_MODEL:

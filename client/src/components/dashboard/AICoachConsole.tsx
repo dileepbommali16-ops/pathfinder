@@ -616,8 +616,8 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     // Warm backend
     pingBackend("AICoachConsole");
 
-    // Feed user message immediately to the console (Unified Gemini 3.8 Live Puck handles both text + 24kHz voice)
-    setActiveProvider("Gemini 3.8 Live Puck Native Audio");
+    // Feed user message immediately to the console (Unified Gemini Live Puck handles both text + 24kHz voice)
+    setActiveProvider("Gemini Live Puck Native Audio");
     startTransition(() => {
       onSendMessage(buildMessageWithTutorContext(trimmed, true));
     });

@@ -24,7 +24,7 @@ export interface GeminiLiveCallbacks {
 }
 
 const ENV = import.meta.env as Record<string, string | undefined>;
-// Primary Gemini 4 Live (server-managed ephemeral token flow via /api/edge-live-token)
+// Primary Gemini Live 1 (server-managed ephemeral token flow via /api/edge-live-token)
 const rawLive = ENV.VITE_GEMINI_LIVE_MODEL?.trim() || "";
 const LIVE_MODEL =
   rawLive && !rawLive.includes("2.0-flash-exp")

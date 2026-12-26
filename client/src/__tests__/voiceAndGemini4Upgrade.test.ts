@@ -203,8 +203,8 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     const clientModels = fs.readFileSync(path.join(srcRoot, "agent/liveModels.ts"), "utf-8");
     const edgeModels = fs.readFileSync(path.join(repoRoot, "api/_models.js"), "utf-8");
     for (const models of [clientModels, edgeModels]) {
-      expect(models).toContain('PRIMARY_LIVE_MODEL = "gemini-4-live"');
-      expect(models).toContain('FALLBACK_LIVE_MODEL = "gemini-3.8-live"');
+      expect(models).toContain('PRIMARY_LIVE_MODEL = "gemini-live-1"');
+      expect(models).toContain('FALLBACK_LIVE_MODEL = "gemini-4-live"');
     }
     expect(socketSrc).toContain("models/${FALLBACK_LIVE_MODEL}");
     expect(socketSrc).toContain('voiceName: "Puck"');
@@ -552,14 +552,14 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
 
       createdSockets[0].readyState = FakeClientWs.OPEN;
       createdSockets[0].onopen?.();
-      expect(sentSetupModels[0]).toBe("models/gemini-4-live");
+      expect(sentSetupModels[0]).toBe("models/gemini-live-1");
 
-      // Simulate external cooldown mutation while socket is open on models/gemini-4-live
-      store["das_live_cool_models/gemini-4-live"] = String(Date.now() + 60_000);
-      // Close with 1008 handshake failure -> must still blame captured models/gemini-4-live, NOT shift to models/gemini-3.8-live!
+      // Simulate external cooldown mutation while socket is open on models/gemini-live-1
+      store["das_live_cool_models/gemini-live-1"] = String(Date.now() + 60_000);
+      // Close with 1008 handshake failure -> must still blame captured models/gemini-live-1, NOT shift to models/gemini-4-live!
       createdSockets[0].onclose?.({ code: 1008, reason: "unsupported" });
 
-      expect(store["das_live_cool_models/gemini-3.8-live"]).toBeUndefined();
+      expect(store["das_live_cool_models/gemini-4-live"]).toBeUndefined();
       await new Promise((r) => setTimeout(r, 20));
       dasSocket.disconnect();
     } finally {

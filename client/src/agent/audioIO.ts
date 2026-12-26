@@ -1779,8 +1779,8 @@ class AudioEngine {
     }
   }
 
-  // Speak text aloud strictly via genuine Gemini 4 / 3.8 Live Puck voice:
-  // 1) cached Live Puck PCM -> 2) backend /api/voice/tts (gemini-4-live / 3.8-live Puck) -> 3) Live WS speakVerbatim -> 4) emergency /api/edge-tts fallback
+  // Speak text aloud strictly via genuine Gemini Live 1 / 4 Live Puck voice:
+  // 1) cached Live Puck PCM -> 2) backend /api/voice/tts (gemini-live-1 / 4-live Puck) -> 3) Live WS speakVerbatim -> 4) emergency /api/edge-tts fallback
   public async speakTextPuckOrLocal(
     rawText: string,
     apiBase?: string,
@@ -1930,7 +1930,7 @@ class AudioEngine {
       return false;
     };
 
-    // Tier 0: Direct Ephemeral-Token gemini-4-live / 3.8-live WebSocket (100% EXACT native 24kHz calm Puck voice,
+    // Tier 0: Direct Ephemeral-Token gemini-live-1 / 4-live WebSocket (100% EXACT native 24kHz calm Puck voice,
     // ~0.4s latency, zero unary voice timbre drift, zero 10/day unary TTS quota burn)
     const directLiveSock = typeof window !== "undefined" ? (window as any).dasSocket : null;
     if (

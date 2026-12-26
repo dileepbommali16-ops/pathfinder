@@ -1528,7 +1528,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 async def _turn_response_watchdog():
                     nonlocal pending_user_text, turn_id, completed_turn_id, gemini_turn_active, pending_response_until_mono, output_tx_in_turn, part_text_in_turn
                     try:
-                        # Stage A: 3.4s first-token guard (gives gemini-4-live / 3.8-live clean room for Turn 1 + tools)
+                        # Stage A: 3.4s first-token guard (gives gemini-live-1 / 4-live clean room for Turn 1 + tools)
                         await asyncio.sleep(3.4)
                         if (
                             websocket.client_state == WebSocketState.DISCONNECTED

@@ -484,9 +484,9 @@ class TestAPIEndpoints(unittest.TestCase):
         from google import genai
         from google.genai import _live_converters
 
-        self.assertEqual(LIVE_MODEL, "gemini-4-live")
-        self.assertEqual(FALLBACK_LIVE_MODEL, "gemini-3.8-live")
-        self.assertEqual(LIVE_MODEL_CANDIDATES, ("gemini-4-live", "gemini-3.8-live"))
+        self.assertEqual(LIVE_MODEL, "gemini-live-1")
+        self.assertEqual(FALLBACK_LIVE_MODEL, "gemini-4-live")
+        self.assertEqual(LIVE_MODEL_CANDIDATES, ("gemini-live-1", "gemini-4-live"))
         self.assertIn("STRICT PUCK VOICE PERSONA & NATURAL PACE LOCK", get_das_system_instruction("boss"))
 
         client = genai.Client(api_key="test_key", http_options={"api_version": "v1beta"})
@@ -505,7 +505,7 @@ class TestAPIEndpoints(unittest.TestCase):
         vr_src = inspect.getsource(vr)
         self.assertNotIn("gemini-2.5-flash-preview-tts", vr_src)
         self.assertIn("LIVE_MODEL_CANDIDATES", vr_src)
-        self.assertIn("gemini-4-live", vr_src)
+        self.assertIn("gemini-live-1", vr_src)
         self.assertIn("generation_complete", vr_src)
         self.assertIn("_TTS_INFLIGHT", vr_src)
 
@@ -880,8 +880,8 @@ class TestAPIEndpoints(unittest.TestCase):
 
             async def __aenter__(self):
                 attempted_models.append(self._model_name)
-                if self._model_name == "gemini-4-live":
-                    raise Exception("model gemini-4-live not found for API key")
+                if self._model_name == "gemini-live-1":
+                    raise Exception("model gemini-live-1 not found for API key")
                 return _FakeSession()
 
             async def __aexit__(self, exc_type, exc, tb):
@@ -901,8 +901,8 @@ class TestAPIEndpoints(unittest.TestCase):
                 res = asyncio.run(vr._synthesize_puck_via_38_live_unlocked("Model fallback check"))
                 self.assertIsNotNone(res)
                 self.assertEqual(res.get("voice"), "Puck")
-                self.assertEqual(res.get("model"), "gemini-3.8-live")
-                self.assertEqual(attempted_models[:2], ["gemini-4-live", "gemini-3.8-live"])
+                self.assertEqual(res.get("model"), "gemini-4-live")
+                self.assertEqual(attempted_models[:2], ["gemini-live-1", "gemini-4-live"])
         finally:
             kr.clear_gemini_key_cooldowns()
             vr._LIVE_TTS_COOLDOWN_UNTIL = 0.0
@@ -2037,9 +2037,9 @@ class TestAPIEndpoints(unittest.TestCase):
                  patch.object(kr, "promote_gemini_key", lambda k: None):
                 res = asyncio.run(vr._synthesize_puck_via_38_live_unlocked("Credential classification check"))
             self.assertIsNotNone(res)
-            self.assertEqual(res["model"], "gemini-4-live")
-            self.assertNotIn("gemini-4-live", vr._LIVE_MODEL_UNAVAILABLE_UNTIL)
-            self.assertEqual(called_pairs, [("key_bad", "gemini-4-live"), ("key_good", "gemini-4-live")])
+            self.assertEqual(res["model"], "gemini-live-1")
+            self.assertNotIn("gemini-live-1", vr._LIVE_MODEL_UNAVAILABLE_UNTIL)
+            self.assertEqual(called_pairs, [("key_bad", "gemini-live-1"), ("key_good", "gemini-live-1")])
 
             # 2. First-audio timeout (first chunk arrives <5.2s) allows full narration completion without discarding audio
             vr._LIVE_MODEL_UNAVAILABLE_UNTIL.clear()
@@ -2048,8 +2048,8 @@ class TestAPIEndpoints(unittest.TestCase):
                  patch.object(kr, "promote_gemini_key", lambda k: None):
                 res_slow = asyncio.run(vr._synthesize_puck_via_38_live_unlocked("Long narration completion check " + ("a " * 30)))
             self.assertIsNotNone(res_slow)
-            self.assertEqual(res_slow["model"], "gemini-4-live")
-            self.assertNotIn("gemini-4-live", vr._LIVE_MODEL_UNAVAILABLE_UNTIL)
+            self.assertEqual(res_slow["model"], "gemini-live-1")
+            self.assertNotIn("gemini-live-1", vr._LIVE_MODEL_UNAVAILABLE_UNTIL)
         finally:
             kr.clear_gemini_key_cooldowns()
             vr._LIVE_MODEL_UNAVAILABLE_UNTIL.clear()

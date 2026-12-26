@@ -79,7 +79,7 @@
 - **Its limits**: It is a mathematical estimate based on synthetic training patterns; it cannot account for real-time interview day nerves, company hiring freezes, or niche interpersonal fit.
 
 ### DAS Live Voice Agent & AI Coach (Conversational Mentor)
-- Powered by Google Gemini (`gemini-3.8-live` locked to the male Puck voice for real-time audio/tools, with `gemini-3.1-flash-lite` / `gemini-3.8-flash` REST fallback).
+- Powered by Google Gemini (`gemini-live-1` locked to the male Puck voice for real-time audio/tools, with `gemini-3.1-flash-lite` / `gemini-3.8-flash` REST fallback).
 - Uses real multi-turn conversation memory (last 12 turns) and is dynamically grounded in Pathfinder's 6 active slides, Profile & Settings, and the 972-record synthetic placement dataset.
 - Evaluates the student's active screen context so answers are tailored directly to what the student is looking at.
 
@@ -125,7 +125,7 @@
 - **Frontend**: React 19, TypeScript, Vite 7, Tailwind CSS v4, Lucide Icons, Recharts, Framer Motion, and ThreeUI WebGL shader canvases.
 - **Backend**: Python 3.11, FastAPI, Uvicorn, and Pydantic v2 with modular API routers.
 - **Database & Cache**: SQLite in Write-Ahead Logging (WAL) mode with connection pooling and in-memory LRU caching.
-- **AI & ML**: Scikit-Learn `RandomForestClassifier`, Google Gemini (`gemini-3.8-live` Puck voice + `gemini-3.1-flash-lite` / `gemini-3.8-flash`).
+- **AI & ML**: Scikit-Learn `RandomForestClassifier`, Google Gemini (`gemini-live-1` Puck voice + `gemini-3.1-flash-lite` / `gemini-3.8-flash`).
 - **Hosting**: Vercel for the client Single Page Application (SPA), Render for the backend API web service, and automated GitHub Actions CI.
 
 ---

@@ -665,7 +665,7 @@ class DasAgentSocket {
     const mySeq = ++this.connSeq;
 
     // On Vercel production, mint a short-lived Ephemeral Token (/api/edge-live-token) so the browser
-    // connects DIRECTLY to models/gemini-4-live (with models/gemini-3.8-live fallback), streaming real-time
+    // connects DIRECTLY to models/gemini-live-1 (with models/gemini-4-live fallback), streaming real-time
     // 24kHz Puck voice + text together with zero API key exposure and zero Render geo-blocking.
     if (this.canUseSameOriginEdge() && Date.now() >= this.directLiveFailedUntil) {
       this.isFetchingLiveToken = true;

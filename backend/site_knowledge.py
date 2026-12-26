@@ -10,7 +10,7 @@ PLATFORM_ARCHITECTURE = {
     "frontend": "React 19, Vite, Tailwind CSS, Framer Motion, Radix UI, Recharts, Lucide Icons",
     "backend": "FastAPI, Python 3.11, Uvicorn, Scikit-Learn, Pandas",
     "database": "Persistent SQLite in WAL mode (data/pathfinder_production.db) with automatic JSON migrations",
-    "ai_engine": "Google Gemini API (gemini-3.8-live locked to male Puck voice for real-time audio/tools, plus gemini-3.1-flash-lite and gemini-3.8-flash REST fallbacks) with multi-turn history & repeat protection",
+    "ai_engine": "Google Gemini API (gemini-live-1 locked to male Puck voice for real-time audio/tools, plus gemini-3.1-flash-lite and gemini-3.8-flash REST fallbacks) with multi-turn history & repeat protection",
     "ml_engine": "Hybrid score: RandomForestClassifier (120 estimators, 5 numeric features: cgpa, backlogs, internships, communication_score, coding_score; cross-validated score on the 972-record synthetic placement dataset — 35% weight) blended with an evidence rubric (65% weight: projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, target role)",
     "authentication": "Google OAuth 2.0, GitHub OAuth 2.0 with cryptographic state validation, signed JWT sessions, and guest instant access",
     "hosting": "Vercel (Frontend Client) + Render (Backend API Web Service)",
