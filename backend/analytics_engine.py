@@ -12,11 +12,6 @@ from backend.data_service import (
 )
 
 
-def get_dataset() -> pd.DataFrame:
-    """Returns the authoritative placement dataset from /data/."""
-    return get_placement_df()
-
-
 def filter_cohort_records(
     year: Optional[int] = 2026,
     branch: Optional[str] = "All",

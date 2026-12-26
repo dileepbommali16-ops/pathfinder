@@ -260,10 +260,9 @@ describe("DAS agent control fixes (guest QA)", () => {
 
   it("greets a known guest without asking for a name and renders a 2D face without WebGL", () => {
     const srcRoot = path.resolve(__dirname, "..");
-    const layoutSrc = fs.readFileSync(path.join(srcRoot, "agent/AgentLayout.tsx"), "utf-8");
     const avatarSrc = fs.readFileSync(path.join(srcRoot, "agent/Avatar3D.tsx"), "utf-8");
-    expect(layoutSrc).toContain("isPlaceholderCandidateName(storedName)");
-    expect(layoutSrc).toContain('"Hi! What can I do for you?"');
+    expect(fs.readFileSync(path.join(srcRoot, "agent/replyHelpers.ts"), "utf-8")).toContain("isPlaceholderCandidateName(storedName)");
+    expect(fs.readFileSync(path.join(srcRoot, "agent/replyHelpers.ts"), "utf-8")).toContain('"Hi! What can I do for you?"');
     expect(avatarSrc).toContain("fallback={<Avatar2DFallback");
     expect(avatarSrc).not.toContain("h-3 w-3 animate-pulse rounded-full");
   });

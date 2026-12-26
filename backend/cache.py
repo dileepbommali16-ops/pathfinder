@@ -54,14 +54,6 @@ class InMemoryCache:
                 return True
             return False
 
-    def clear_prefix(self, prefix: str) -> int:
-        """Removes all keys starting with prefix."""
-        with self._lock:
-            to_remove = [k for k in self._store if k.startswith(prefix)]
-            for k in to_remove:
-                del self._store[k]
-            return len(to_remove)
-
     def clear(self) -> None:
         with self._lock:
             self._store.clear()
@@ -94,5 +86,3 @@ class InMemoryCache:
 
 # Global application cache instance
 cache = InMemoryCache(max_size=2000)
-
-

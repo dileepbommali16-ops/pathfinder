@@ -375,22 +375,6 @@ def _evaluate_senior_hiring_calibration(
     return round(evidence_score, 1), breakdown, strengths[:5], priorities[:6]
 
 
-def fallback_score(profile: StudentProfile) -> float:
-    evidence_score, _, _, _ = _evaluate_senior_hiring_calibration(
-        cgpa=profile.cgpa,
-        backlogs=profile.backlogs,
-        internships=profile.internships,
-        communication=profile.communication,
-        coding=profile.coding,
-        projects_count=getattr(profile, "projects_count", 0),
-        skills=getattr(profile, "skills", []),
-        github_url=getattr(profile, "github_url", ""),
-        leetcode_url=getattr(profile, "leetcode_url", ""),
-        certifications=getattr(profile, "certifications", []),
-    )
-    return float(max(0.0, min(100.0, round(evidence_score, 1))))
-
-
 def predict_placement(
     profile: Optional[Union[StudentProfile, Dict[str, Any]]] = None,
     cgpa: Optional[float] = None,

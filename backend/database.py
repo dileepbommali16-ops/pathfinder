@@ -181,92 +181,7 @@ def init_database():
     # Pre-populate cohort_placements from CSV if empty
     populate_cohort_if_empty()
     migrate_legacy_profiles_if_present()
-    seed_demo_candidate_profile()
     _database_initialized = True
-
-
-def seed_demo_candidate_profile():
-    """Seeds pre-filled demo candidate profiles for live technical interview & recruiter demonstrations."""
-    demo_profiles = [
-        {
-            "user_id": "usr_demo_judge",
-            "username": "Demo Candidate",
-            "email": "demo@pathfinder.ai",
-            "full_name": "Demo Candidate (Sample Data)",
-            "college": "Sample Engineering College",
-            "branch": "CSD",
-            "course": "B.Tech",
-            "year_semester": "4th Year / 7th Sem",
-            "tenth_percentage": 92.5,
-            "twelfth_percentage": 89.0,
-            "cgpa": 8.4,
-            "percentage": 79.8,
-            "cgpa_formula_multiplier": 9.5,
-            "semester_cgpas": [8.1, 8.2, 8.3, 8.5, 8.4, 8.6],
-            "active_backlogs": 0,
-            "backlogs": 0,
-            "history_of_backlogs": 0,
-            "technical_skills": ["Python", "Machine Learning", "FastAPI", "React", "PostgreSQL", "Docker", "PyTorch"],
-            "tools": ["Git", "Docker", "VS Code", "Postman", "Linux"],
-            "programming_languages": ["Python", "JavaScript", "TypeScript", "SQL"],
-            "projects_count": 3,
-            "internships": 2,
-            "certifications": ["AWS Certified Cloud Practitioner", "Google Cloud Associate"],
-            "github_url": "",
-            "leetcode_url": "",
-            "target_role": "Software Development Engineer (SDE)",
-            "target_tier": "Product Companies / Tier-1 MNCs",
-            "target_domain": "Applied AI & Cloud Services",
-            "preferred_location": "Bangalore",
-            "expected_package": "15 - 25 LPA",
-            "preferred_company_type": "Product Companies / Tier-1 MNCs",
-            "communication": 8,
-            "coding": 8,
-            "graduation_year": 2026,
-            "onboarding_completed": True,
-            "wizard_step": 5
-        },
-        {
-            "user_id": "usr_demo_guest",
-            "username": "Guest Student",
-            "email": "guest@pathfinder.ai",
-            "full_name": "Guest Student Candidate",
-            "college": "Engineering College",
-            "branch": "CSE",
-            "course": "B.Tech",
-            "year_semester": "4th Year / 7th Sem",
-            "tenth_percentage": 90.0,
-            "twelfth_percentage": 88.0,
-            "cgpa": 7.8,
-            "percentage": 74.1,
-            "cgpa_formula_multiplier": 9.5,
-            "active_backlogs": 0,
-            "backlogs": 0,
-            "history_of_backlogs": 0,
-            "technical_skills": ["Java", "Python", "SQL", "React", "Spring Boot"],
-            "tools": ["Git", "VS Code", "Postman"],
-            "programming_languages": ["Java", "Python", "SQL"],
-            "projects_count": 2,
-            "internships": 1,
-            "certifications": ["Java Professional", "SQL Advanced"],
-            "target_role": "Software Development Engineer (SDE)",
-            "target_tier": "Product Companies / Tier-1 MNCs",
-            "target_domain": "Full-Stack Development",
-            "preferred_location": "Hyderabad",
-            "expected_package": "10 - 15 LPA",
-            "preferred_company_type": "Product Companies / Tier-1 MNCs",
-            "communication": 7,
-            "coding": 7,
-            "graduation_year": 2026,
-            "onboarding_completed": True,
-            "wizard_step": 5
-        }
-    ]
-    for p in demo_profiles:
-        save_user_profile(p["user_id"], p, sync_cloud=False)
-        if p.get("email"):
-            save_user_profile(p["email"], p, sync_cloud=False)
-
 
 
 def populate_cohort_if_empty():
@@ -532,47 +447,6 @@ def get_student_memory(user_id: str) -> Dict[str, Any]:
     }
 
 
-def save_student_memory(
-    user_id: str,
-    goals: Optional[List[str]] = None,
-    weak_areas: Optional[List[str]] = None,
-    topics: Optional[List[str]] = None,
-    last_summary: Optional[str] = None
-) -> Dict[str, Any]:
-    """Saves and updates conversational memory in SQLite WAL and Supabase Postgres."""
-    clean_id = user_id or "default_student"
-    existing = get_student_memory(clean_id)
-    new_goals = goals if goals is not None else existing.get("goals", [])
-    new_weak_areas = weak_areas if weak_areas is not None else existing.get("weak_areas", [])
-    new_topics = topics if topics is not None else existing.get("topics", [])
-    new_summary = last_summary if last_summary is not None else existing.get("last_summary", "")
-
-    def _op(conn):
-        cursor = conn.cursor()
-        cursor.execute("""
-            INSERT INTO student_memory (user_id, goals, weak_areas, topics, last_summary, last_session_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-            ON CONFLICT(user_id) DO UPDATE SET
-                goals = excluded.goals,
-                weak_areas = excluded.weak_areas,
-                topics = excluded.topics,
-                last_summary = excluded.last_summary,
-                last_session_at = CURRENT_TIMESTAMP,
-                updated_at = CURRENT_TIMESTAMP;
-        """, (
-            clean_id,
-            json.dumps(new_goals),
-            json.dumps(new_weak_areas),
-            json.dumps(new_topics),
-            new_summary
-        ))
-        conn.commit()
-
-    _execute_serialized_write(_op)
-    cloud_save_student_memory(clean_id, new_goals, new_weak_areas, new_topics, new_summary)
-    return get_student_memory(clean_id)
-
-
 _warned_missing_token_key = False
 
 
@@ -777,4 +651,3 @@ def get_google_workspace_tokens(email: str) -> Optional[Dict[str, Any]]:
 
 
 # Database schema initialization is triggered explicitly in FastAPI's lifespan handler (backend/api.py).
-

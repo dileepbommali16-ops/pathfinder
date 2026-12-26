@@ -48,22 +48,6 @@ def clear_aggregates_cache():
 # 1. TYPED SCHEMAS
 # ============================================================================
 
-class PlacementRecord(BaseModel):
-    sourceId: int
-    year: int
-    branch: str
-    gender: str
-    skillCategory: str
-    placed: int
-    placed_label: str
-    cgpa: float
-    codingScore: float
-    communicationScore: float
-    internships: int
-    backlogs: int = 0
-    salary_lpa: float = 0.0
-
-
 class RoleBlueprint(BaseModel):
     id: str
     title: str
@@ -120,27 +104,6 @@ class BranchProfile(BaseModel):
     topRecommendedSkills: List[str]
     transitionRoadmap: str
     keyCutoffs: Dict[str, Any]
-
-
-class CohortSummary(BaseModel):
-    total_records: int
-    placed_count: int
-    unplaced_count: int
-    placement_rate: float
-    avg_cgpa: float
-    avg_coding_score: float
-    avg_communication_score: float
-    avg_internships: float
-    branch_distribution: List[Dict[str, Any]]
-    skill_distribution: List[Dict[str, Any]]
-    cgpa_bands: List[Dict[str, Any]]
-    avg_package: float = 0.0
-    median_package: float = 0.0
-    highest_package: float = 0.0
-    year_distribution: List[Dict[str, Any]] = Field(default_factory=list)
-    available_years: List[int]
-    available_branches: List[str]
-    available_skills: List[str]
 
 
 # ============================================================================
@@ -229,15 +192,6 @@ def get_branches(force_reload: bool = False) -> List[Dict[str, Any]]:
     else:
         _cached_branches = []
     return _cached_branches
-
-
-def get_branch_by_code(code: str) -> Optional[Dict[str, Any]]:
-    """Retrieves single branch profile by code e.g. 'CSE', 'AIML'."""
-    clean = (code or "").strip().upper()
-    for b in get_branches():
-        if b.get("code", "").upper() == clean:
-            return b
-    return None
 
 
 # ============================================================================
@@ -808,6 +762,3 @@ def warm_up_data_caches():
             get_cohort_analytics_data(year=2026, branch=b, gender="All", skill="All")
     except Exception:
         logger.exception("[DataService] Cache warm-up failed")
-
-
-
