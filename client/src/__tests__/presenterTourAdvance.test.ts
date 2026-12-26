@@ -150,7 +150,7 @@ describe("guided tour advances slide by slide after each narration", () => {
 
 describe("judge FAQ prompt stays honest and in sync", () => {
   const repoRoot = path.resolve(__dirname, "../../..");
-  const judgeFaqPy = fs.readFileSync(path.join(repoRoot, "backend/agent/judge_faq.py"), "utf-8");
+  const judgeFaqPy = fs.readFileSync(path.join(repoRoot, "backend/agent/judge_faq.py"), "utf-8").replace(/\r\n/g, "\n");
   const backendTemplate = /^JUDGE_FAQ_TEMPLATE = """([\s\S]*?)"""$/m.exec(judgeFaqPy)?.[1] ?? "";
   const backendFaq = backendTemplate.trim().replace("{ml_accuracy}", "87.8%");
 

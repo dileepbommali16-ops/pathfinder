@@ -1,5 +1,5 @@
-import React, { useEffect } from "react";
-import { useFocusTrap } from "../../lib/useFocusTrap";
+import React from "react";
+import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { createPortal } from "react-dom";
 import { Printer, ArrowLeft, Settings2 } from "lucide-react";
 import {
@@ -38,19 +38,8 @@ export const OnePageResumeModal: React.FC<OnePageResumeModalProps> = ({
   profile,
   onOpenProfile,
 }) => {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
   const dialogRef = React.useRef<HTMLDivElement | null>(null);
-  useFocusTrap(dialogRef, isOpen);
+  useFocusTrap({ isOpen, containerRef: dialogRef, onClose });
 
   if (!isOpen) return null;
 
