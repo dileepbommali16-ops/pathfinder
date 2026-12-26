@@ -32,7 +32,7 @@ function getPuckTtsHeaders(url: string): Record<string, string> {
       headers.Authorization = `Bearer ${token}`;
     }
   } catch {
-    // Guest requests remain allowed when browser storage is unavailable.
+    // Without a token the Edge route answers 401 and playback falls through to the next tier.
   }
 
   return headers;
@@ -469,7 +469,6 @@ export function startListening(
 }
 
 export const speaker = new Speaker(() => getToken() || null);
-export const audioManager = speaker;
 
 
 export interface MediaDeviceOption {
@@ -2021,7 +2020,8 @@ class AudioEngine {
     }
 
     // Tier 2: Vercel same-origin /api/edge-tts fallback (genuine Gemini Puck PCM, zero Render geo-block)
-    if (canUseSameOriginEdge) {
+    // Edge TTS requires a signed session, so guests skip it.
+    if (canUseSameOriginEdge && getToken()) {
       if (await tryTtsEndpoint("/api/edge-tts", 11000)) {
         return true;
       }
@@ -3064,9 +3064,6 @@ export const audioEngine = new AudioEngine();
 clearAudioEngineHook = () => audioEngine.clearAudioQueue();
 audioEngineSpeakingHook = () => audioEngine.isSpeaking();
 export { AudioEngine as BrowserAudioLoop };
-export function getLiveAudioVolume(): number {
-  return getUnifiedSpeechFormants().volume;
-}
 
 /**
  * Unifies live WebAudio PCM output (Gemini Live / Puck TTS) into normalized 60fps vocal

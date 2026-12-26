@@ -1191,6 +1191,14 @@ class TestAPIEndpoints(unittest.TestCase):
                         msgs.append(m)
                         if m.get("type") == "turn_complete":
                             break
+                    # The upstream session can close just after turn_complete is sent
+                    deadline = _t.monotonic() + 2.0
+                    while (
+                        not live_responds_during_end_await
+                        and session_exit_count["count"] < 2
+                        and _t.monotonic() < deadline
+                    ):
+                        _t.sleep(0.01)
                     return msgs, rest_fallback_calls, session_exit_count["count"]
 
         orig_live_geo = lp._GLOBAL_LIVE_GEO_BLOCKED_UNTIL

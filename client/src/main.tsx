@@ -3,7 +3,6 @@ import { API_BASE } from "@/lib/apiClient";
 import { MotionConfig } from "framer-motion";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import "@/auth/authListener";
 import "./index.css";
 
 // Auto-reload once on stale chunk dynamic import failure (common after new deployments)

@@ -195,61 +195,6 @@ def cloud_delete_profile(user_id: str) -> bool:
     return resp is not None
 
 
-def cloud_add_readiness_snapshot(
-    user_id: str,
-    chance: float,
-    cgpa: float,
-    coding: float,
-    communication: float,
-    internships: int = 0,
-    backlogs: int = 0,
-    target_role: Optional[str] = None,
-) -> bool:
-    """Appends an evaluation snapshot into `public.readiness_history`."""
-    if not user_id:
-        return False
-    row = {
-        "user_id": user_id,
-        "chance": float(chance),
-        "cgpa": float(cgpa),
-        "coding": float(coding),
-        "communication": float(communication),
-        "internships": int(internships),
-        "backlogs": int(backlogs),
-        "target_role": target_role or "Software Engineer",
-    }
-    resp = _rest_request(
-        "POST",
-        "readiness_history",
-        json_body=row,
-        extra_headers={"Prefer": "return=minimal"},
-    )
-    return resp is not None
-
-
-def cloud_get_readiness_history(user_id: str, limit: int = 50) -> Optional[List[Dict[str, Any]]]:
-    """Fetches chronological readiness snapshots for a student from `public.readiness_history`."""
-    if not user_id:
-        return None
-    resp = _rest_request(
-        "GET",
-        "readiness_history",
-        params={
-            "user_id": f"eq.{user_id}",
-            "select": "id,user_id,chance,cgpa,coding,communication,internships,backlogs,target_role,created_at",
-            "order": "created_at.asc",
-            "limit": str(max(1, min(200, int(limit)))),
-        },
-    )
-    if not resp:
-        return None
-    try:
-        rows = resp.json()
-        return rows if isinstance(rows, list) else None
-    except Exception:
-        return None
-
-
 def cloud_get_student_memory(user_id: str) -> Optional[Dict[str, Any]]:
     """Fetches conversational memory from `public.student_memory`."""
     clean_id = user_id or "default_student"
@@ -308,5 +253,3 @@ def cloud_save_student_memory(
         extra_headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
     )
     return resp is not None
-
-

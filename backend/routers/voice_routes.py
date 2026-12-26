@@ -461,11 +461,6 @@ async def prewarm_puck_greetings() -> None:
         raise
 
 
-async def _synthesize_puck_via_38_live(text: str) -> Optional[Dict[str, Any]]:
-    async with _get_tts_semaphore():
-        return await _synthesize_puck_via_38_live_unlocked(text)
-
-
 def _store_tts_cache(cache_key: str, synthesized: Dict[str, Any]) -> None:
     _TTS_PCM_CACHE[cache_key] = synthesized
     _TTS_PCM_CACHE.move_to_end(cache_key)

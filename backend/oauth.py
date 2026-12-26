@@ -381,13 +381,6 @@ def get_backend_public_url(request: Request) -> str:
     return _normalize_backend_url(base)
 
 
-def redirect_oauth_error(base_frontend: str, user_friendly_message: str) -> RedirectResponse:
-    """Safe redirect back to frontend with a sanitized URL-encoded error message."""
-    base_frontend = base_frontend.rstrip("/")
-    encoded = urllib.parse.quote_plus(user_friendly_message)
-    return RedirectResponse(url=f"{base_frontend}/?oauth_error={encoded}", status_code=302)
-
-
 def build_oauth_frontend_redirect(base_frontend: str, *, oauth_code: Optional[str] = None, oauth_error: Optional[str] = None) -> str:
     """Build a frontend redirect with safe query parameters for OAuth completion or errors."""
     base_frontend = base_frontend.rstrip("/")

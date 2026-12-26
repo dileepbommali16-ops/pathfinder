@@ -290,7 +290,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       const crossOriginResp = await edgeTts.POST(crossOriginReq);
       expect(crossOriginResp.status).toBe(403);
 
-      // Same-origin guest requests succeed under guest rate limits so Guest Puck voice works
+      // Same-origin requests without a signed session are rejected
       const guestReq = new Request("https://example.com/api/edge-tts", {
         method: "POST",
         headers: {
@@ -300,9 +300,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
         body: JSON.stringify({ text: "Hello guest" }),
       });
       const guestResp = await edgeTts.POST(guestReq);
-      const guestData = await guestResp.json();
-      expect(guestResp.status).toBe(200);
-      expect(guestData.voice).toBe("Puck");
+      expect(guestResp.status).toBe(401);
 
       const req = new Request("https://example.com/api/edge-tts", {
         method: "POST",

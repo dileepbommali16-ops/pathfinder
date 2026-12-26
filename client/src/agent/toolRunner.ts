@@ -1100,30 +1100,6 @@ export interface ToolCallArgs {
   action?: "navigate" | "scroll" | "click";
 }
 
-export function executeBrowserTool(
-  args: ToolCallArgs,
-  navigateFn?: (path: string) => void
-) {
-  if (args.route && navigateFn) {
-    navigateFn(args.route);
-  } else if (args.route) {
-    window.history.pushState({}, "", args.route);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  }
-
-  if (args.selector) {
-    setTimeout(() => {
-      const el = document.querySelector(args.selector!);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-        if (args.action === "click" && el instanceof HTMLElement) {
-          el.click();
-        }
-      }
-    }, 350);
-  }
-}
-
 export interface WebsiteControlArgs {
   action:
     | "navigate"
@@ -1317,27 +1293,6 @@ export function executeWebsiteControl(
     route: rawRoute || undefined,
     explain: rawRoute ? `Navigated to ${rawRoute}.` : "Completed website action.",
   };
-}
-
-export async function executeWebsiteTool(
-  name: string,
-  args: Record<string, any>,
-  navigate?: any
-): Promise<{ status: string; navigated?: boolean; explain?: string;[key: string]: any }> {
-  return runTool(name, args, navigate);
-}
-
-export async function executeToolCall(
-  toolCall: ToolCallPayload | string,
-  navigate?: any,
-  args?: Record<string, any>
-): Promise<any> {
-  const name = typeof toolCall === "string" ? toolCall : toolCall.name;
-  const toolArgs =
-    typeof toolCall === "string"
-      ? args || {}
-      : toolCall.args || (toolCall as any).arguments || {};
-  return runTool(name, toolArgs, navigate);
 }
 
 export function snapshot(): Record<string, any> {
