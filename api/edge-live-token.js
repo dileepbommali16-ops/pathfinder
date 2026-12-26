@@ -1,3 +1,4 @@
+import { FALLBACK_LIVE_MODEL, PRIMARY_LIVE_MODEL } from "./_models.js";
 import {
   createEdgeRateLimiter,
   createGeminiKeyPool,
@@ -133,10 +134,10 @@ export async function POST(request) {
             {
               status: "ok",
               token: tokenName,
-              model: "models/gemini-4-live",
+              model: `models/${PRIMARY_LIVE_MODEL}`,
               fallback_models: [
-                "models/gemini-4-live",
-                "models/gemini-3.8-live",
+                `models/${PRIMARY_LIVE_MODEL}`,
+                `models/${FALLBACK_LIVE_MODEL}`,
               ],
               ws_url:
                 "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained",
