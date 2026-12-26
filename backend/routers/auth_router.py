@@ -201,7 +201,7 @@ def auth_me_endpoint(user: UserSession = Depends(require_authenticated)):
 @auth_router.get("/api/admin/system-stats")
 def get_system_stats(admin_user: UserSession = Depends(require_admin)):
     """Protected Admin endpoint: reports infrastructure, active sessions, and cohort metrics."""
-    # Point 12: Log admin privileged action
+    # Log admin privileged action
     log_admin_action(
         admin_identifier=admin_user.username,
         action="GET_SYSTEM_STATS",
