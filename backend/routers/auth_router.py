@@ -24,6 +24,8 @@ from backend.security import (
 )
 from backend.oauth import (
     _active_sessions,
+    drop_active_session,
+    touch_active_session,
     create_signed_session_token,
     store_active_session,
     verify_signed_session_token,
@@ -50,7 +52,7 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> UserSession
     if session is not None:
         # Inactivity check: 30 minutes (1800 seconds)
         if session.last_active_at and (now - session.last_active_at > 1800):
-            _active_sessions.pop(token, None)
+            drop_active_session(token)
             revoke_signed_session_token(token)
             return UserSession(
                 user_id="usr_anonymous",
@@ -61,11 +63,7 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> UserSession
                 is_authenticated=False
             )
         session.last_active_at = now
-        if hasattr(_active_sessions, "move_to_end"):
-            try:
-                _active_sessions.move_to_end(token)
-            except KeyError:
-                logger.debug("Session key already evicted in auth_router")
+        touch_active_session(token)
         return session
 
     signed_session = verify_signed_session_token(token)
@@ -192,8 +190,8 @@ def logout_endpoint(authorization: Optional[str] = Header(None)):
     token = None
     if authorization and authorization.startswith("Bearer "):
         token = authorization.split("Bearer ", 1)[-1].strip()
-    if token and token in _active_sessions:
-        del _active_sessions[token]
+    if token:
+        drop_active_session(token)
     revoke_signed_session_token(token)
     return {"success": True, "message": "Logged out successfully and session revoked"}
 

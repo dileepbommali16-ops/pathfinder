@@ -8,6 +8,7 @@ from collections import OrderedDict
 import time
 import secrets
 import logging
+import threading
 import re
 import urllib.parse
 from typing import Dict, Any, Optional, List
@@ -45,30 +46,43 @@ SESSION_INACTIVITY_SECONDS = 1800
 _active_sessions: "OrderedDict[str, UserSession]" = OrderedDict()
 
 
+# Sync endpoints run in a thread pool, so every change to the store takes this lock
+_sessions_lock = threading.RLock()
+
+
 def store_active_session(token: str, session: UserSession) -> None:
     """Store an active session with inactivity eviction and bounded LRU capacity."""
     if not token:
         return
     now = time.time()
     session.last_active_at = session.last_active_at or now
-    # Evict expired entries from the oldest side first
-    expired = [
-        k for k, s in list(_active_sessions.items())
-        if s.last_active_at and (now - s.last_active_at > SESSION_INACTIVITY_SECONDS)
-    ]
-    for k in expired:
-        _active_sessions.pop(k, None)
+    with _sessions_lock:
+        expired = [
+            k for k, s in _active_sessions.items()
+            if s.last_active_at and (now - s.last_active_at > SESSION_INACTIVITY_SECONDS)
+        ]
+        for k in expired:
+            del _active_sessions[k]
 
-    try:
+        _active_sessions[token] = session
         _active_sessions.move_to_end(token)
-    except KeyError:
-        logger.debug("Session key already evicted in oauth")
-    _active_sessions[token] = session
-    while len(_active_sessions) > MAX_ACTIVE_SESSIONS:
-        try:
+        while len(_active_sessions) > MAX_ACTIVE_SESSIONS:
             _active_sessions.popitem(last=False)
-        except KeyError:
-            break
+
+
+def touch_active_session(token: str) -> None:
+    """Marks a stored session as most recently used."""
+    with _sessions_lock:
+        if token in _active_sessions:
+            _active_sessions.move_to_end(token)
+
+
+def drop_active_session(token: str) -> None:
+    """Removes a session from the store if it is there."""
+    with _sessions_lock:
+        _active_sessions.pop(token, None)
+
+
 # Compatibility state tracking for older test suites
 _oauth_states: Dict[str, Any] = {}
 
