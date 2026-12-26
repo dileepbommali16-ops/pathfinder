@@ -70,7 +70,7 @@ export function buildPlacementProofReportHtml(params: ProofReportParams): string
           <div class="row">
             <div>
               <h2>${escapeHtml(ghResult.repoFullName || ghResult.name || ghResult.username)}</h2>
-              <p class="muted">@${escapeHtml(ghResult.username)} · ${ghResult.publicRepos ?? 0} public repos · ★ ${ghResult.totalStars ?? 0}</p>
+              <p class="muted">@${escapeHtml(ghResult.username)} · ${ghResult.publicRepos ?? 0} public repos · ${ghResult.totalStars ?? 0} stars</p>
             </div>
             <div class="score-box">
               <div class="big">${ghResult.authenticityScore}/100</div>

@@ -1295,17 +1295,6 @@ export function executeWebsiteControl(
   };
 }
 
-export function snapshot(): Record<string, any> {
-  if (typeof window === "undefined" || typeof document === "undefined") {
-    return { url: "", title: "", activeTab: "overview" };
-  }
-  return {
-    url: window.location.href,
-    title: document.title,
-    activeTab: new URLSearchParams(window.location.search).get("tab") || "overview"
-  };
-}
-
 /* ------------------------------------------------------------------ */
 /* Built-In Multi-Language Online Compiler Tool                       */
 /* ------------------------------------------------------------------ */

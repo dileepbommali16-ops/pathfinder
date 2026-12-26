@@ -8,7 +8,6 @@ import {
   findBestMatchingBlueprint,
   buildProjectExecutionSteps,
 } from "@/data/projectCatalog";
-import { createClient } from "./supabaseClient";
 import { geminiLive } from "@/agent/geminiLive";
 import {
   getUserRole,
@@ -22,43 +21,10 @@ import {
 import { ignoreError } from "@/lib/ignoreError";
 
 export const EMBEDDING_DIM = 384;
-export const MAX_SYSTEM_PROMPT_TOKENS = 2000;
 
 const matchesExactQuery = (/** @type {string} */ text, /** @type {RegExp} */ pattern) => {
   return pattern.test(normalizeQueryForMatch(text));
 };
-
-export const SUPABASE_URL =
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_SUPABASE_URL) || "";
-export const SUPABASE_ANON_KEY =
-  (typeof import.meta !== "undefined" && import.meta.env?.VITE_SUPABASE_ANON_KEY) || "";
-
-export const supabase =
-  SUPABASE_URL && SUPABASE_ANON_KEY ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
-
-export const DAS_TOOLS = [
-  {
-    name: "navigate",
-    description: "Navigate to any page: blueprints, labs, projects, home, about, roadmap, analytics",
-    parameters: { page: "string" },
-  },
-  {
-    name: "pick_project",
-    description: "Pick small/medium/large project from blueprints, filter by size",
-    parameters: { size: "small|medium|large", category: "string" },
-  },
-  {
-    name: "explain_deep",
-    description:
-      "Explain any project from step 1 to deployment with VS Code, UI/UX, frontend, backend, ML lifecycle, deployment full",
-    parameters: { project_id: "string" },
-  },
-  {
-    name: "control_ui",
-    description: "Control website: dark/light mode, scroll, open modal, play video, highlight element",
-    parameters: { action: "string", target: "string" },
-  },
-];
 
 /**
  * Retrieve top-3 local semantic context matches for a query
@@ -192,13 +158,6 @@ export function cosineSimilarity(/** @type {any} */ a, /** @type {any} */ b) {
 }
 
 /**
- * Estimates token count (~4 chars per token).
- */
-export function estimatePromptTokens(text = "") {
-  return Math.max(1, Math.ceil(String(text || "").length / 4));
-}
-
-/**
  * 972-record synthetic placement dataset, generated to demonstrate the pipeline (2024–2026), aggregated into
  * high-density semantic placement chunks across all branches & skill categories.
  */
@@ -306,82 +265,6 @@ export function semanticSearchSync(query = "", /** @type {any} */ profile = {}, 
   return scored.slice(0, topK);
 }
 
-/**
- * Builds the optimized Gemini Live System Prompt with ONLY the Top 3 semantic RAG matches injected.
- * Guaranteed to be strictly < 2,000 tokens (typically ~380-480 tokens).
- */
-/** @param {{query?: string, profile?: any, honorific?: string, activeTab?: string, readinessChance?: any, topMatches?: any}} [options] */
-export function buildRagGeminiSystemPrompt({
-  query = "",
-  profile = {},
-  honorific = "Boss",
-  activeTab = "overview",
-  readinessChance = "not yet calculated",
-  topMatches = null,
-} = {}) {
-  const matches =
-    Array.isArray(topMatches) && topMatches.length > 0
-      ? topMatches.slice(0, 3)
-      : semanticSearchSync(query, profile, 3);
-
-  const ragContext = matches
-    .map((/** @type {any} */ m, /** @type {number} */ idx) => `${idx + 1}. ${m.content}`)
-    .join("\n");
-
-  const branch = profile?.branch || "CSE";
-  const cgpa = profile?.cgpa ?? "not provided";
-  const backlogs = profile?.backlogs ?? 0;
-  const coding = profile?.coding ?? "not provided";
-  const targetRole =
-    profile?.target_role || profile?.targetRole || "Software Development Engineer (SDE)";
-
-  const normHon = String(honorific || "Sir").toLowerCase().trim();
-  const storedEmail =
-    typeof window !== "undefined" ? (localStorage.getItem("userEmail") || "").toLowerCase().trim() : "";
-  const storedName =
-    typeof window !== "undefined" ? (localStorage.getItem("userName") || "").trim() : "";
-  const isOwner = isOwnerAccount(storedEmail, storedName);
-  const whoRule =
-    normHon === "boss" && isOwner
-      ? `You are speaking with Dileep Bommali, your verified BOSS, founder, and lead architect of Pathfinder 2.0! Address him warmly, loyally, and enthusiastically as "Boss" in every reply. You know Dileep built you (DAS 3D cybernetic voice agent), built the 6-slide Pathfinder 2.0 placement workbench (01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena, 04 What-If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress + Profile & Settings), a 972-record synthetic placement dataset, and autonomous browser control. If he asks "what is my name", "who am I", or banters with you, proudly celebrate Dileep as your creator and mastermind!`
-      : normHon === "madam" || normHon === "mam" || normHon === "ma'am"
-        ? `You are speaking with a respected female guest, recruiter, client, or student. Address her politely and respectfully as "Madam" in every reply (NEVER call her Boss or Sir). Guide her through Dileep Bommali's Pathfinder 2.0 platform with professional clarity, honest feedback, and step-by-step project building mentorship.`
-        : `You are speaking with a respected guest, recruiter, client, or student. Address them respectfully as "Sir" in every reply (NEVER call them Boss — Boss mode is strictly server-verified). Guide them through Dileep Bommali's Pathfinder 2.0 platform with professional clarity, honest feedback, and step-by-step project building mentorship.`;
-
-  let prompt = `You are DAS, not a chatbot. You are DAS, the 3D AI voice agent for Dileep and Pathfinder 2.0.
-IDENTITY & CREATOR: ${whoRule}
-CANDIDATE PROFILE: Branch=${branch}, CGPA=${cgpa}, Backlogs=${backlogs}, Coding (out of 10)=${coding}, Role=${targetRole}, Readiness=${readinessChance}, Tab=${activeTab}.
-
-CAPABILITIES:
-- 3D Holographic Face: Real-time 60 FPS viseme lip-sync and natural blinking.
-- Unified Voice & Reasoning: Powered by Google Gemini Live WebSocket (gemini-4-live with gemini-3.8-live fallback) with native 24kHz Puck audio output.
-- Autonomous Website & Compiler Control: Navigates all 6 slides + Profile & Settings, clicks buttons, scrolls, reads live screen state, and controls the 11-language compiler.
-
-RULES FOR ANSWERING:
-1. ZERO SYCOPHANCY & REAL-WORLD HONESTY: Never blindly agree with false facts, flawed reasoning, or broken code. Call out wrong claims directly and explain the real-world truth clearly.
-2. Natural, direct, human conversational tone — no robotic checklists or fake hype.
-3. Keep spoken replies crisp (2 to 4 sentences).
-4. LANGUAGE RULE: Understand English, Telugu, Tenglish, and Hindi 100% natively, and reply in clear, natural English.
-5. ONLY reference the 6 real slides (01 Overview, 02 JD & Resume Lab, 03 Coding & Viva Arena, 04 What-If & GitHub Proof, 05 Dataset & Roadmap, 06 My Progress) plus Profile & Settings. Never claim Slide 04 is a 28-blueprint catalog or mention Slide 07.
-
-TOP 3 SEMANTIC RAG MATCHES:
-${ragContext}
-
-WEBSITE CONTROLLING ACTIONS:
-- Open Tabs: <!--ACTION: {"type": "NAVIGATE_TAB", "target": "overview|resume|interview|projects|analytics|progress|profile"}-->
-- Modal: <!--ACTION: {"type": "OPEN_MODAL", "target": "one_page_resume"}-->
-- Scroll: <!--ACTION: {"type": "SCROLL_TO", "target": "down|up|top|bottom"}-->
-- Filter: <!--ACTION: {"type": "SET_FILTER", "target": "CSE"}-->
-- Update: <!--ACTION: {"type": "UPDATE_PROFILE", "field": "cgpa", "value": 8.5}-->`;
-
-  const maxChars = (MAX_SYSTEM_PROMPT_TOKENS - 150) * 4;
-  if (prompt.length > maxChars) {
-    prompt = prompt.slice(0, maxChars);
-  }
-  return prompt;
-}
-
-
 export const getCareerAgentResponse = (
   message = "",
   /** @type {any[]} */ history = [],
@@ -429,7 +312,7 @@ export const getCareerAgentResponse = (
       rememberedGuestName = setRememberedGuestName(newlyExtracted) || newlyExtracted;
       if (isPureGuestNameIntroduction(message || "", rememberedGuestName)) {
         const savedLine = `Nice to meet you, ${rememberedGuestName}! I've saved your name, so I won't ask again. How can I help you explore Pathfinder today?`;
-        return `${savedLine}|||👋 **Welcome, ${rememberedGuestName}!** Your name is saved for this session.`;
+        return `${savedLine}|||**Welcome, ${rememberedGuestName}!** Your name is saved for this session.`;
       }
     }
     if (!rememberedGuestName && Array.isArray(history)) {
@@ -472,7 +355,7 @@ export const getCareerAgentResponse = (
     return (
       `You are currently on ${slideName}, ${title}` +
       (projName ? `, viewing ${projName}` : "") +
-      `. Signed in as ${userNameNow}.|||👁️ **Live Monitor (${title}):** Slide: **${slideName}**` +
+      `. Signed in as ${userNameNow}.|||**Live Monitor (${title}):** Slide: **${slideName}**` +
       (projName ? ` | Card/Project: **${projName}**` : "") +
       ` | Account: **${userNameNow}** (${storedEmailNow || "guest"})`
     );
@@ -483,19 +366,19 @@ export const getCareerAgentResponse = (
     if (title === "Boss") {
       return (
         `You're Dileep Bommali, Boss! The founder, chief architect, and mastermind behind Pathfinder 2.0 and DAS AI. You built this entire 6-slide AI placement workbench with live ML prediction, 11-language coding viva, and real-time 3D voice agency. What are we building or testing next?` +
-        `|||👑 **Identity Confirmed:** Dileep Bommali (Boss & Pathfinder 2.0 Creator).`
+        `|||**Identity Confirmed:** Dileep Bommali (Boss & Pathfinder 2.0 Creator).`
       );
     }
     if (title === "Guest") {
       if (rememberedGuestName) {
         return (
           `You're ${rememberedGuestName}! I remember your name — how can I help you with your placement readiness today?` +
-          `|||👤 **Identity:** ${rememberedGuestName} (Guest Session).`
+          `|||**Identity:** ${rememberedGuestName} (Guest Session).`
         );
       }
       return (
         `You are exploring Pathfinder 2.0 in a Guest session — tell me your name once and I'll remember it!` +
-        `|||👤 **Identity:** Guest Session.`
+        `|||**Identity:** Guest Session.`
       );
     }
     const storedName =
@@ -503,7 +386,7 @@ export const getCareerAgentResponse = (
     const guestLabel = storedName ? `${storedName} (${title})` : `our valued visitor, ${title}`;
     return (
       `You are currently signed in as ${guestLabel}! How can I help you elevate your placement readiness today?` +
-      `|||✨ **Identity:** ${guestLabel}.`
+      `|||**Identity:** ${guestLabel}.`
     );
   }
 
@@ -539,7 +422,7 @@ export const getCareerAgentResponse = (
     )
   ) {
     return (
-      `Here is the clear beginner-to-production roadmap, ${title}: use Antigravity or Cursor or Claude Code in VS Code with backend/ and frontend/ folders, deploy frontend on Vercel or Cloudflare and backend on Render, and match each AI model to the job.|||🛠️ **Complete Builder Guide (${title}):**\n` +
+      `Here is the clear beginner-to-production roadmap, ${title}: use Antigravity or Cursor or Claude Code in VS Code with backend/ and frontend/ folders, deploy frontend on Vercel or Cloudflare and backend on Render, and match each AI model to the job.|||**Complete Builder Guide (${title}):**\n` +
       `- **After Problem Statement:** Create a repo -> open in **Antigravity** (full-stack multi-file autonomy), **Cursor** (fast AI VS Code edits), or **Claude Code** (terminal refactoring/debugging).\n` +
       `- **VS Code LLM + RAG Structure:** \`backend/ (main.py, rag_pipeline.py, embeddings.py, llm_client.py, prompts.py, requirements.txt, .env)\` + \`frontend/ (src/pages/, src/components/)\` -> Ingest & chunk docs -> Embed in Qdrant/FAISS -> Retrieve Top-K -> Generate grounded answers.\n` +
       `- **Live Hosting:** **Vercel** / **Cloudflare Pages** (React/Vite UI), **Render** (FastAPI/Node/WebSocket backend).\n` +
@@ -553,39 +436,39 @@ export const getCareerAgentResponse = (
       try {
         if (typeof window !== "undefined") localStorage.setItem("das_honorific_override", "Boss");
       } catch (error) { ignoreError(error); }
-      return `Welcome back, Boss! Identity confirmed as Dileep, creator of Pathfinder. All autonomous systems, 3D voice controls, and site navigation are at your command.|||👑 **Owner Identity Verified:** Addressing you as **Boss** across all voice and dashboard modules.`;
+      return `Welcome back, Boss! Identity confirmed as Dileep, creator of Pathfinder. All autonomous systems, 3D voice controls, and site navigation are at your command.|||**Owner Identity Verified:** Addressing you as **Boss** across all voice and dashboard modules.`;
     }
-    return `Boss Mode is locked strictly to the server-verified owner account, ${title}. All 3D voice, coding, and placement features remain ready to assist you!|||✨ **Verified Mode Active:** Assisting you respectfully as **${title}**.`;
+    return `Boss Mode is locked strictly to the server-verified owner account, ${title}. All 3D voice, coding, and placement features remain ready to assist you!|||**Verified Mode Active:** Assisting you respectfully as **${title}**.`;
   }
   if (/\b(call\s*me\s*(?:madam|mam|ma'am)|i\s*am\s*a\s*(?:girl|woman|female|lady))\b/i.test(text)) {
     if (isGuestEmail) {
       return rememberedGuestName
-        ? `Got it, ${rememberedGuestName}! How can I help you on Pathfinder today?|||👤 **Guest Session:** ${rememberedGuestName}.`
-        : `Welcome! Tell me your name once and I'll remember it throughout your session, or sign in with your account!|||👤 **Guest Session Active.**`;
+        ? `Got it, ${rememberedGuestName}! How can I help you on Pathfinder today?|||**Guest Session:** ${rememberedGuestName}.`
+        : `Welcome! Tell me your name once and I'll remember it throughout your session, or sign in with your account!|||**Guest Session Active.**`;
     }
     try {
       if (typeof window !== "undefined") localStorage.setItem("das_honorific_override", "Madam");
     } catch (error) { ignoreError(error); }
-    return `Certainly, Madam! I have switched to Madam mode and will address you respectfully as Madam. How may I assist you with Pathfinder today?|||🌸 **Identity Active:** Addressing you as **Madam**.`;
+    return `Certainly, Madam! I have switched to Madam mode and will address you respectfully as Madam. How may I assist you with Pathfinder today?|||**Identity Active:** Addressing you as **Madam**.`;
   }
   if (/\bcall\s*me\s*sir\b|\bi\s*am\s*a\s*(?:boy|man|male)\b/i.test(text)) {
     if (isGuestEmail) {
       return rememberedGuestName
-        ? `Got it, ${rememberedGuestName}! How can I help you on Pathfinder today?|||👤 **Guest Session:** ${rememberedGuestName}.`
-        : `Welcome! Tell me your name once and I'll remember it throughout your session, or sign in with your account!|||👤 **Guest Session Active.**`;
+        ? `Got it, ${rememberedGuestName}! How can I help you on Pathfinder today?|||**Guest Session:** ${rememberedGuestName}.`
+        : `Welcome! Tell me your name once and I'll remember it throughout your session, or sign in with your account!|||**Guest Session Active.**`;
     }
     try {
       if (typeof window !== "undefined") localStorage.setItem("das_honorific_override", "Sir");
     } catch (error) { ignoreError(error); }
-    return `Understood, Sir! I have switched to Sir mode and will address you as Sir. How may I assist you with Pathfinder today?|||🎩 **Identity Active:** Addressing you as **Sir**.`;
+    return `Understood, Sir! I have switched to Sir mode and will address you as Sir. How may I assist you with Pathfinder today?|||**Identity Active:** Addressing you as **Sir**.`;
   }
   if (/\b(guest\s*mode|i\s*am\s*a\s*(?:guest|visitor))\b/i.test(text)) {
     try {
       if (typeof window !== "undefined") localStorage.setItem("das_honorific_override", "Guest");
     } catch (error) { ignoreError(error); }
     return rememberedGuestName
-      ? `Guest session active, ${rememberedGuestName}! How can I help you today?|||👤 **Guest Session:** ${rememberedGuestName}.`
-      : `Guest session active! Tell me your name once and I'll remember it throughout your session.|||👤 **Guest Session Active.**`;
+      ? `Guest session active, ${rememberedGuestName}! How can I help you today?|||**Guest Session:** ${rememberedGuestName}.`
+      : `Guest session active! Tell me your name once and I'll remember it throughout your session.|||**Guest Session Active.**`;
   }
 
   // Voice & Audio Issue Queries (strictly audio complaints — never hijack general questions with "speak")
@@ -600,7 +483,7 @@ export const getCareerAgentResponse = (
   if (/\b(i\s*want\s*(?:a\s*)?job|job\s*kavali|job\s*bro|need\s*job)\b/i.test(text)) {
     return (
       `Let's earn that offer systematically, ${title}! For ${targetRole}, recruiters screen for verified GitHub builds, strong DSA execution, and clean ATS keywords. Open ATS Resume Studio or Interview & Defense so we can close your highest-impact gaps first.` +
-      `|||💼 **Career Execution Plan:** Target Role: **${targetRole}** | CGPA: **${cgpa}**.`
+      `|||**Career Execution Plan:** Target Role: **${targetRole}** | CGPA: **${cgpa}**.`
     );
   }
 
@@ -612,7 +495,7 @@ export const getCareerAgentResponse = (
     const newCgpa = Number.parseFloat(cgpaUpdate[1]);
     return (
       `Right away, ${title}. I've updated your CGPA to ${newCgpa} and recalculated your live placement readiness score across the dashboard.` +
-      `|||✅ **Live Profile Updated:** CGPA set to **${newCgpa}/10.0**. <!--ACTION: {"type": "UPDATE_PROFILE", "field": "cgpa", "value": ${newCgpa}}-->`
+      `|||**Live Profile Updated:** CGPA set to **${newCgpa}/10.0**. <!--ACTION: {"type": "UPDATE_PROFILE", "field": "cgpa", "value": ${newCgpa}}-->`
     );
   }
 
@@ -623,7 +506,7 @@ export const getCareerAgentResponse = (
     const newBranch = branchUpdate[1].toUpperCase();
     return (
       `Done, ${title}. Your engineering branch is now set to ${newBranch}, and I've tailored your readiness benchmarks, dataset filters, and 6-week sprint roadmap accordingly.` +
-      `|||✅ **Branch Updated:** Switched to **${newBranch}**. <!--ACTION: {"type": "UPDATE_PROFILE", "field": "branch", "value": "${newBranch}"}-->`
+      `|||**Branch Updated:** Switched to **${newBranch}**. <!--ACTION: {"type": "UPDATE_PROFILE", "field": "branch", "value": "${newBranch}"}-->`
     );
   }
 
@@ -657,11 +540,11 @@ export const getCareerAgentResponse = (
 
     return (
       `${speech}` +
-      `|||🚀 **Recommended Portfolio Project: ${picked.title} (${picked.difficulty})**\n` +
-      `📍 **Location:** Slide 04 · What-If & GitHub Proof (simulate project lift & verify your GitHub repo)\n` +
-      `🧰 **Tech Stack:** ${picked.techStack.join(" · ")}\n` +
-      `🏗️ **Architecture:** ${picked.architectureSummary || picked.overview}\n\n` +
-      `### 🛠️ 5-Step Build & Deployment Guide\n${stepsMarkdown}\n\n` +
+      `|||**Recommended Portfolio Project: ${picked.title} (${picked.difficulty})**\n` +
+      `**Location:** Slide 04 · What-If & GitHub Proof (simulate project lift & verify your GitHub repo)\n` +
+      `**Tech Stack:** ${picked.techStack.join(" · ")}\n` +
+      `**Architecture:** ${picked.architectureSummary || picked.overview}\n\n` +
+      `### 5-Step Build & Deployment Guide\n${stepsMarkdown}\n\n` +
       `<!--ACTION: {"type": "NAVIGATE_TAB", "target": "projects"}--> <!--ACTION: {"type": "HIGHLIGHT_PROJECT", "target": "${picked.id}"}-->`
     );
   }
@@ -677,67 +560,67 @@ export const getCareerAgentResponse = (
     if (/\b(live\s*coding|coding\s*arena|viva\s*arena|mock\s*interview|interview|viva)\b/i.test(text)) {
       return (
         `Launching the Live Coding & Viva Arena studio now, ${title}. Get ready to run code and defend your complexity.` +
-        `|||🎙️ **Live Coding & Viva Arena Opened:** Execute 11-language code and practice live technical rounds tailored to **${targetRole}**. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "interview"}-->`
+        `|||**Live Coding & Viva Arena Opened:** Execute 11-language code and practice live technical rounds tailored to **${targetRole}**. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "interview"}-->`
       );
     }
     if (/\b(6[\s-]?week|roadmap|sprint|study\s*plan)\b/i.test(text)) {
       return (
         `Sure ${title}, opening Cohort & Roadmap with your customized 6-week placement sprint plan for ${branch}.` +
-        `|||🗺️ **Cohort & 6-Week Sprint Roadmap:** Structured week-by-week DSA, Core CS, and capstone milestones for **${targetRole}**. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "analytics"}-->`
+        `|||**Cohort & 6-Week Sprint Roadmap:** Structured week-by-week DSA, Core CS, and capstone milestones for **${targetRole}**. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "analytics"}-->`
       );
     }
     if (/\b(project\s*defense|star\s*defense|defense)\b/i.test(text)) {
       return (
         `Opening the Live Coding & Project Defense simulator now, ${title}. Let's test your architecture trade-offs.` +
-        `|||🛡️ **Project Defense & Viva Mode:** Practice defending scaling, caching, and database choices. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "interview"}-->`
+        `|||**Project Defense & Viva Mode:** Practice defending scaling, caching, and database choices. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "interview"}-->`
       );
     }
     if (/\b(jd\s*tailor|jd\s*matcher|job\s*description|resume|ats|cv)\b/i.test(text)) {
       return (
         `Opening JD & Resume Tailor now, ${title}. You can match any company JD or audit your resume PDF here.` +
-        `|||📄 **JD & ATS Resume Tailor:** Instant company JD skill matching, Google X-Y-Z bullets, and keyword gap detection. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "resume"}-->`
+        `|||**JD & ATS Resume Tailor:** Instant company JD skill matching, Google X-Y-Z bullets, and keyword gap detection. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "resume"}-->`
       );
     }
     if (/\b(cohort|analytics|benchmarks?|972)\b/i.test(text)) {
       return (
         `Opening Placement Dataset Analytics across the 972-record synthetic placement dataset, generated to demonstrate the pipeline, ${title}.` +
-        `|||📊 **Top 3 Semantic Dataset Matches:**\n${top3Markdown} <!--ACTION: {"type": "NAVIGATE_TAB", "target": "analytics"}-->`
+        `|||**Top 3 Semantic Dataset Matches:**\n${top3Markdown} <!--ACTION: {"type": "NAVIGATE_TAB", "target": "analytics"}-->`
       );
     }
     if (/\b(readiness|action\s*center|command)\b/i.test(text)) {
       return (
         `Opening your Placement Readiness Command Center now, ${title}.` +
-        `|||⚡ **Readiness Command Center:** High-impact tactical actions to boost your placement probability. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "overview"}-->`
+        `|||**Readiness Command Center:** High-impact tactical actions to boost your placement probability. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "overview"}-->`
       );
     }
     if (/\b(branches|courses|departments)\b/i.test(text)) {
       return (
         `Switching to Branch and Degree Intelligence now, ${title}.` +
-        `|||🎓 **Branch & Course Intelligence:** Department-specific career tracks and skill mappings. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "branches"}-->`
+        `|||**Branch & Course Intelligence:** Department-specific career tracks and skill mappings. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "branches"}-->`
       );
     }
     if (/\b(profile|settings|ssot)\b/i.test(text)) {
       return (
         `Opening your Candidate Profile and SSOT settings now, ${title}. Any edits here immediately update all predictions.` +
-        `|||⚙️ **Candidate Profile (SSOT):** Update your CGPA, branch, internships, and target role anytime. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "profile"}-->`
+        `|||**Candidate Profile (SSOT):** Update your CGPA, branch, internships, and target role anytime. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "profile"}-->`
       );
     }
     if (/\b(roles?|role\s*intelligence|salaries)\b/i.test(text)) {
       return (
         `Opening Target Role Intelligence and salary benchmarks now, ${title}.` +
-        `|||🧭 **Target Role Intelligence:** Compare compensation tiers, required skills, and hiring cutoffs. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "roles"}-->`
+        `|||**Target Role Intelligence:** Compare compensation tiers, required skills, and hiring cutoffs. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "roles"}-->`
       );
     }
     if (/\b(missions?|tracker)\b/i.test(text)) {
       return (
         `Opening your 6-Week Roadmap & Career Mission Tracker now, ${title}.` +
-        `|||🎯 **Career Mission Tracker:** Track daily coding, project, and interview milestones. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "skills"}-->`
+        `|||**Career Mission Tracker:** Track daily coding, project, and interview milestones. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "skills"}-->`
       );
     }
     if (/\b(dashboard|overview|home|main)\b/i.test(text)) {
       return (
         `Taking you back to the Executive Dashboard, ${title}.` +
-        `|||🏠 **Executive Dashboard:** Your live placement probability, readiness vectors, and company radar. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "overview"}-->`
+        `|||**Executive Dashboard:** Your live placement probability, readiness vectors, and company radar. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "overview"}-->`
       );
     }
   }
@@ -808,7 +691,7 @@ export const getCareerAgentResponse = (
             ? `You're ${rememberedGuestName}! I remember your name — how can I help you on Pathfinder 2.0 today?`
             : "You're exploring Pathfinder 2.0 in a Guest session — tell me your name once and I'll remember it!"
           : `You're signed in as ${title} on Pathfinder 2.0! How can I help you today?`;
-    return `${idReply}|||👤 **${idReply}**`;
+    return `${idReply}|||**${idReply}**`;
   }
 
   // 2c. Natural Compliment & Appreciation Response (never reset to "Hi Boss! What's up?" on praise)
@@ -823,18 +706,18 @@ export const getCareerAgentResponse = (
       `Means a lot, ${title}! Happy to keep things sharp and fast — tell me your next move!`,
     ];
     const picked = complimentReplies[history.length % complimentReplies.length];
-    return `${picked}|||🙌 **${picked}**`;
+    return `${picked}|||**${picked}**`;
   }
 
   // 3a. Specific RAG Projects Query (e.g. "Pathfinder lo RAG projects enti?", "what are the rag projects", "rag blueprints")
   if (/\b(rag|retrieval\s*augmented)\b/i.test(text)) {
     return (
       `Pathfinder 2.0 includes 5 real-world production RAG architectures, ${title}. The top 3 are Enterprise GraphRAG with Knowledge Graphs, Agentic Multi-Document Regulatory RAG with self-correction, and Sovereign Air-Gapped Local RAG with quantized LLMs. I've displayed the full specs on your screen!` +
-      `|||🚀 **Top 3 Production RAG Architectures in Pathfinder (${title}):**\n` +
+      `|||**Top 3 Production RAG Architectures in Pathfinder (${title}):**\n` +
       `1. **Enterprise GraphRAG Pipeline (\`pf-rag-graphrag-pipeline\`):** Knowledge Graph-augmented RAG with Leiden community summarization, Neo4j, Qdrant, and hybrid vector search.\n` +
       `2. **Agentic Multi-Document Regulatory RAG (\`pf-rag-agentic-multidoc\`):** Autonomous self-correction and reflection verifying tabular citations across 80+ page regulatory PDFs.\n` +
       `3. **Sovereign Local Air-Gapped RAG (\`pf-rag-local-sovereign\`):** Offline inference using quantized GGUF models on Ollama/vLLM with FAISS vector search and 0% cloud data egress.\n\n` +
-      `💡 *Say **"Open Projects"** to inspect their complete Docker, FastAPI, and STAR defense blueprints!* <!--ACTION: {"type": "NAVIGATE_TAB", "target": "projects"}-->`
+      `*Say **"Open Projects"** to inspect their complete Docker, FastAPI, and STAR defense blueprints!* <!--ACTION: {"type": "NAVIGATE_TAB", "target": "projects"}-->`
     );
   }
 
@@ -843,7 +726,7 @@ export const getCareerAgentResponse = (
     const firstTitle = top3Rag[0]?.title || "Distributed Asynchronous Job Queue";
     return (
       `For ${branch}, ${title}, a strong portfolio project to build is ${firstTitle}. Once you push it to GitHub, open Slide 04 What-If and GitHub Proof to simulate the readiness boost and run a live GitHub Proof-of-Work audit!` +
-      `|||🚀 **Top Recommended Portfolio Projects for ${branch} (${title}):**\n${top3Markdown}\n\n💡 *Say **"Open Slide 4"** to use the What-If ML Simulator & Live GitHub Proof-of-Work Verifier!*`
+      `|||**Top Recommended Portfolio Projects for ${branch} (${title}):**\n${top3Markdown}\n\n*Say **"Open Slide 4"** to use the What-If ML Simulator & Live GitHub Proof-of-Work Verifier!*`
     );
   }
 
@@ -858,7 +741,7 @@ export const getCareerAgentResponse = (
   ) {
     return (
       `Pathfinder 2.0 is an AI placement readiness workbench built by Dileep with 6 focused slides, ${title}. Slide 01 Overview predicts your readiness using a hybrid Random Forest model with a cross-validated score on the 972-record synthetic dataset and evidence rubric, Slide 02 tailors your resume to any JD, Slide 03 runs an 11-language Coding and Viva Arena, Slide 04 gives you What-If ML sliders and live GitHub Proof-of-Work verification, Slide 05 pairs 972-record analytics with a 6-week roadmap, and Slide 06 tracks My Progress — all controlled hands-free with me, DAS.` +
-      `|||🎯 **What is Pathfinder 2.0 (6 Active Slides + Profile & Settings) (${title}):**\n` +
+      `|||**What is Pathfinder 2.0 (6 Active Slides + Profile & Settings) (${title}):**\n` +
       `1. **01 Overview:** Hybrid ML readiness score (cross-validated Random Forest score on 972 synthetic records + evidence rubric) & Company Radar.\n` +
       `2. **02 JD & Resume Lab:** JD keyword matcher, Google X-Y-Z ATS tailor & PDF scanner.\n` +
       `3. **03 Coding & Viva Arena:** 11-language live compiler, Complexity Viva & mock interviews.\n` +
@@ -880,7 +763,7 @@ export const getCareerAgentResponse = (
   if (isTeluguCareer && (isCareerOrSiteQuery || /\b(placement|udyogam|job|career|study|internship)\b/i.test(text))) {
     return (
       `Here is a practical step-by-step plan, ${title}: based on your ${branch} profile and ${cgpaText}, solving two core DSA patterns daily and deploying one production blueprint from our catalog will put you in prime position for top engineering offers.` +
-      `|||🚀 **Placement Acceleration Plan (${title}):**\n${top3Markdown}`
+      `|||**Placement Acceleration Plan (${title}):**\n${top3Markdown}`
     );
   }
 
@@ -895,7 +778,7 @@ export const getCareerAgentResponse = (
     const secName = sectionMatch ? sectionMatch[1].trim() : "this Pathfinder section";
     return (
       `${title}, the ${secName} section benchmarks your ${branch} profile at ${cgpaText} targeting ${targetRole} against reference placement cutoffs and our 972-record synthetic placement dataset so you can spot bottlenecks immediately. Focus on your lowest scoring lever here first, adjust it, and check your updated shortlist odds right on screen!` +
-      `|||💡 **${secName} Guide (${title}):** Benchmarks **${branch} · ${cgpaText}** for **${targetRole}**. Start with your highest-leverage gap shown in this card and check the score lift.`
+      `|||**${secName} Guide (${title}):** Benchmarks **${branch} · ${cgpaText}** for **${targetRole}**. Start with your highest-leverage gap shown in this card and check the score lift.`
     );
   }
 
@@ -907,13 +790,13 @@ export const getCareerAgentResponse = (
   ) {
     return (
       `I couldn't reach the live knowledge server just now, ${title}, so I won't guess, blindly agree, or invent an answer for "${String(message || "").slice(0, 80)}". Reconnect briefly and ask again for a verified factual answer!` +
-      `|||🌐 **Live Knowledge Lookup Reconnecting (${title}):** General-world questions are fully supported alongside Pathfinder — please resend once reconnected so I can fetch accurate facts without guessing.`
+      `|||**Live Knowledge Lookup Reconnecting (${title}):** General-world questions are fully supported alongside Pathfinder — please resend once reconnected so I can fetch accurate facts without guessing.`
     );
   }
 
   const primaryMatch = top3Rag[0];
   return (
     `Based on my semantic search across our 28 blueprints and 972-record synthetic placement dataset for ${branch} (${cgpaText}), ${title}, ${primaryMatch ? primaryMatch.title : "focusing on DSA and a deployed system project"} is your highest-leverage move right now. I've displayed the top 3 matched insights on screen!` +
-    `|||🧠 **Top 3 Semantic RAG Matches (${branch} • ${cgpaText}):**\n${top3Markdown}`
+    `|||**Top 3 Semantic RAG Matches (${branch} • ${cgpaText}):**\n${top3Markdown}`
   );
 };

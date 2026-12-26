@@ -49,7 +49,6 @@ function resolveUserHonorific(): { honorific: HonorificTitle; isBoss: boolean } 
   return { honorific: "Guest", isBoss: false };
 }
 
-export const GEMINI_LIVE_MODEL = LIVE_MODEL;
 
 export class PathfinderGeminiLive {
   private session: any = null;

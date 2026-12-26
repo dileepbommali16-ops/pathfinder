@@ -338,11 +338,3 @@ export const api = {
   },
 };
 
-export const pingBackend = async (timeoutMs = 5000) => {
-  try {
-    const resp = await fetchWithTimeout("/api/health", { method: "HEAD" }, timeoutMs);
-    return resp.ok;
-  } catch {
-    return false;
-  }
-};

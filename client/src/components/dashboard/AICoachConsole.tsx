@@ -1045,7 +1045,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
             onClick={() => setSpeakerTestMsg(null)}
             className="text-[#D4D4D8] hover:text-white font-bold ml-2 cursor-pointer"
           >
-            ✕
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
@@ -1063,7 +1063,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
             onClick={() => setVoiceError(null)}
             className="text-[#D4D4D8] hover:text-white font-bold ml-2"
           >
-            ✕
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
@@ -1088,7 +1088,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
             className="text-[#D4D4D8] hover:text-white font-bold ml-2 cursor-pointer"
             title="Dismiss notice"
           >
-            ✕
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}

@@ -7,7 +7,7 @@ import sqlite3
 import logging
 import threading
 from pathlib import Path
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any
 from datetime import datetime, timezone
 
 from backend.supabase_store import (
@@ -411,43 +411,6 @@ def delete_user_profile(user_id: str) -> bool:
     deleted_local = bool(_execute_serialized_write(_op))
     deleted_cloud = cloud_delete_profile(user_id)
     return deleted_local or deleted_cloud
-
-
-def get_student_memory(user_id: str) -> Dict[str, Any]:
-    """Retrieves long-term conversational memory from SQLite cache or Supabase cloud DB."""
-    clean_id = user_id or "default_student"
-    with get_db_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT user_id, goals, weak_areas, topics, last_summary, last_session_at, updated_at FROM student_memory WHERE user_id = ?",
-            (clean_id,)
-        )
-        row = cursor.fetchone()
-        if row:
-            return {
-                "user_id": row["user_id"],
-                "goals": json.loads(row["goals"]) if row["goals"] else [],
-                "weak_areas": json.loads(row["weak_areas"]) if row["weak_areas"] else [],
-                "topics": json.loads(row["topics"]) if row["topics"] else [],
-                "last_summary": row["last_summary"] or "",
-                "last_session_at": str(row["last_session_at"])
-            }
-
-    cloud_mem = cloud_get_student_memory(clean_id)
-    if cloud_mem:
-        return cloud_mem
-
-    return {
-        "user_id": clean_id,
-        "goals": ["Software Development Engineer", "Product Tier 1"],
-        "weak_areas": ["Dynamic Programming", "System Design"],
-        "topics": ["DSA Practice", "Resume Feedback"],
-        "last_summary": "Initial candidate profile established.",
-        "last_session_at": datetime.now().strftime("%B %d, %Y")
-    }
-
-
-_warned_missing_token_key = False
 
 
 def _fernet():

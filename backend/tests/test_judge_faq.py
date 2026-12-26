@@ -1,6 +1,5 @@
-import asyncio
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from backend.agent import judge_faq
 
@@ -38,21 +37,12 @@ class JudgeFaqPromptTests(unittest.TestCase):
     def test_every_backend_das_prompt_includes_the_faq(self):
         from backend.agent.live_proxy import get_das_system_instruction
         from backend.gemini_engine import load_system_instruction
-        from backend import supabase_rag
 
         marker = "JUDGE / PROJECT FAQ"
         self.assertIn(marker, get_das_system_instruction("guest"))
         coach_prompt = load_system_instruction()
         self.assertIn(marker, coach_prompt)
         self.assertNotIn("{{JUDGE_FAQ}}", coach_prompt)
-        long_matches = [{"content": "placement benchmark " * 40}] * 3
-        with patch.object(supabase_rag, "semantic_search_rag", new=AsyncMock(return_value=long_matches)):
-            rag_prompt = asyncio.run(supabase_rag.build_rag_system_prompt(query="how accurate is it"))
-        self.assertIn(marker, rag_prompt)
-        self.assertIn("synthetic", rag_prompt.lower())
-        # Long RAG matches are trimmed instead of the website action tags at the end of the template.
-        self.assertIn("UPDATE_PROFILE", rag_prompt)
-        self.assertLessEqual(len(rag_prompt), (supabase_rag.MAX_SYSTEM_PROMPT_TOKENS - 100) * 4)
 
 
 if __name__ == "__main__":

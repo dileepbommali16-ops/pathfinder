@@ -3063,7 +3063,6 @@ class AudioEngine {
 export const audioEngine = new AudioEngine();
 clearAudioEngineHook = () => audioEngine.clearAudioQueue();
 audioEngineSpeakingHook = () => audioEngine.isSpeaking();
-export { AudioEngine as BrowserAudioLoop };
 
 /**
  * Unifies live WebAudio PCM output (Gemini Live / Puck TTS) into normalized 60fps vocal

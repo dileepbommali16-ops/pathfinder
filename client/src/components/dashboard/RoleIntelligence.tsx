@@ -1,7 +1,7 @@
 import { apiFetch } from "@/lib/apiClient";
 import { logDebug } from "@/lib/log";
 import React, { useState, useEffect } from "react";
-import { StudentProfileState } from "./ProfileEvaluator";
+import { StudentProfileState } from "@/types/profile";
 
 interface RoleIntelligenceProps {
   currentProfile: StudentProfileState;

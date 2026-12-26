@@ -31,4 +31,3 @@ export async function playPuckVoice(text: string): Promise<void> {
   speaker.say(text.trim());
 }
 
-export const speak = playPuckVoice;

@@ -1181,8 +1181,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     isRunningCodeRef.current = false;
     setIsRunningCode(false);
     setCompileError("");
-    compileOutputRef.current = "⏹ Execution stopped.";
-    setCompileOutput("⏹ Execution stopped.");
+    compileOutputRef.current = "Execution stopped.";
+    setCompileOutput("Execution stopped.");
   };
 
   // Backend-routed code executor (/api/compile)
@@ -1227,8 +1227,8 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (res.stopped) {
         setCompileError("");
-        compileOutputRef.current = "⏹ Execution stopped.";
-        setCompileOutput("⏹ Execution stopped.");
+        compileOutputRef.current = "Execution stopped.";
+        setCompileOutput("Execution stopped.");
         return { ok: false, stopped: true, output: "Execution stopped.", stderr: "", engine: "aborted" };
       }
 

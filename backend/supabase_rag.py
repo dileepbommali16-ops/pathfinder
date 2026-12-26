@@ -19,7 +19,6 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from backend.agent.judge_faq import build_judge_faq_prompt
 
 logger = logging.getLogger("pathfinder.supabase_rag")
 
@@ -27,11 +26,9 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "data"
 PROJECTS_PATH = DATA_DIR / "projects.json"
 PLACEMENTS_PATH = DATA_DIR / "placement_records.csv"
-DAS_SYSTEM_PROMPT_PATH = Path(__file__).resolve().parent / "agent" / "das_ai_system.txt"
 
 EMBEDDING_DIM = 384
 EMBEDDING_ALGO = "sha512-v1"
-MAX_SYSTEM_PROMPT_TOKENS = 2000
 
 _CORPUS_CACHE: List[Dict[str, Any]] = []
 
@@ -310,53 +307,6 @@ async def semantic_search_rag(
             }
         )
     return results
-
-
-async def build_rag_system_prompt(
-    query: str,
-    role: str = "owner",
-    profile: Optional[Dict[str, Any]] = None,
-    active_tab: str = "overview",
-) -> str:
-    """
-    Performs semantic search (Top 3 matches) and constructs the Gemini system prompt
-    guaranteed to be strictly < 2,000 tokens.
-    """
-    prof = profile or {}
-    branch = str(prof.get("branch") or "CSE")
-    top_matches = await semantic_search_rag(query=query, branch=branch, top_k=3)
-
-    rag_lines = []
-    for idx, m in enumerate(top_matches, start=1):
-        rag_lines.append(f"{idx}. {m.get('content', '')}")
-    rag_block = "\n".join(rag_lines) if rag_lines else "1. Pathfinder 2.0: 972 synthetic placement records & 28 blueprints active."
-
-    template = (
-        DAS_SYSTEM_PROMPT_PATH.read_text(encoding="utf-8")
-        if DAS_SYSTEM_PROMPT_PATH.exists()
-        else "You are DAS. Top 3 RAG Context:\n{rag_top_3}"
-    )
-
-    fields = {
-        "branch": branch,
-        "cgpa": prof.get("cgpa") if prof.get("cgpa") is not None else "Not provided",
-        "backlogs": prof.get("backlogs") if prof.get("backlogs") is not None else 0,
-        "coding": prof.get("coding") if prof.get("coding") is not None else "Not provided",
-        "target_role": prof.get("target_role") or "Not provided",
-        "readiness": prof.get("readiness") or "Not yet calculated",
-        "active_tab": active_tab,
-        "judge_faq": build_judge_faq_prompt(),
-    }
-
-    # Enforce strict < 2000 tokens cap (~7600 chars max). RAG matches absorb the trimming so the
-    # fixed instructions (judge FAQ, slide map, website action tags) are never cut off.
-    max_chars = (MAX_SYSTEM_PROMPT_TOKENS - 100) * 4
-    rag_budget = max(0, max_chars - len(template.format(rag_top_3="", **fields)))
-    prompt = template.format(rag_top_3=rag_block[:rag_budget], **fields)
-    if len(prompt) > max_chars:
-        prompt = prompt[:max_chars]
-
-    return prompt
 
 
 async def seed_supabase_knowledge_table() -> Dict[str, Any]:
