@@ -155,25 +155,29 @@ def extract_requested_slides(text: str) -> list[str]:
         if 1 <= n <= 6 and n not in picked:
             picked.append(n)
 
+    # Collect every match first, then apply them in the order the user said them.
+    found: list[tuple[int, int, list[int]]] = []
+
     for m in re.finditer(
         r"\bslides?\s*(?:number\s*)?(?:#\s*)?([1-6])\s*(?:to|-|–|through)\s*(?:slide\s*)?([1-6])\b",
         norm_nums,
     ):
         start, end = int(m.group(1)), int(m.group(2))
         step = 1 if start <= end else -1
-        for n in range(start, end + step, step):
-            _add_num(n)
+        found.append((m.start(), 0, list(range(start, end + step, step))))
 
     for m in re.finditer(
-        r"\bslides?\s*(?:number\s*)?(?:#\s*)?([1-6](?:\s*(?:,|and|&|\+|slide|slides)\s*(?:number\s*)?(?:#\s*)?[1-6])*)",
+        r"\bslides?\s*(?:number\s*)?(?:#\s*)?([1-6]\b(?:\s*(?:,|and|&|\+|slide|slides)\s*(?:number\s*)?(?:#\s*)?[1-6]\b)*)",
         norm_nums,
     ):
-        for digit in re.findall(r"[1-6]", m.group(1)):
-            _add_num(int(digit))
+        found.append((m.start(), 1, [int(d) for d in re.findall(r"[1-6]", m.group(1))]))
 
     for m in re.finditer(r"\b([1-6](?:\s*(?:,|and|&|\+)\s*[1-6])*)\s+slides?\b", norm_nums):
-        for digit in re.findall(r"[1-6]", m.group(1)):
-            _add_num(int(digit))
+        found.append((m.start(), 1, [int(d) for d in re.findall(r"[1-6]", m.group(1))]))
+
+    for _, _, numbers in sorted(found, key=lambda item: item[:2]):
+        for n in numbers:
+            _add_num(n)
 
     return [SLIDE_NUMBER_MAP[n] for n in picked]
 
