@@ -97,6 +97,15 @@ def _extract_remembered_guest_name(
 
 
 VERIFIED_OWNER_CTX_KEY = "__server_verified_owner"
+MADAM_ALIASES = ("madam", "mam", "ma'am")
+
+
+def title_from_hint(raw: str) -> str:
+    """Maps a role or honorific hint to "Madam", "Sir" or "" when it names neither."""
+    value = (raw or "").strip().lower()
+    if value in MADAM_ALIASES:
+        return "Madam"
+    return "Sir" if value == "sir" else ""
 
 
 def _resolve_verified_honorific(
@@ -123,16 +132,11 @@ def _resolve_verified_honorific(
         return "Boss"
 
     raw_hon = str(ctx.get("honorific") or "").strip().lower()
+    title = "Madam" if raw_hon == "female" else title_from_hint(raw_hon)
     if user_email and _is_guest_identity(user_email, user_name):
         return "Guest"
     if not user_email:
-        if raw_hon in ("madam", "mam", "ma'am", "female"):
-            return "Madam"
-        if raw_hon == "sir":
-            return "Sir"
-        return "Guest"
+        return title or "Guest"
     if raw_hon == "guest":
         return "Guest"
-    if raw_hon in ("madam", "mam", "ma'am", "female"):
-        return "Madam"
-    return "Sir"
+    return title or "Sir"

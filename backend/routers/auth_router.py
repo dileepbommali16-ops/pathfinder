@@ -34,10 +34,6 @@ from backend.oauth import (
 from backend.data_service import get_placement_df
 from backend.database import CREDENTIALS_USER_PREFIX
 from backend.logging_config import logger
-import logging
-
-logger = logging.getLogger(__name__)
-
 auth_router = APIRouter(tags=["Authentication & Sessions"])
 
 

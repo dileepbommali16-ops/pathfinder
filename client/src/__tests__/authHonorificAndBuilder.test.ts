@@ -461,8 +461,6 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
       .map((name) => fs.readFileSync(path.join(repoRoot, "backend/agent", name), "utf-8"))
       .join("\n");
     const edgeChatSrc = fs.readFileSync(path.join(repoRoot, "api/edge-chat.js"), "utf-8");
-    expect(geminiLiveSrc).toContain(SYNTHETIC_PHRASE);
-    expect(geminiLiveSrc).toContain("I am DAS, a Gemini Live voice mentor");
     expect(geminiLiveSrc).not.toContain("972 verified");
     expect(liveProxySrc).toContain("DATASET TRANSPARENCY RULE");
     expect(liveProxySrc).toContain("I am DAS, a Gemini Live voice mentor");

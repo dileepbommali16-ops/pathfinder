@@ -293,6 +293,13 @@ export function isFemaleAccount(email?: string, username?: string): boolean {
   return /\b(ms|mrs|miss|smt|kumari|madam|mam|ma'am|female)\b/.test(text);
 }
 
+/** Maps a title hint to "Madam" or "Sir", or "" when it names neither. */
+function titleFromHint(raw?: string): "Madam" | "Sir" | "" {
+  const value = (raw || "").toLowerCase().trim();
+  if (value === "madam" || value === "mam" || value === "ma'am") return "Madam";
+  return value === "sir" ? "Sir" : "";
+}
+
 export function inferHonorific(
   email?: string,
   username?: string,
@@ -300,12 +307,7 @@ export function inferHonorific(
 ): HonorificTitle {
   if (isOwnerAccount(email, username)) return "Boss";
   if (isGuestAccount(email, username)) return "Guest";
-  if (explicitPref) {
-    const norm = explicitPref.toLowerCase().trim();
-    if (norm === "madam" || norm === "mam" || norm === "ma'am") return "Madam";
-    if (norm === "sir") return "Sir";
-  }
-  const chosen = getSignInHonorific();
+  const chosen = titleFromHint(explicitPref) || getSignInHonorific();
   if (chosen) return chosen;
   if (isFemaleAccount(email, username)) return "Madam";
   return "Sir";
@@ -314,9 +316,9 @@ export function inferHonorific(
 export function toHonorificKey(title: HonorificTitle | string): HonorificKey {
   const lower = (title || "").toLowerCase().trim();
   if (lower === "boss") return "boss";
-  if (lower === "madam" || lower === "mam" || lower === "ma'am") return "madam";
-  if (lower === "sir") return "sir";
-  return "guest";
+  const hinted = titleFromHint(lower);
+  if (hinted === "Madam") return "madam";
+  return hinted === "Sir" ? "sir" : "guest";
 }
 
 export function getUserRole(email?: string, username?: string): HonorificTitle {

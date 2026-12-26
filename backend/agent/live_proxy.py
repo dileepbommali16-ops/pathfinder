@@ -11,6 +11,7 @@ from starlette.websockets import WebSocketState
 from google import genai
 from google.genai import types
 
+from backend.identity import title_from_hint
 from backend.agent.puck_voice import (
     LIVE_MODEL,
     LIVE_MODEL_CANDIDATES,
@@ -323,11 +324,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             rl = (r_str or "guest").lower().strip()
             if rl == "boss":
                 return "Boss"
-            if rl in ("madam", "mam", "ma'am"):
-                return "Madam"
-            if rl == "sir":
-                return "Sir"
-            return guest_name or "Guest"
+            return title_from_hint(rl) or guest_name or "Guest"
 
         def _maybe_learn_guest_name(user_txt: str, awaiting_prompt: bool = False) -> str:
             nonlocal guest_name, config
