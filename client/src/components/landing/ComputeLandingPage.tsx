@@ -1,9 +1,8 @@
+import { pingBackend } from "@/lib/pingBackend";
 import { logDebug } from "@/lib/log";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
-import { apiFetch } from "@/lib/apiClient";
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { API_BASE } from "@/lib/apiClient";
 import { PathfinderLogo } from "@/components/common/PathfinderLogo";
 import {
   AnimatedMetric,
@@ -100,10 +99,10 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
     const pingAt =
       typeof window !== "undefined" ? Number(window.__PF_LANDING_HEALTH_PING_AT__ || 0) : 0;
     if (!pingAt || Date.now() - pingAt > 10000) {
-      apiFetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch((err) => { logDebug("ComputeLandingPage", err); });
+      pingBackend("ComputeLandingPage");
     }
     const followUpId = window.setTimeout(() => {
-      apiFetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch((err) => { logDebug("ComputeLandingPage", err); });
+      pingBackend("ComputeLandingPage");
     }, 25000);
     return () => window.clearTimeout(followUpId);
   }, []);

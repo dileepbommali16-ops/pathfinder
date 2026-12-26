@@ -1,3 +1,4 @@
+import { pingBackend } from "@/lib/pingBackend";
 import { FALLBACK_LIVE_MODEL, PRIMARY_LIVE_MODEL } from "./liveModels";
 import { logDebug } from "@/lib/log";
 import { apiFetch } from "@/lib/apiClient";
@@ -760,7 +761,7 @@ class DasAgentSocket {
       if (mySeq !== this.connSeq || this.manualClose) return;
       if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
         if (typeof fetch !== "undefined") {
-          apiFetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch((err) => { logDebug("agentSocket", err); });
+          pingBackend("agentSocket");
         }
         this.forceReconnectNow();
       }

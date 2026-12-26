@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/apiClient";
+import { pingBackend } from "@/lib/pingBackend";
 import React, { useState, useRef, useEffect, startTransition } from "react";
 import {
   Bot,
@@ -26,7 +26,6 @@ import {
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { StudentProfileState } from "@/types/profile";
-import { API_BASE } from "@/lib/apiClient";
 import { logDebug } from "@/lib/log";
 
 import { speaker } from "@/agent/audioIO";
@@ -428,7 +427,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
   // Keep-alive ping to /api/health every 4 minutes to keep Render alive
   useEffect(() => {
     const interval = setInterval(() => {
-      apiFetch(`${API_BASE}/api/health`).catch((err) => { logDebug("AICoachConsole", err); });
+      pingBackend("AICoachConsole");
     }, 4 * 60 * 1000);
     return () => clearInterval(interval);
   }, []);
@@ -615,7 +614,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     setVoiceError(null);
 
     // Warm backend
-    apiFetch(`${API_BASE}/api/health`).catch((err) => { logDebug("AICoachConsole", err); });
+    pingBackend("AICoachConsole");
 
     // Feed user message immediately to the console (Unified Gemini 3.8 Live Puck handles both text + 24kHz voice)
     setActiveProvider("Gemini 3.8 Live Puck Native Audio");
@@ -657,7 +656,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     userTurnedListeningOnRef.current = true;
 
     try {
-      apiFetch(`${API_BASE}/api/health`).catch((err) => { logDebug("AICoachConsole", err); });
+      pingBackend("AICoachConsole");
 
       const recognition = new SpeechRecognition();
       recognition.continuous = true;

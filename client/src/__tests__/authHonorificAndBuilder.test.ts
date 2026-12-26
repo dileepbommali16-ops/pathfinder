@@ -457,7 +457,9 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     const careerAgentSrc = fs.readFileSync(path.join(srcRoot, "lib/careerAgent.js"), "utf-8");
     const complianceSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/ComplianceModals.tsx"), "utf-8");
     const repoRoot = path.resolve(srcRoot, "../..");
-    const liveProxySrc = fs.readFileSync(path.join(repoRoot, "backend/agent/live_proxy.py"), "utf-8");
+    const liveProxySrc = ["live_proxy.py", "live_instructions.py"]
+      .map((name) => fs.readFileSync(path.join(repoRoot, "backend/agent", name), "utf-8"))
+      .join("\n");
     const edgeChatSrc = fs.readFileSync(path.join(repoRoot, "api/edge-chat.js"), "utf-8");
     expect(geminiLiveSrc).toContain(SYNTHETIC_PHRASE);
     expect(geminiLiveSrc).toContain("I am DAS, a Gemini Live voice mentor");

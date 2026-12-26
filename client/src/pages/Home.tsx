@@ -1,3 +1,4 @@
+import { pingBackend } from "@/lib/pingBackend";
 import { logDebug } from "@/lib/log";
 import { apiFetch } from "@/lib/apiClient";
 import React, { useState, useEffect, useRef, useCallback } from "react";
@@ -1172,7 +1173,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
       .catch(() => setIsServerWakingUp(true));
 
     const keepAlive = setInterval(() => {
-      apiFetch(`${API_BASE}/api/health`, { cache: "no-store" }).catch((err) => { logDebug("Home", err); });
+      pingBackend("Home");
     }, 4 * 60 * 1000);
 
     const handleBackendStatus = (ev: Event) => {
