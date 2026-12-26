@@ -1,3 +1,4 @@
+import { PRIMARY_LIVE_MODEL } from "./liveModels";
 import { logDebug } from "@/lib/log";
 import { apiFetch } from "@/lib/apiClient";
 import { getToken } from "@/lib/apiClient";
@@ -42,7 +43,7 @@ const rawLive = ENV.VITE_GEMINI_LIVE_MODEL?.trim() || "";
 const LIVE_MODEL =
   rawLive && !rawLive.includes("2.0-flash-exp")
     ? rawLive
-    : "gemini-4-live";
+    : PRIMARY_LIVE_MODEL;
 
 type MicUi = "off" | "connecting" | "listening" | "speaking" | "thinking";
 

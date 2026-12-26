@@ -1,3 +1,4 @@
+import { FALLBACK_LIVE_MODEL, PRIMARY_LIVE_MODEL } from "./_models.js";
 import {
   createEdgeRateLimiter,
   createGeminiKeyPool,
@@ -185,7 +186,7 @@ export async function POST(request) {
     // Strictly GA Gemini 3.8 Puck TTS models with Live WebSocket (gemini-4-live / 3.8-live) fallback
     // so Free Tier 10/day unary quota never leaves spoken replies silent.
     const ttsModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
-    const liveTtsModels = ["gemini-4-live", "gemini-3.8-live"];
+    const liveTtsModels = [PRIMARY_LIVE_MODEL, FALLBACK_LIVE_MODEL];
     const CALM_PUCK_STYLE =
       "warm, calm, clear, unhurried natural male conversational pace, steady and friendly";
 

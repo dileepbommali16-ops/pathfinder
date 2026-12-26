@@ -200,8 +200,13 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     const edgeTtsSrc = fs.readFileSync(path.join(repoRoot, "api/edge-tts.js"), "utf-8");
 
     expect(pkgJson.dependencies["@google/genai"]).toBeUndefined();
-    expect(socketSrc).toContain('"models/gemini-4-live"');
-    expect(socketSrc).toContain('"models/gemini-3.8-live"');
+    const clientModels = fs.readFileSync(path.join(srcRoot, "agent/liveModels.ts"), "utf-8");
+    const edgeModels = fs.readFileSync(path.join(repoRoot, "api/_models.js"), "utf-8");
+    for (const models of [clientModels, edgeModels]) {
+      expect(models).toContain('PRIMARY_LIVE_MODEL = "gemini-4-live"');
+      expect(models).toContain('FALLBACK_LIVE_MODEL = "gemini-3.8-live"');
+    }
+    expect(socketSrc).toContain("models/${FALLBACK_LIVE_MODEL}");
     expect(socketSrc).toContain('voiceName: "Puck"');
     expect(socketSrc).toContain("sendFallbackAudioEndIfNeeded");
 
@@ -211,15 +216,14 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     expect(geminiLiveSrc).not.toContain("doConnect");
     expect(geminiLiveSrc).not.toContain("textClient");
     expect(geminiLiveSrc).toContain("/api/edge-chat");
-    expect(geminiLiveSrc).toContain("gemini-4-live");
+    expect(geminiLiveSrc).toContain("PRIMARY_LIVE_MODEL");
     expect(geminiLiveSrc).not.toMatch(/sendRealtimeInput\(\{\s*media:/);
 
     expect(layoutSrc).toContain("sendFallbackAudioEndIfNeeded()");
-    expect(tokenSrc).toContain('"models/gemini-4-live"');
-    expect(tokenSrc).toContain('"models/gemini-3.8-live"');
+    expect(tokenSrc).toContain("models/${PRIMARY_LIVE_MODEL}");
+    expect(tokenSrc).toContain("models/${FALLBACK_LIVE_MODEL}");
     expect(edgeTtsSrc).toContain("synthesizeViaLiveWs");
-    expect(edgeTtsSrc).toContain('"gemini-4-live"');
-    expect(edgeTtsSrc).toContain('"gemini-3.8-live"');
+    expect(edgeTtsSrc).toContain("[PRIMARY_LIVE_MODEL, FALLBACK_LIVE_MODEL]");
   });
 
   it("uses edge-tts Wave 1 Live WebSocket Puck primary (not unary voice) so Turn 1 matches Turn 2+", async () => {

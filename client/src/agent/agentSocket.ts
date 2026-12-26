@@ -1,3 +1,4 @@
+import { FALLBACK_LIVE_MODEL, PRIMARY_LIVE_MODEL } from "./liveModels";
 import { logDebug } from "@/lib/log";
 import { apiFetch } from "@/lib/apiClient";
 import { audioEngine } from "./audioIO";
@@ -33,7 +34,7 @@ const RENDER_WS_URL =
   import.meta.env.VITE_WS_URL ||
   "wss://pathfinder-backend-sg.onrender.com/agent/ws";
 
-const DEFAULT_DIRECT_LIVE_MODELS = ["models/gemini-4-live", "models/gemini-3.8-live"];
+const DEFAULT_DIRECT_LIVE_MODELS = [`models/${PRIMARY_LIVE_MODEL}`, `models/${FALLBACK_LIVE_MODEL}`];
 const DEFAULT_RENDER_WS_URL = "wss://pathfinder-backend-sg.onrender.com/agent/ws";
 const DEFAULT_DIRECT_LIVE_WS_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
@@ -710,7 +711,7 @@ class DasAgentSocket {
               const connectModelList = this.getDirectLiveModelCandidates();
               const selectedModel =
                 connectModelList[this.directLiveModelIndex % Math.max(1, connectModelList.length)] ||
-                "models/gemini-4-live";
+                `models/${PRIMARY_LIVE_MODEL}`;
               this.activeDirectLiveAttempt = { seq: mySeq, model: selectedModel };
               const directWs = new WebSocket(`${wsBase}?access_token=${encodeURIComponent(tok)}`);
               this.ws = directWs;
@@ -929,7 +930,7 @@ CORE AUTONOMOUS CAPABILITIES:
       const validModel =
         capturedModel ||
         modelList[this.directLiveModelIndex % modelList.length] ||
-        "models/gemini-4-live";
+        `models/${PRIMARY_LIVE_MODEL}`;
       this.activeDirectLiveAttempt = { seq: mySeq, model: validModel };
 
       const setupPayload = {
