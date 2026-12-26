@@ -134,11 +134,17 @@ function dedupeRepeatedSentences(text) {
 
 export async function POST(request) {
   try {
-    const { error } = await guardRequest(request, {
+    const { error, sess } = await guardRequest(request, {
       requireAuth: true,
       authenticatedLimit: 20,
     });
     if (error) return error;
+    if (sess.provider === "credentials") {
+      return Response.json(
+        { status: "forbidden", detail: "Sign in with Google or GitHub to use voice." },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     const body = await request.json().catch(() => ({}));
     const rawText = String(body?.text || "").trim().slice(0, 1500);
     const spokenPrep = rawText
