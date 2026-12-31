@@ -259,7 +259,15 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     }
 
     (globalThis as any).WebSocket = FakeServerWs;
-    const fetchSpy = vi.fn().mockResolvedValue(new Response("rate limited", { status: 429 }));
+    const prevRedisUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const prevRedisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    process.env.UPSTASH_REDIS_REST_URL = "https://redis.test";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
+    const fetchSpy = vi.fn().mockImplementation(async (url: string) =>
+      String(url).startsWith("https://redis.test/")
+        ? Response.json([{ result: 1 }, { result: 1 }, { result: 60 }])
+        : new Response("rate limited", { status: 429 })
+    );
     globalThis.fetch = fetchSpy as any;
 
     const prevJwtSecret = process.env.JWT_SECRET;
@@ -312,6 +320,10 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
         body: JSON.stringify({ text: "Hi Boss! What can I do for you?" }),
       });
       const resp = await edgeTts.POST(req);
+      if (prevRedisUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = prevRedisUrl;
+      if (prevRedisToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      else process.env.UPSTASH_REDIS_REST_TOKEN = prevRedisToken;
       const data = await resp.json();
       expect(resp.status).toBe(200);
       expect(data.status).toBe("ok");
@@ -319,8 +331,12 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       expect(data.pcm_base64).toBeTruthy();
       expect(data.sample_rate).toBe(24000);
       // Wave 1 must synthesize via Live WebSocket Puck WITHOUT calling unary fetch first
-      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(fetchSpy.mock.calls.every(([url]) => String(url).startsWith("https://redis.test/"))).toBe(true);
     } finally {
+      if (prevRedisUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = prevRedisUrl;
+      if (prevRedisToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      else process.env.UPSTASH_REDIS_REST_TOKEN = prevRedisToken;
       if (prevJwtSecret === undefined) delete process.env.JWT_SECRET;
       else process.env.JWT_SECRET = prevJwtSecret;
       (globalThis as any).WebSocket = originalWs;
