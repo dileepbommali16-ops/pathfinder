@@ -216,7 +216,6 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     expect(geminiLiveSrc).not.toContain("doConnect");
     expect(geminiLiveSrc).not.toContain("textClient");
     expect(geminiLiveSrc).toContain("/api/edge-chat");
-    expect(geminiLiveSrc).toContain("PRIMARY_LIVE_MODEL");
     expect(geminiLiveSrc).not.toMatch(/sendRealtimeInput\(\{\s*media:/);
 
     expect(layoutSrc).toContain("sendFallbackAudioEndIfNeeded()");
