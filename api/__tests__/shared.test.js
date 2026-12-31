@@ -143,3 +143,22 @@ describe("distributed rate limiter failure handling", () => {
     expect((await check(req, {})).error.status).toBe(429);
   });
 });
+
+describe("edge endpoint authorization", () => {
+  for (const endpoint of ["edge-chat", "edge-tts", "edge-live-token"]) {
+    it(`rejects missing and tampered sessions for ${endpoint}`, async () => {
+      const { POST } = await import(`../${endpoint}.js`);
+      const headers = { origin: "https://pathfinderdas.me", "content-type": "application/json" };
+      for (const authorization of [undefined, "Bearer pf1.invalid.invalid"]) {
+        const req = new Request(`https://pathfinderdas.me/api/${endpoint}`, {
+          method: "POST", headers: { ...headers, ...(authorization ? { authorization } : {}) }, body: "{}",
+        });
+        expect((await POST(req)).status).toBe(401);
+      }
+      const cross = new Request(`https://pathfinderdas.me/api/${endpoint}`, {
+        method: "POST", headers: { ...headers, origin: "https://evil.example" }, body: "{}",
+      });
+      expect((await POST(cross)).status).toBe(403);
+    });
+  }
+});
