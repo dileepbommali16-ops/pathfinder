@@ -33,6 +33,24 @@ class TestPhase1SecurityHardening(unittest.TestCase):
         init_database()
         cls.client = TestClient(app)
 
+    def test_cross_user_profile_read_write_denied(self):
+        from backend.routers.auth_router import get_current_user
+        from backend.models import UserSession
+        user = UserSession(user_id="usr_security_a", username="A", email="a@example.com",
+                           role="student", auth_provider="credentials", is_authenticated=True)
+        app.dependency_overrides[get_current_user] = lambda: user
+        try:
+            with patch("backend.routers.profile_router.get_user_profile_by_id") as read:
+                self.assertEqual(self.client.get("/api/profile/usr_security_b").status_code, 403)
+                self.assertEqual(self.client.get("/api/profile", params={"user_id": "usr_security_b"}).status_code, 403)
+                read.assert_not_called()
+            with patch("backend.routers.profile_router.save_user_profile") as write:
+                resp = self.client.post("/api/profile", json={"user_id": "usr_security_b", "full_name": "B"})
+                self.assertEqual(resp.status_code, 403)
+                write.assert_not_called()
+        finally:
+            app.dependency_overrides.pop(get_current_user, None)
+
     def test_1_2_owner_exact_match_and_spoof_rejection(self):
         with patch.dict(
             os.environ,
