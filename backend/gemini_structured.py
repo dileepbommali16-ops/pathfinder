@@ -7,6 +7,8 @@ import base64
 import json
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Any, Dict, List, Optional, Type
 
 from pydantic import BaseModel
@@ -17,6 +19,19 @@ from backend.models import CohortInsight, ResumeFeedback, Roadmap
 def _engine():
     from backend import gemini_engine
     return gemini_engine
+
+
+_SDK_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="gemini-sdk")
+
+
+def _generate_within(client: Any, deadline: float, **kwargs: Any) -> Any:
+    """SDK generate_content that stops waiting when the request budget runs out."""
+    future = _SDK_POOL.submit(client.models.generate_content, **kwargs)
+    try:
+        return future.result(timeout=max(0.0, deadline - time.perf_counter()))
+    except FutureTimeout:
+        future.cancel()
+        raise TimeoutError("SDK request timeout: budget exhausted") from None
 
 
 def local_structured_fallback(schema: Type[BaseModel]) -> BaseModel:
@@ -210,7 +225,9 @@ def generate_structured_ai(prompt: str, schema: Type[BaseModel], pdf_bytes: Opti
             if time.perf_counter() >= t_deadline:
                 break
             try:
-                response = client.models.generate_content(
+                response = _generate_within(
+                    client,
+                    t_deadline,
                     model=model,
                     contents=contents,
                     config=ge._build_sdk_gen_config(
@@ -350,7 +367,9 @@ def generate_strict_json_evaluation(
                 last_error = f"{last_error}; strict evaluation deadline reached"
                 break
             try:
-                response = client.models.generate_content(
+                response = _generate_within(
+                    client,
+                    t_deadline,
                     model=model,
                     contents=sdk_contents,
                     config=ge._build_sdk_gen_config(
