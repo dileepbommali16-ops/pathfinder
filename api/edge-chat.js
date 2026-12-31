@@ -223,7 +223,7 @@ async function liveAccuracy() {
 export async function POST(request) {
   try {
     const { error, sess: verifiedSession } = await guardRequest(request, {
-      requireAuth: false,
+      requireAuth: true,
       authenticatedLimit: 30,
       guestLimit: 8,
       guestDailyLimit: 40,
