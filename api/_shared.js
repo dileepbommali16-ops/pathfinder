@@ -260,7 +260,6 @@ export function isSameOriginRequest(request) {
 
 
 const _SAFE_NAME_RX = /^[A-Za-z][A-Za-z .'\-]{0,39}$/;
-let _warnedUpstashFallback = false;
 
 /**
  * Sanitizes a user-supplied display name so prompt injection payloads are rejected.
@@ -380,7 +379,7 @@ async function upstashIncrementWindow(key, windowSec) {
   let url = (process.env.UPSTASH_REDIS_REST_URL || "").trim();
   while (url.endsWith("/")) url = url.slice(0, -1);
   const token = (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
-  if (!url || !token) return null;
+  if (!url || !token) throw new Error("Upstash credentials missing");
 
   const resp = await fetch(`${url}/pipeline`, {
     method: "POST",
@@ -394,15 +393,18 @@ async function upstashIncrementWindow(key, windowSec) {
       ["TTL", key],
     ]),
   });
-  if (!resp.ok) return null;
+  if (!resp.ok) throw new Error("Upstash request failed");
   const data = await resp.json();
-  const count = Number(data?.[0]?.result ?? 0);
-  const ttl = Number(data?.[2]?.result ?? windowSec);
+  if (!Array.isArray(data) || data.length !== 3 || data.some((item) => !item || item.error || !Number.isInteger(item.result))) {
+    throw new Error("Invalid Upstash response");
+  }
+  const count = data[0].result;
+  const ttl = data[2].result;
   return { count, retryAfter: Math.max(1, ttl > 0 ? ttl : windowSec) };
 }
 
 /**
- * Durable Upstash Redis rate limiter with automatic in-memory fallback + global daily cap.
+ * Durable Upstash Redis rate limiter with fail-closed behavior + global daily cap.
  */
 export function createEdgeRateLimiter({
   endpoint,
@@ -410,52 +412,9 @@ export function createEdgeRateLimiter({
   rateLimitDetail = "Too many requests. Please slow down.",
   defaultDailyCap = 3000,
 }) {
-  const localBuckets = new Map();
-
-  const checkLocal = (bucketKey, limit, winSec) => {
-    const now = Date.now();
-    const winMs = winSec * 1000;
-    if (localBuckets.size > 5000) {
-      for (const [k, b] of localBuckets) {
-        if (b.reset <= now) localBuckets.delete(k);
-      }
-    }
-    const existing = localBuckets.get(bucketKey);
-    if (!existing || existing.reset <= now) {
-      localBuckets.set(bucketKey, { count: 1, reset: now + winMs });
-      return { allowed: true, retryAfter: winSec };
-    }
-    existing.count += 1;
-    if (existing.count > limit) {
-      return {
-        allowed: false,
-        retryAfter: Math.max(1, Math.ceil((existing.reset - now) / 1000)),
-      };
-    }
-    return { allowed: true, retryAfter: winSec };
-  };
-
   const hitCounter = async (redisKey, limit, winSec) => {
-    const hasUpstash = Boolean(
-      (process.env.UPSTASH_REDIS_REST_URL || "").trim() &&
-        (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim()
-    );
-    if (hasUpstash) {
-      try {
-        const res = await upstashIncrementWindow(redisKey, winSec);
-        if (res) {
-          return { allowed: res.count <= limit, retryAfter: res.retryAfter };
-        }
-      } catch (err) {
-        console.warn(`[edge-ratelimit:${endpoint}] Upstash fallback:`, err?.message || err);
-      }
-    } else if (!_warnedUpstashFallback) {
-      _warnedUpstashFallback = true;
-      console.warn(
-        "[edge-ratelimit] UPSTASH_REDIS_REST_URL not configured; falling back to per-instance in-memory rate limits."
-      );
-    }
-    return checkLocal(redisKey, limit, winSec);
+    const res = await upstashIncrementWindow(redisKey, winSec);
+    return { allowed: res.count <= limit, retryAfter: res.retryAfter };
   };
 
   return async (
@@ -497,61 +456,70 @@ export function createEdgeRateLimiter({
       1,
       Number(process.env.EDGE_DAILY_CAP || defaultDailyCap) || defaultDailyCap
     );
-    const globalRes = await hitCounter(`pf:daily:${endpoint}:${dayKey}`, dailyCap, 86400);
-    if (!globalRes.allowed) {
-      return {
-        error: Response.json(
-          { status: "rate_limited", detail: "Daily edge capacity reached. Please try again tomorrow." },
-          {
-            status: 429,
-            headers: { "Cache-Control": "no-store", "Retry-After": String(globalRes.retryAfter) },
-          }
-        ),
-      };
-    }
-
-    const ip = getEdgeClientIp(request);
-    const actorKey = sess ? `uid:${sess.uid}` : `ip:${ip}`;
-    const limit = sess ? authenticatedLimit : guestLimit;
-    const windowRes = await hitCounter(`pf:rl:${endpoint}:${actorKey}`, limit, windowSec);
-    if (!windowRes.allowed) {
-      return {
-        error: Response.json(
-          { status: "rate_limited", detail: rateLimitDetail },
-          {
-            status: 429,
-            headers: { "Cache-Control": "no-store", "Retry-After": String(windowRes.retryAfter) },
-          }
-        ),
-      };
-    }
-
-    if (!sess && guestDailyLimit > 0) {
-      const guestCap = Math.max(
-        1,
-        Number(process.env.EDGE_GUEST_DAILY_CAP || guestDailyLimit) || guestDailyLimit
-      );
-      const guestDailyRes = await hitCounter(`pf:gday:${endpoint}:${ip}:${dayKey}`, guestCap, 86400);
-      if (!guestDailyRes.allowed) {
+    try {
+      const globalRes = await hitCounter(`pf:daily:${endpoint}:${dayKey}`, dailyCap, 86400);
+      if (!globalRes.allowed) {
         return {
           error: Response.json(
-            {
-              status: "rate_limited",
-              detail: "Guest daily chat limit reached. Sign in to continue.",
-            },
+            { status: "rate_limited", detail: "Daily edge capacity reached. Please try again tomorrow." },
             {
               status: 429,
-              headers: {
-                "Cache-Control": "no-store",
-                "Retry-After": String(guestDailyRes.retryAfter),
-              },
+              headers: { "Cache-Control": "no-store", "Retry-After": String(globalRes.retryAfter) },
             }
           ),
         };
       }
-    }
 
-    return { sess };
+      const ip = getEdgeClientIp(request);
+      const actorKey = sess ? `uid:${sess.uid}` : `ip:${ip}`;
+      const limit = sess ? authenticatedLimit : guestLimit;
+      const windowRes = await hitCounter(`pf:rl:${endpoint}:${actorKey}`, limit, windowSec);
+      if (!windowRes.allowed) {
+        return {
+          error: Response.json(
+            { status: "rate_limited", detail: rateLimitDetail },
+            {
+              status: 429,
+              headers: { "Cache-Control": "no-store", "Retry-After": String(windowRes.retryAfter) },
+            }
+          ),
+        };
+      }
+
+      if (!sess && guestDailyLimit > 0) {
+        const guestCap = Math.max(
+          1,
+          Number(process.env.EDGE_GUEST_DAILY_CAP || guestDailyLimit) || guestDailyLimit
+        );
+        const guestDailyRes = await hitCounter(`pf:gday:${endpoint}:${ip}:${dayKey}`, guestCap, 86400);
+        if (!guestDailyRes.allowed) {
+          return {
+            error: Response.json(
+              {
+                status: "rate_limited",
+                detail: "Guest daily chat limit reached. Sign in to continue.",
+              },
+              {
+                status: 429,
+                headers: {
+                  "Cache-Control": "no-store",
+                  "Retry-After": String(guestDailyRes.retryAfter),
+                },
+              }
+            ),
+          };
+        }
+      }
+
+      return { sess };
+    } catch {
+      return {
+        error: Response.json(
+          { status: "unavailable", detail: "Rate limit service unavailable. Please retry." },
+          { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "5" } }
+        ),
+      };
+    }
   };
 }
 
