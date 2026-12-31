@@ -1,4 +1,6 @@
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+// The CSP blocks the <style> tag sonner injects at runtime, so bundle its stylesheet.
+import "sonner/dist/styles.css";
 
 const Toaster = ({ ...props }: ToasterProps) => {
   return (

@@ -12,9 +12,9 @@ PLATFORM_ARCHITECTURE = {
     "database": "Persistent SQLite in WAL mode (data/pathfinder_production.db) with automatic JSON migrations",
     "ai_engine": "Google Gemini API (gemini-live-1 locked to male Puck voice for real-time audio/tools, plus gemini-3.1-flash-lite and gemini-3.8-flash REST fallbacks) with multi-turn history & repeat protection",
     "ml_engine": "Hybrid score: RandomForestClassifier (120 estimators, 5 numeric features: cgpa, backlogs, internships, communication_score, coding_score; cross-validated score on the 972-record synthetic placement dataset — 35% weight) blended with an evidence rubric (65% weight: projects, skills, GitHub, LeetCode, certifications, ATS, 10th/12th %, target role)",
-    "authentication": "Google OAuth 2.0, GitHub OAuth 2.0 with cryptographic state validation, signed JWT sessions, and guest instant access",
+    "authentication": "Google OAuth 2.0, GitHub OAuth 2.0 with cryptographic state validation, signed HMAC session tokens, and guest instant access",
     "hosting": "Vercel (Frontend Client) + Render (Backend API Web Service)",
-    "security": "Sliding-window rate limiter (60 req/min), daily token budget manager (200 req/day), HTML/JS XSS sanitization, SameSite secure cookies"
+    "security": "Sliding-window rate limits, per-user daily AI budget, HTML/JS XSS sanitization, signed Bearer session tokens"
 }
 
 TABS_KNOWLEDGE: Dict[str, Dict[str, Any]] = {
@@ -184,13 +184,13 @@ TABS_KNOWLEDGE: Dict[str, Dict[str, Any]] = {
             "CSV Export: Download historical assessment snapshots.",
             "Reset / Demo Mode: Load realistic sample profiles or reset local draft."
         ],
-        "data_sources": "Persistent SQLite database (`data/pathfinder_production.db`) linked to authenticated JWT or browser session ID.",
+        "data_sources": "Persistent SQLite database (`data/pathfinder_production.db`) linked to a signed session token or browser session ID.",
         "how_to_use": "Keep your CGPA, backlogs, and completed internships up to date. Every change dynamically recalculates your placement readiness probability across the platform.",
         "limitations": "Data entered by the user is used for assessment modeling; accuracy of predictions depends on honest input values."
     },
     "login": {
         "title": "Signature Lamp Login & Authentication",
-        "purpose": "Interactive ambient login experience featuring physical cord-drag lamp physics, floating fireflies, and secure OAuth 2.0 / JWT session handling.",
+        "purpose": "Interactive ambient login experience featuring physical cord-drag lamp physics, floating fireflies, and secure OAuth 2.0 / signed session-token handling.",
         "widgets": [
             "Interactive Hanging Lamp: Drag the cord downward to toggle the ambient room glow and light switch.",
             "Floating Ambient Fireflies: Animated canvas particle system with smooth physics.",

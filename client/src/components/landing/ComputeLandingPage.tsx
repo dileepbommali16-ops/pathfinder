@@ -37,7 +37,7 @@ const SLIDE_PREVIEWS: Record<
     points: [
       "Instant job-description keyword parser against your skill ledger",
       "Structured Google X-Y-Z resume templates & 1-page ATS PDF export",
-      "Strict hiring-manager rubric scoring with zero score inflation",
+      "Strict hiring-manager rubric-based scoring",
     ],
   },
   interview: {

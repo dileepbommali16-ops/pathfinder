@@ -411,6 +411,19 @@ def get_cohort_analytics_data(
     return result_payload
 
 
+def _column_mean(frame: pd.DataFrame, column: str) -> Optional[float]:
+    """Mean of a column rounded to 2 places, or None when there are no rows."""
+    if frame.empty:
+        return None
+    return round(float(frame[column].mean()), 2)
+
+
+def _optional_number(arguments: Dict[str, Any], key: str, cast: type) -> Optional[float]:
+    """Numeric tool argument, or None when the caller did not supply it."""
+    value = arguments.get(key)
+    return None if value is None else cast(value)
+
+
 def get_branch_deep_analytics(year: Optional[int] = 2026) -> Dict[str, Any]:
     """Generates branch-by-branch comparative analytics and curriculum requirements."""
     year_val = int(year or 2026)
@@ -427,10 +440,10 @@ def get_branch_deep_analytics(year: Optional[int] = 2026) -> Dict[str, Any]:
         total = len(b_df)
         placed = int(b_df["placed"].sum()) if not b_df.empty else 0
         rate = round((placed / total) * 100.0, 1) if total > 0 else 0.0
-        cgpa_avg = round(float(b_df["cgpa"].mean()), 2) if not b_df.empty else 7.0
-        coding_avg = round(float(b_df["codingScore"].mean()), 2) if not b_df.empty else 7.0
-        comm_avg = round(float(b_df["communicationScore"].mean()), 2) if not b_df.empty else 7.0
-        intern_avg = round(float(b_df["internships"].mean()), 2) if not b_df.empty else 1.0
+        cgpa_avg = _column_mean(b_df, "cgpa")
+        coding_avg = _column_mean(b_df, "codingScore")
+        comm_avg = _column_mean(b_df, "communicationScore")
+        intern_avg = _column_mean(b_df, "internships")
 
         placed_sub = b_df[b_df["placed"] == 1] if not b_df.empty else pd.DataFrame()
         highest_pkg = round(float(placed_sub["salary_lpa"].max()), 1) if not placed_sub.empty and "salary_lpa" in placed_sub.columns else 0.0
@@ -678,9 +691,9 @@ def _execute_data_tool_internal(tool_name: str, arguments: Dict[str, Any]) -> Di
             return {"error": "cgpa is required to evaluate a candidate."}
         cgpa = float(arguments["cgpa"])
         backlogs = int(arguments.get("backlogs", 0))
-        coding = float(arguments.get("coding", 7.0))
-        comm = float(arguments.get("communication", 7.0))
-        internships = int(arguments.get("internships", 1))
+        coding = _optional_number(arguments, "coding", float)
+        comm = _optional_number(arguments, "communication", float)
+        internships = _optional_number(arguments, "internships", int)
         branch = arguments.get("branch", "CSE")
 
         df = get_placement_df()

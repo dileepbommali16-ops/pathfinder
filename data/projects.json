@@ -114,7 +114,7 @@
     ],
     "overview": "A declarative GitOps workflow that spins up ephemeral preview environments on pull requests and manages canary rollouts with automated latency rollback triggers.",
     "features": [
-      "Multi-stage Docker builds reducing production image footprint by 68%",
+      "Multi-stage Docker builds reducing production image footprint by [X]%",
       "Automated ephemeral preview environments deployed per pull request",
       "Canary rollout controller rolling back deployments if HTTP 5xx error rate exceeds 1%",
       "Prometheus & Grafana alerting integrated with Discord/Slack webhooks"
