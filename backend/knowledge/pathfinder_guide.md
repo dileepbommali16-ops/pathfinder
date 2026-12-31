@@ -154,7 +154,7 @@
 **Answer**: Slide 04 lets you drag interactive Random Forest sliders (CGPA, Coding, Communication, Internships, Projects, Backlogs) to simulate exact readiness lift, run the Fastest Path to 75%+ Tier-1 ROI Optimizer, audit any live GitHub username or repo for proof-of-work authenticity, and export a Verified Proof PDF.
 
 ### Q8: Does Pathfinder store or leak student passwords?
-**Answer**: No. Pathfinder uses PBKDF2-SHA256 password hashing, secure JWT tokens, session isolation, and strict OWASP security headers. Passwords are never stored in plain text.
+**Answer**: No. Sign-in uses Google or GitHub OAuth (plus guest access), so Pathfinder does not store student passwords. Sessions use HMAC-signed tokens.
 
 ### Q9: Does Pathfinder replace human mentors or teachers?
 **Answer**: Not at all. It acts as a practice workbench to assist mentors and teachers by giving each student 24/7 personalized practice, roadmap clarity, and project mentorship at zero marginal cost.

@@ -45,7 +45,7 @@ export const PathfinderLogo: React.FC<PathfinderLogoProps> = ({
             <stop offset="100%" stopColor="#18181D" />
           </linearGradient>
           <linearGradient id={midId} x1="16" y1="22" x2="30" y2="14" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#71717A" />
+            <stop offset="0%" stopColor="#A1A1AA" />
             <stop offset="100%" stopColor="#D4D4D8" />
           </linearGradient>
         </defs>

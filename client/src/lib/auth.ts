@@ -287,12 +287,6 @@ export function getSignInHonorific(): "Sir" | "Madam" | "" {
   }
 }
 
-/** Only an explicit title (Ms, Mrs, Madam...) counts; names are never used to guess gender. */
-export function isFemaleAccount(email?: string, username?: string): boolean {
-  const text = `${username || ""} ${email || ""}`.toLowerCase();
-  return /\b(ms|mrs|miss|smt|kumari|madam|mam|ma'am|female)\b/.test(text);
-}
-
 /** Maps a title hint to "Madam" or "Sir", or "" when it names neither. */
 function titleFromHint(raw?: string): "Madam" | "Sir" | "" {
   const value = (raw || "").toLowerCase().trim();
@@ -309,7 +303,6 @@ export function inferHonorific(
   if (isGuestAccount(email, username)) return "Guest";
   const chosen = titleFromHint(explicitPref) || getSignInHonorific();
   if (chosen) return chosen;
-  if (isFemaleAccount(email, username)) return "Madam";
   return "Sir";
 }
 

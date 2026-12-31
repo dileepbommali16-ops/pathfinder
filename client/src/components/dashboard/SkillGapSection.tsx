@@ -141,7 +141,7 @@ export const SkillGapSection: React.FC<SkillGapSectionProps> = ({
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#71717A] to-[#FAFAFA] transition-[width] duration-500 ease-out"
+                    className="h-full rounded-full bg-gradient-to-r from-[#A1A1AA] to-[#FAFAFA] transition-[width] duration-500 ease-out"
                     style={{ width: `${pct}%` }}
                   />
                 </div>
