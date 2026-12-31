@@ -111,3 +111,35 @@ describe("api/_shared session verification and guards", () => {
     expect(safeDisplayName("line1\nline2")).toBe("");
   });
 });
+
+describe("distributed rate limiter failure handling", () => {
+  const oldUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const oldToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const oldFetch = globalThis.fetch;
+  afterEach(() => {
+    if (oldUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+    else process.env.UPSTASH_REDIS_REST_URL = oldUrl;
+    if (oldToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    else process.env.UPSTASH_REDIS_REST_TOKEN = oldToken;
+    globalThis.fetch = oldFetch;
+  });
+
+  it("fails closed when Redis is missing, errors, or returns malformed data", async () => {
+    const { createEdgeRateLimiter } = await import("../_shared.js");
+    const check = createEdgeRateLimiter({ endpoint: "test" });
+    const req = new Request("https://pathfinderdas.me/api/edge-chat", { headers: { origin: "https://pathfinderdas.me" } });
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    expect((await check(req, {})).error.status).toBe(503);
+    process.env.UPSTASH_REDIS_REST_URL = "https://example.com";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "test";
+    globalThis.fetch = async () => Response.json([{ error: "redis error" }]);
+    expect((await check(req, {})).error.status).toBe(503);
+    globalThis.fetch = async () => Response.json([], { status: 500 });
+    expect((await check(req, {})).error.status).toBe(503);
+    globalThis.fetch = async () => Response.json([{ result: 1 }, { result: 1 }, { result: 60 }]);
+    expect((await check(req, {})).error).toBeUndefined();
+    globalThis.fetch = async () => Response.json([{ result: 99999 }, { result: 1 }, { result: 60 }]);
+    expect((await check(req, {})).error.status).toBe(429);
+  });
+});
