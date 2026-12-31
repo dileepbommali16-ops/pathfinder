@@ -235,7 +235,7 @@ def get_gemini_client():
     if genai:
         try:
             http_opts_kwargs: Dict[str, Any] = {
-                "timeout": 12000,
+                "timeout": 9000,
                 "api_version": "v1beta",
             }
             if hasattr(types, "HttpRetryOptions"):

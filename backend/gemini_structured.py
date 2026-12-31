@@ -6,9 +6,8 @@ Shared state is read through the engine module at call time, so patches on
 import base64
 import json
 import re
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Any, Dict, List, Optional, Type
 
 from pydantic import BaseModel
@@ -21,17 +20,36 @@ def _engine():
     return gemini_engine
 
 
-_SDK_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="gemini-sdk")
-
-
 def _generate_within(client: Any, deadline: float, **kwargs: Any) -> Any:
-    """SDK generate_content that stops waiting when the request budget runs out."""
-    future = _SDK_POOL.submit(client.models.generate_content, **kwargs)
-    try:
-        return future.result(timeout=max(0.0, deadline - time.perf_counter()))
-    except FutureTimeout:
-        future.cancel()
-        raise TimeoutError("SDK request timeout: budget exhausted") from None
+    """SDK generate_content that stops waiting when the request budget runs out.
+
+    Uses an isolated daemon thread per call so timed-out transport calls cannot
+    saturate a shared worker pool and block later requests.
+    """
+    remaining = deadline - time.perf_counter()
+    if remaining <= 0.0:
+        raise TimeoutError("SDK request timeout: budget exhausted")
+
+    done = threading.Event()
+    outcome: Dict[str, Any] = {}
+
+    def _run() -> None:
+        try:
+            outcome["value"] = client.models.generate_content(**kwargs)
+        except Exception as exc:
+            outcome["error"] = exc
+        finally:
+            done.set()
+
+    worker = threading.Thread(target=_run, name="gemini-sdk-call", daemon=True)
+    worker.start()
+    if not done.wait(timeout=remaining):
+        raise TimeoutError("SDK request timeout: budget exhausted")
+    if "error" in outcome:
+        raise outcome["error"]
+    if "value" not in outcome:
+        raise RuntimeError("SDK worker terminated unexpectedly")
+    return outcome["value"]
 
 
 def local_structured_fallback(schema: Type[BaseModel]) -> BaseModel:
