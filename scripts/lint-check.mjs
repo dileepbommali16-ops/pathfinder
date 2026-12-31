@@ -43,6 +43,13 @@ if (careerAgent.includes(': "7.8"') || careerAgent.includes('"78%"')) {
   fail('client/src/lib/careerAgent.js: remove hardcoded fake defaults ("7.8" / "78%")');
 }
 
+// 4b. Verify JS Judge FAQ mirrors stay synced with backend/agent/judge_faq.py
+try {
+  execFileSync(process.execPath, [path.join(ROOT, "scripts/sync-judge-faq.mjs"), "--check"], { stdio: "pipe" });
+} catch (err) {
+  fail(`Judge FAQ drift: ${err.stderr?.toString().trim() || err.message}`);
+}
+
 // 5. Syntax-check JS modules under api/ and scripts/
 const jsCheckTargets = [
   "api/edge-chat.js",

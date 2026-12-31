@@ -361,68 +361,6 @@ export function getHonorificKey(email?: string, username?: string): HonorificKey
   return toHonorificKey(getUserRole(email, username));
 }
 
-export function setHonorificPreference(role: HonorificTitle | "Auto", email?: string): HonorificTitle {
-  if (typeof window === "undefined") {
-    return role === "Auto" ? "Guest" : role;
-  }
-
-  const activeEmail = email || localStorage.getItem("userEmail") || "";
-  const activeName = localStorage.getItem("userName") || "";
-  const ownerVerified = isOwnerAccount(activeEmail, activeName);
-  const guestVerified = isGuestAccount(activeEmail, activeName);
-  const key = (activeEmail || activeName || "").toLowerCase().trim();
-  const overrideMap = getOverrideMap();
-
-  let resolved: HonorificTitle;
-  if (ownerVerified) {
-    resolved = "Boss";
-  } else if (guestVerified) {
-    resolved = "Guest";
-    if (key) {
-      delete overrideMap[key];
-      try {
-        localStorage.setItem("das_honorific_override_map", JSON.stringify(overrideMap));
-      } catch (error) { ignoreError(error); }
-    }
-  } else if (role === "Auto") {
-    if (key) {
-      delete overrideMap[key];
-      try {
-        localStorage.setItem("das_honorific_override_map", JSON.stringify(overrideMap));
-      } catch (error) { ignoreError(error); }
-    }
-    resolved = inferHonorific(activeEmail, activeName);
-  } else if (role === "Boss" || role === "Guest") {
-    // Non-owner signed-in accounts can never escalate to Boss
-    resolved = inferHonorific(activeEmail, activeName);
-  } else {
-    resolved = role;
-    if (key) {
-      overrideMap[key] = resolved;
-      try {
-        localStorage.setItem("das_honorific_override_map", JSON.stringify(overrideMap));
-      } catch (error) { ignoreError(error); }
-    }
-  }
-
-  localStorage.setItem("userRole", resolved);
-  localStorage.setItem("isOwner", resolved === "Boss" ? "true" : "false");
-  localStorage.setItem("das_mode", resolved.toUpperCase());
-  localStorage.setItem("das_honorific_override", resolved);
-
-  window.dispatchEvent(
-    new CustomEvent("das:honorific-change", {
-      detail: { role: resolved, pref: role, honorificKey: toHonorificKey(resolved), email: activeEmail, username: activeName },
-    })
-  );
-  window.dispatchEvent(
-    new CustomEvent("das-honorific-changed", {
-      detail: { role: resolved, pref: role, honorificKey: toHonorificKey(resolved), email: activeEmail, username: activeName },
-    })
-  );
-  return resolved;
-}
-
 export function handleAuthLoginDetected(
   email?: string,
   username?: string,

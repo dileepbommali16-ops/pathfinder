@@ -36,7 +36,6 @@ class Settings:
 
         # Security & Authentication
         self.jwt_secret: str = os.getenv("JWT_SECRET") or secrets.token_hex(32)
-        self.jwt_algorithm: str = os.getenv("JWT_ALGORITHM", "HS256")
 
         # OAuth Provider Credentials
         self.google_client_id: Optional[str] = os.getenv("GOOGLE_CLIENT_ID")

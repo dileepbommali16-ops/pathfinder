@@ -175,7 +175,7 @@ def login_endpoint(payload: LoginRequest, request: Request):
     return LoginResponse(
         success=True,
         message="Authentication successful",
-        user=session,
+        user=session.model_copy(update={"token": None}),
         token=token
     )
 
@@ -194,8 +194,8 @@ def logout_endpoint(authorization: Optional[str] = Header(None)):
 
 @auth_router.get("/api/auth/me", response_model=UserSession)
 def auth_me_endpoint(user: UserSession = Depends(require_authenticated)):
-    """Returns currently authenticated user session."""
-    return user
+    """Returns currently authenticated user session without echoing the Bearer token."""
+    return user.model_copy(update={"token": None})
 
 
 @auth_router.get("/api/admin/system-stats")

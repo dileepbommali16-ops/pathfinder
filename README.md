@@ -120,7 +120,7 @@ pathfinder-main/
 │   ├── resume_auditor.py                # Recruiter-grade ATS scoring & critique engine
 │   ├── pdf_engine.py                    # Resume PDF parsing & report generation
 │   ├── database.py                      # Relational persistence layer (SQLite WAL / PostgreSQL)
-│   ├── security.py                      # JWT signing, password hashing & OWASP request hardening
+│   ├── security.py                      # Signed HMAC session tokens, rate limiting & OWASP request hardening
 │   ├── oauth.py                         # OAuth provider verification helpers
 │   ├── cache.py                         # In-memory response caching utilities
 │   ├── reliability.py                   # Retry, timeout & circuit-breaker guards

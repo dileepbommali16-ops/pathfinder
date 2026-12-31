@@ -244,7 +244,7 @@ export const DEFAULT_PROJECT_CATALOG: ProjectBlueprint[] = [
     "features": [
       "High-throughput Zeek log pipeline streaming connection tuples to Kafka topic queues",
       "Temporal Graph Attention Network (GAT) predicting attacker kill-chain progression",
-      "Real-time anomaly scoring eliminating 98% of false-positive alert fatigue",
+      "Real-time anomaly scoring designed to reduce false-positive alert fatigue",
       "Automated iptables / firewall rule synthesis for autonomous pre-emptive mitigation"
     ],
     "architectureSummary": "PCAP Network Tap -> Zeek Packet Parser -> Apache Kafka Stream -> PyTorch Temporal GAT Model -> Elasticsearch SIEM -> React Threat Timeline.",
@@ -356,7 +356,7 @@ export const DEFAULT_PROJECT_CATALOG: ProjectBlueprint[] = [
     "features": [
       "Physics-informed recurrent neural network learning dynamic sensor bias corrections",
       "Extended Kalman Filter fusing wheel tick encoders, accelerometer, and gyroscope data",
-      "Zero-Velocity Update (ZUPT) trigger suppressing cumulative distance drift to <1.2% over 10km",
+      "Zero-Velocity Update (ZUPT) trigger suppressing cumulative distance drift over extended routes",
       "Lightweight ROS2 node capable of running on embedded ARM Cortex or Jetson architectures"
     ],
     "architectureSummary": "9-DOF IMU Sensor Stream (100Hz) -> High-Pass Noise Filter -> PyTorch PINN Bias Estimator -> Extended Kalman Filter Fusion -> ROS2 Odometry Publisher -> 3D Path Visualizer.",
@@ -413,7 +413,7 @@ export const DEFAULT_PROJECT_CATALOG: ProjectBlueprint[] = [
     "features": [
       "Decentralized peer-to-peer discovery using the lightweight Zenoh networking protocol",
       "Space-Time Conflict-Based Search (CBS) solving multi-agent path finding (MAPF) in real-time",
-      "Dynamic replanning avoiding static obstacles and human pedestrians within 50ms",
+      "Dynamic local replanning for avoiding static obstacles and human pedestrians in real time",
       "Web-based 2D/3D digital twin warehouse floor dashboard monitoring battery and fleet status"
     ],
     "architectureSummary": "AMR Robot Nodes -> Zenoh P2P Mesh -> Conflict-Based Search Solver -> TEB Local Planner -> Central Fleet Digital Twin -> WebSocket Telemetry.",
@@ -442,10 +442,10 @@ export const DEFAULT_PROJECT_CATALOG: ProjectBlueprint[] = [
     "features": [
       "YOLOv10 object detector executing real-time license plate detection across skewed angles",
       "DeepSORT multi-camera re-identification tracking vehicle paths across city intersections",
-      "Redis streaming buffer handling 20+ concurrent RTSP video streams at 30 FPS",
-      "ClickHouse columnar database executing spatial trajectory queries in under 15ms"
+      "Redis streaming buffer ingesting concurrent multi-camera RTSP video streams",
+      "ClickHouse columnar database executing low-latency spatial trajectory queries"
     ],
-    "architectureSummary": "RTSP Camera Matrix (30x) -> YOLOv10 Plate Detector -> DeepSORT ReID Tracker -> Redis Stream Buffer -> ClickHouse DB -> React City Traffic Map.",
+    "architectureSummary": "Multi-Camera RTSP Matrix -> YOLOv10 Plate Detector -> DeepSORT ReID Tracker -> Redis Stream Buffer -> ClickHouse DB -> React City Traffic Map.",
     "resumeBullet": "Built a city-scale traffic intelligence engine processing [X] concurrent 1080p RTSP camera streams at [X] FPS with [X]% license plate extraction accuracy using YOLOv10 and DeepSORT."
   },
   {
@@ -496,9 +496,9 @@ export const DEFAULT_PROJECT_CATALOG: ProjectBlueprint[] = [
     ],
     "overview": "Active motorized lower-limb orthotic exoskeleton detecting user movement intentions via surface electromyography (sEMG) muscle electrodes and providing powered knee torque assistance.",
     "features": [
-      "Ergonomic carbon fiber thigh/shank braces with quick-release orthopedic ratchets (< 3.8 kg)",
+      "Lightweight ergonomic carbon fiber thigh/shank braces with quick-release orthopedic ratchets",
       "MyoWare 2.0 muscle electrodes capturing quadriceps and hamstring microvolt action potentials",
-      "ESP32 running FreeRTOS with sub-18ms intent-to-actuation response latency",
+      "ESP32 running FreeRTOS with low-latency intent-to-actuation control",
       "High-torque brushless DC motor with compact 50:1 harmonic gearhead delivering 35 Nm torque"
     ],
     "architectureSummary": "Surface EMG Electrodes + Knee IMU -> ESP32 FreeRTOS Controller -> Gated Recurrent Unit (GRU) Gait Classifier -> CAN Bus Motor Driver -> Harmonic BLDC Actuator.",
@@ -636,7 +636,7 @@ export const DEFAULT_PROJECT_CATALOG: ProjectBlueprint[] = [
     "features": [
       "Active micro-diaphragm air intake pump drawing continuous air stream across heated sensor chamber",
       "Multi-channel chemical sensor array sensitive to RDX, TNT, Ammonium Nitrate, and opiate vapors",
-      "Jetson Orin Nano running 1D-Convolutional Neural Network classifying chemical fingerprints in < 4 seconds",
+      "Jetson Orin Nano running a 1D-Convolutional Neural Network for near-real-time chemical fingerprint classification",
       "Autonomous patrol mobility mounted on a 12-DOF robotic quadruped navigating railway platforms"
     ],
     "architectureSummary": "Air Sniffer Micro-Pump -> Multi-Channel Chemical Sensor Chamber -> 16-Bit ADC Digitizer -> Jetson Nano 1D-CNN Fingerprint Classifier -> Audio/Visual Alert -> RPF Control Room Stream.",
@@ -661,14 +661,14 @@ export const DEFAULT_PROJECT_CATALOG: ProjectBlueprint[] = [
       "FastAPI",
       "Gemini 2.0 Flash"
     ],
-    "overview": "Enterprise-scale Knowledge Graph-augmented retrieval system resolving multi-hop reasoning bottlenecks across 50,000+ technical documents using hierarchical Leiden community summarization.",
+    "overview": "Enterprise-scale Knowledge Graph-augmented retrieval system resolving multi-hop reasoning bottlenecks across large technical document corpora using hierarchical Leiden community summarization.",
     "features": [
       "Automated entity-relation triple extraction using LLM structured output parsing",
       "Neo4j property graph modeling storing domain entities, relationships, and source provenance",
       "Hierarchical Leiden community clustering producing global summarization indices",
       "Hybrid vector + graph traversal routing queries between localized chunks and global themes"
     ],
-    "architectureSummary": "50k Enterprise PDFs -> Chunking & LLM Entity Extraction -> Neo4j Knowledge Graph -> Leiden Community Clustering -> Hybrid Vector + Graph Search -> Gemini 2.0 Synthesis -> React Canvas Visualizer.",
+    "architectureSummary": "Enterprise PDF Corpus -> Chunking & LLM Entity Extraction -> Neo4j Knowledge Graph -> Leiden Community Clustering -> Hybrid Vector + Graph Search -> Gemini 2.0 Synthesis -> React Canvas Visualizer.",
     "resumeBullet": "Architected an enterprise GraphRAG pipeline in Neo4j indexing [X] technical documents into [X] entity subgraphs, improving complex multi-hop question accuracy by [X]% over vanilla vector RAG."
   },
   {
@@ -753,7 +753,7 @@ export const DEFAULT_PROJECT_CATALOG: ProjectBlueprint[] = [
       "ColPali multi-vector late interaction computing token-to-patch similarity matrices",
       "Elimination of fragile OCR parsing: ingests high-resolution 300 DPI technical PDF raster pages",
       "Interactive bounding box grounding localizing circuit components and measurement callouts",
-      "Sub-150ms multi-vector similarity search over 100,000 schematic pages in Qdrant"
+      "Low-latency multi-vector similarity search over large schematic collections in Qdrant"
     ],
     "architectureSummary": "Engineering PDF Blueprints -> High-Res Page Renderer -> ColPali Vision Transformer -> Qdrant Multi-Vector Index -> Late Interaction MaxSim Scorer -> Visual Grounding Bounding Box Canvas.",
     "resumeBullet": "Designed a multimodal vision RAG engine using ColPali late-interaction patch embeddings, preserving spatial layout in [X] circuit blueprints with an [X]% reduction in visual information loss."

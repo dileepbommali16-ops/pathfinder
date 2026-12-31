@@ -1157,20 +1157,28 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const handleSendText = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputText.trim()) return;
-
+  const dispatchTextCommand = (commandText: string) => {
     audioEngine.notifyTypingActivity(1200);
     audioEngine.unlockAudio();
-    const commandText = inputText.trim();
     setUserTranscript(commandText);
     setHudTranscript("Thinking & Executing...");
-    setInputText("");
-
     const curCtx =
       (typeof window !== "undefined" && (window as any).__DAS_PAGE_CONTEXT__) || {};
     dispatchTurnWithVoiceFallback(commandText, curCtx, "chat");
+  };
+
+  const handleSendText = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputText.trim()) return;
+    const commandText = inputText.trim();
+    setInputText("");
+    dispatchTextCommand(commandText);
+  };
+
+  const handleRetryFallback = () => {
+    const query = (userTranscriptRef.current || userTranscript || "").trim();
+    if (!query) return;
+    dispatchTextCommand(query);
   };
 
   const stopCodeLive = () => {
@@ -1610,9 +1618,18 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         {transcript && (
           <div className="whitespace-pre-wrap">
             {transcriptSource === "fallback" && (
-              <div className="mb-1 inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+              <div className="mb-1 inline-flex items-center gap-1.5 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
                 <AlertCircle className="h-3 w-3 shrink-0" />
                 <span>Fallback reply — live AI temporarily unavailable</span>
+                {userTranscript.trim() && (
+                  <button
+                    type="button"
+                    onClick={handleRetryFallback}
+                    className="ml-1 rounded border border-amber-400/40 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/30 transition cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
               </div>
             )}
             <div>

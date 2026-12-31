@@ -968,13 +968,7 @@ export default function Home({ initialTab, initialAuthView }: HomeProps = {}) {
           if (meResp.ok) {
             const userData = await meResp.json();
             if (userData && userData.email) {
-              const verifiedToken =
-                typeof userData.token === "string" && userData.token.trim()
-                  ? userData.token.trim()
-                  : "";
-              if (verifiedToken) {
-                setToken(verifiedToken);
-              }
+              setToken(token);
               let priorIsOwner = false;
               try {
                 const prevUser = JSON.parse(localStorage.getItem("pathfinder_user") || "{}");

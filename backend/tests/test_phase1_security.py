@@ -94,6 +94,10 @@ class TestPhase1SecurityHardening(unittest.TestCase):
         self.assertEqual(verified.auth_provider, "credentials")
         self.assertEqual(verified.role, "student")
         self.assertFalse(verified.is_owner)
+        self.assertIsNone(resp.json()["user"].get("token"))
+        me_resp = self.client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(me_resp.status_code, 200)
+        self.assertIsNone(me_resp.json().get("token"))
 
     def test_1_5_x_session_id_cannot_bypass_budget_and_stream_respects_budget(self):
         tiny_budget = AIUsageBudgetManager(daily_limit=1)

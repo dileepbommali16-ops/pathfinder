@@ -10,7 +10,7 @@
       <stop offset="100%" stop-color="#18181D" />
     </linearGradient>
     <linearGradient id="pf-mid" x1="16" y1="22" x2="30" y2="14" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#71717A" />
+      <stop offset="0%" stop-color="#A1A1AA" />
       <stop offset="100%" stop-color="#D4D4D8" />
     </linearGradient>
   </defs>

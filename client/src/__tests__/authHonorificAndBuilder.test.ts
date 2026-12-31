@@ -10,7 +10,6 @@ import {
   isOwnerAccount,
   inferHonorific,
   getUserRole,
-  setHonorificPreference,
   handleAuthLoginDetected,
   setServerIsOwner,
 } from "../lib/auth";
@@ -99,11 +98,11 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(girlRole).toBe("Madam");
     expect(getUserRole()).toBe("Madam");
 
-    const blocked = setHonorificPreference("Boss");
-    expect(blocked).toBe("Madam");
-    expect(localStorage.getItem("userRole")).toBe("Madam");
+    localStorage.setItem("das_honorific_override", "Boss");
+    expect(getUserRole()).toBe("Madam");
 
     localStorage.removeItem("das_signin_honorific");
+    localStorage.removeItem("das_honorific_override");
     const maleRole = handleAuthLoginDetected("arjun@college.edu", "Arjun");
     expect(maleRole).toBe("Sir");
     expect(getUserRole()).toBe("Sir");
@@ -117,8 +116,6 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     const guestAfterGirl = handleAuthLoginDetected("guest@pathfinder.ai", "Guest Student");
     expect(guestAfterGirl).toBe("Guest");
     expect(getUserRole()).toBe("Guest");
-    expect(setHonorificPreference("Boss")).toBe("Guest");
-    expect(setHonorificPreference("Madam")).toBe("Guest");
   });
 
   it("answers builder ecosystem & screen monitor queries offline without Boss leak", () => {
