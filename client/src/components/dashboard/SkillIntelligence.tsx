@@ -11,7 +11,6 @@ import {
   CartesianGrid,
   Cell,
 } from "recharts";
-import { FALLBACK_SKILLS_DATA } from "@/lib/fallbackData";
 
 export interface SkillMetric {
   skill: string;
@@ -37,6 +36,56 @@ export interface CanonicalBenchmark {
   highFrequencyTopics: string[];
 }
 
+type SkillDataState = "loading" | "ready" | "unavailable";
+
+export function hasSkillAnalytics(
+  data: unknown
+): data is { skillAnalytics: SkillMetric[]; baselinePlacementRate?: unknown } {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    "skillAnalytics" in data &&
+    Array.isArray(data.skillAnalytics) &&
+    data.skillAnalytics.length > 0
+  );
+}
+
+export function SkillDataPlaceholder({
+  state,
+  onRetry,
+}: {
+  state: Exclude<SkillDataState, "ready">;
+  onRetry?: () => void;
+}) {
+  if (state === "loading") {
+    return (
+      <div aria-busy="true" className="animate-pulse space-y-4 rounded-2xl border border-[#242429] bg-[#09090B]/68 p-6">
+        <span role="status" className="sr-only">Loading skill data</span>
+        <div className="h-6 w-1/3 rounded bg-[#27272A]" />
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((item) => (
+            <div key={item} className="h-24 rounded-xl bg-[#18181E]" />
+          ))}
+        </div>
+        <div className="h-64 rounded-xl bg-[#18181E]" />
+      </div>
+    );
+  }
+
+  return (
+    <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+      <p>Data unavailable. Skill benchmarks could not be loaded.</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-3 rounded-md border border-amber-200/40 px-3 py-1.5 font-medium hover:bg-amber-500/10"
+      >
+        Retry
+      </button>
+    </div>
+  );
+}
+
 interface SkillIntelligenceProps {
   apiBase: string;
   selectedYear: number;
@@ -51,23 +100,28 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
   selectedBranch,
   onAskCoach,
 }) => {
-  const [skillAnalytics, setSkillAnalytics] = useState<SkillMetric[]>(
-    (FALLBACK_SKILLS_DATA.skillAnalytics || []) as unknown as SkillMetric[]
-  );
-  const [baselineRate, setBaselineRate] = useState<number | null>(
-    FALLBACK_SKILLS_DATA.baselinePlacementRate ?? 50.9
-  );
+  const [skillAnalytics, setSkillAnalytics] = useState<SkillMetric[]>([]);
+  const [baselineRate, setBaselineRate] = useState<number | null>(null);
   const [selectedSkillName, setSelectedSkillName] = useState<string>("AIML");
-  const hasLiveDataRef = React.useRef(false);
-  const [dataNotice, setDataNotice] = React.useState<"sample" | "stale-live" | null>(null);
-  const [mySkills, setMySkills] = useState<string[]>(["Python", "SQL"]);
+  const [loadState, setLoadState] = useState<SkillDataState>("loading");
+  const [retryCount, setRetryCount] = useState(0);
+  const [resultKey, setResultKey] = useState("");
+  const [mySkills, setMySkills] = useState<string[]>([]);
+  const requestKey = `${apiBase}:${selectedYear}:${selectedBranch}:${retryCount}`;
 
   useEffect(() => {
     let isMounted = true;
-    const markRetainedNotice = () => {
+    const markUnavailable = () => {
       if (!isMounted) return;
-      setDataNotice(hasLiveDataRef.current ? "stale-live" : "sample");
+      setSkillAnalytics([]);
+      setBaselineRate(null);
+      setLoadState("unavailable");
+      setResultKey(requestKey);
     };
+
+    setLoadState("loading");
+    setSkillAnalytics([]);
+    setBaselineRate(null);
     const fetchSkills = async () => {
       try {
         const resp = await apiFetch(
@@ -75,34 +129,50 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
         );
         if (!resp.ok) {
           logDebug("SkillIntelligence:fetch", `HTTP ${resp.status}`);
-          markRetainedNotice();
+          markUnavailable();
           return;
         }
         const data = await resp.json();
-        if (isMounted && Array.isArray(data?.skillAnalytics)) {
+        if (isMounted && hasSkillAnalytics(data)) {
           setSkillAnalytics(data.skillAnalytics);
-          hasLiveDataRef.current = true;
-          setDataNotice(null);
-          setBaselineRate(data.baselinePlacementRate ?? null);
-          if (data.skillAnalytics.length > 0) {
-            setSelectedSkillName(data.skillAnalytics[0].skill);
-          }
+          setBaselineRate(
+            typeof data.baselinePlacementRate === "number" &&
+              Number.isFinite(data.baselinePlacementRate)
+              ? data.baselinePlacementRate
+              : null
+          );
+          setSelectedSkillName(data.skillAnalytics[0].skill);
+          setLoadState("ready");
+          setResultKey(requestKey);
         } else {
-          markRetainedNotice();
+          markUnavailable();
         }
       } catch (err) {
         logDebug("SkillIntelligence:fetch", err);
-        markRetainedNotice();
+        markUnavailable();
       }
     };
     void fetchSkills();
     return () => {
       isMounted = false;
     };
-  }, [apiBase, selectedYear, selectedBranch]);
+  }, [apiBase, selectedYear, selectedBranch, retryCount]);
 
   const activeMetric =
     skillAnalytics.find((s) => s.skill === selectedSkillName) || skillAnalytics[0];
+
+  if (loadState === "loading" || resultKey !== requestKey) {
+    return <SkillDataPlaceholder state="loading" />;
+  }
+
+  if (loadState === "unavailable") {
+    return (
+      <SkillDataPlaceholder
+        state="unavailable"
+        onRetry={() => setRetryCount((count) => count + 1)}
+      />
+    );
+  }
 
   const toggleSkill = (skill: string) => {
     setMySkills((prev) =>
@@ -112,13 +182,6 @@ export const SkillIntelligence: React.FC<SkillIntelligenceProps> = ({
 
   return (
     <div className="space-y-8">
-      {dataNotice && (
-        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
-          {dataNotice === "stale-live"
-            ? "Showing previously loaded live data — latest refresh temporarily unavailable."
-            : "Showing offline sample data — live backend data temporarily unavailable."}
-        </div>
-      )}
       {/* Top Banner */}
       <div className="rounded-2xl border border-[#242429] bg-[#09090B]/68 p-6 backdrop-blur-[2px] sm:p-8">
         <div className="flex flex-col justify-between gap-4 border-b border-[#1F1F23] pb-5 md:flex-row md:items-center">

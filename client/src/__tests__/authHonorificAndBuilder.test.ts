@@ -314,6 +314,39 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(platformOverview.toLowerCase()).not.toContain("co-pilot");
   });
 
+  it("does not infer a missing branch or target role and asks only for details a personalized answer needs", () => {
+    const generalAnswer = getCareerAgentResponse("what is pathfinder", [], {}, "Guest");
+    expect(generalAnswer).not.toContain("CSE");
+    expect(generalAnswer).not.toContain("SDE");
+    expect(generalAnswer.toLowerCase()).not.toContain("what branch are you in");
+
+    const jobQuestion = getCareerAgentResponse("I want a job", [], {}, "Guest");
+    expect(jobQuestion).toContain("What role are you aiming for?");
+    expect(jobQuestion.toLowerCase()).not.toContain("what branch are you in");
+    const jobAnswerAfterQuestion = getCareerAgentResponse(
+      "I want a job",
+      [{ role: "assistant", content: jobQuestion.split("|||")[0] }],
+      {},
+      "Guest"
+    );
+    expect(jobAnswerAfterQuestion).not.toContain("What role are you aiming for?");
+    expect(jobAnswerAfterQuestion).toContain("Target Role: **not provided**");
+    expect(jobAnswerAfterQuestion).not.toContain("CSE");
+    expect(jobAnswerAfterQuestion).not.toContain("SDE");
+
+    const projectQuestion = getCareerAgentResponse("recommend a project for me", [], {}, "Guest");
+    expect(projectQuestion).toContain("What branch are you in?");
+    expect(projectQuestion.toLowerCase()).not.toContain("what role are you aiming for");
+    const projectAnswerAfterQuestion = getCareerAgentResponse(
+      "recommend a project for me",
+      [{ role: "assistant", content: projectQuestion }],
+      {},
+      "Guest"
+    );
+    expect(projectAnswerAfterQuestion).not.toContain("What branch are you in?");
+    expect(projectAnswerAfterQuestion).toContain("general project suggestion");
+  });
+
   it("enforces Puck-only voice (no browser speechSynthesis or alternate voices) and zero-sycophancy & live vision rules across female and male accounts", () => {
     const srcRoot = path.resolve(__dirname, "..");
     const audioSrc = fs.readFileSync(path.join(srcRoot, "agent/audioIO.ts"), "utf-8");

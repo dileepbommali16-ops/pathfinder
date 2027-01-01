@@ -202,14 +202,14 @@ export function getIndexedKnowledgeStore() {
   const blueprints = Array.isArray(DEFAULT_PROJECT_CATALOG) ? DEFAULT_PROJECT_CATALOG : [];
   for (const bp of blueprints) {
     const stack = Array.isArray(bp.techStack) ? bp.techStack.join(", ") : "";
-    const content = `[Blueprint ${bp.id}: ${bp.title}] Branch: ${bp.branch || "CSE"} | Domain: ${bp.domain} | Stack: ${stack}. Overview: ${bp.overview} Architecture: ${bp.architectureSummary || ""} ATS Bullet: ${bp.resumeBullet}`;
-    const searchBlob = `${bp.title} ${bp.domain} ${bp.branch || "CSE"} ${stack} ${bp.overview} ${bp.architectureSummary || ""}`;
+    const content = `[Blueprint ${bp.id}: ${bp.title}] Branch: ${bp.branch || "Not specified"} | Domain: ${bp.domain} | Stack: ${stack}. Overview: ${bp.overview} Architecture: ${bp.architectureSummary || ""} ATS Bullet: ${bp.resumeBullet}`;
+    const searchBlob = `${bp.title} ${bp.domain} ${bp.branch || "Not specified"} ${stack} ${bp.overview} ${bp.architectureSummary || ""}`;
     docs.push({
       id: `blueprint_${bp.id}`,
       doc_type: "blueprint",
       source_id: bp.id,
       title: bp.title,
-      branch: bp.branch || "CSE",
+      branch: bp.branch || "Not specified",
       skill_category: bp.domain,
       content,
       embedding: computeEmbedding384(searchBlob),
@@ -234,8 +234,8 @@ export function getIndexedKnowledgeStore() {
  * Returns strictly the Top-K (default 3) highest-scoring matches.
  */
 export function semanticSearchSync(query = "", /** @type {any} */ profile = {}, topK = 3) {
-  const branch = String(profile?.branch || "CSE").toUpperCase();
-  const targetRole = String(profile?.target_role || profile?.targetRole || "SDE");
+  const branch = String(profile?.branch || "").trim().toUpperCase();
+  const targetRole = String(profile?.target_role || profile?.targetRole || "").trim();
   const enrichedQuery = `${query} ${branch} ${targetRole}`.trim();
   const qVec = computeEmbedding384(enrichedQuery);
   const qTokens = new Set(tokenizeText(enrichedQuery));
@@ -243,7 +243,7 @@ export function semanticSearchSync(query = "", /** @type {any} */ profile = {}, 
   const store = getIndexedKnowledgeStore();
   const scored = store.map((/** @type {any} */ doc) => {
     let score = cosineSimilarity(qVec, doc.embedding);
-    if (doc.branch === "ALL" || String(doc.branch).toUpperCase().includes(branch)) {
+    if (doc.branch === "ALL" || (branch && String(doc.branch).toUpperCase().includes(branch))) {
       score += 0.12;
     }
     const docTokens = tokenizeText(`${doc.title} ${doc.skill_category} ${doc.branch}`);
@@ -272,12 +272,10 @@ export const getCareerAgentResponse = (
   honorific = ""
 ) => {
   const text = (message || "").toLowerCase().trim();
-  const branch = profile?.branch || "CSE";
+  const branch = String(profile?.branch || "").trim() || "not provided";
   const hasCgpa = profile?.cgpa !== undefined && profile?.cgpa !== null && String(profile.cgpa).trim() !== "" && Number.isFinite(Number(profile.cgpa));
   const cgpa = hasCgpa ? Number(profile.cgpa).toFixed(1) : "not provided";
-  const cgpaText = hasCgpa ? `${cgpa} CGPA` : "unspecified CGPA";
-  const targetRole =
-    profile?.target_role || profile?.targetRole || "Software Development Engineer (SDE)";
+  const targetRole = String(profile?.target_role || profile?.targetRole || "").trim() || "not provided";
   const storedEmailNow =
     typeof window !== "undefined" ? (localStorage.getItem("userEmail") || "").toLowerCase().trim() : "";
   const storedNameNow =
@@ -479,10 +477,55 @@ export const getCareerAgentResponse = (
     );
   }
 
+  const isNavCommand =
+    /\b(open|go\s*(to)?|take\s*me|navigate|switch\s*(to)?|show\s*(me)?|launch|start|pull\s*up|chupinchu|open\s*chey|vellu|velli|loki|lo\s*ki|teesukellu|theesukellu|ivvu|chudu)\b/i.test(
+      text
+    );
+  const asksForPersonalizedCareerAdvice =
+    /\b(?:i want (?:a )?job|need a job|job kavali|job bro|for me|my career|my placement|my roadmap|my study plan|my sprint|my profile|personalized|customized|based on my profile|based on my branch)\b/i.test(
+      text
+    ) || /\bnaku\s+(?:career|placement|job|roadmap|project|study|internship)\b/i.test(text);
+  if (asksForPersonalizedCareerAdvice && !isNavCommand) {
+    const asksForJobAdvice = /\b(?:i want (?:a )?job|need a job|job kavali|job bro)\b/i.test(text);
+    const asksForProjectAdvice = /\b(?:project|blueprint|portfolio)\b/i.test(text);
+    const requiredFields = asksForJobAdvice
+      ? ["target role"]
+      : asksForProjectAdvice
+        ? ["branch"]
+        : ["branch", "target role"];
+    const assistantHistory = (history || [])
+      .filter((entry) => entry?.role === "assistant")
+      .map((entry) => String(entry?.content || ""));
+    const askedForBranch = assistantHistory.some((entry) =>
+      /what branch are you in|what is your branch|which branch are you/i.test(entry)
+    );
+    const askedForRole = assistantHistory.some((entry) =>
+      /what role are you aiming for|what is your target role|what target role/i.test(entry)
+    );
+    const missingDetails = [
+      requiredFields.includes("branch") && branch === "not provided" && !askedForBranch ? "branch" : "",
+      requiredFields.includes("target role") && targetRole === "not provided" && !askedForRole ? "target role" : "",
+    ].filter(Boolean);
+
+    if (missingDetails.length > 0) {
+      const question =
+        missingDetails.length === 2
+          ? "What branch are you in, and what role are you aiming for?"
+          : missingDetails[0] === "branch"
+            ? "What branch are you in?"
+            : "What role are you aiming for?";
+      return `I don't have your ${missingDetails.join(" or ")} yet. ${question}`;
+    }
+  }
+
   // Witty response to "i want job bro" / "job kavali"
   if (/\b(i\s*want\s*(?:a\s*)?job|job\s*kavali|job\s*bro|need\s*job)\b/i.test(text)) {
+    const roleAdvice =
+      targetRole === "not provided"
+        ? "For the role you choose, recruiters screen for verified GitHub builds, strong DSA execution, and clean ATS keywords."
+        : `For ${targetRole}, recruiters screen for verified GitHub builds, strong DSA execution, and clean ATS keywords.`;
     return (
-      `Let's earn that offer systematically, ${title}! For ${targetRole}, recruiters screen for verified GitHub builds, strong DSA execution, and clean ATS keywords. Open ATS Resume Studio or Interview & Defense so we can close your highest-impact gaps first.` +
+      `Let's earn that offer systematically, ${title}! ${roleAdvice} Open ATS Resume Studio or Interview & Defense so we can close your highest-impact gaps first.` +
       `|||**Career Execution Plan:** Target Role: **${targetRole}** | CGPA: **${cgpa}**.`
     );
   }
@@ -528,19 +571,20 @@ export const getCareerAgentResponse = (
     const { project: picked, index: bpNum } = findBestMatchingBlueprint(
       message || text,
       DEFAULT_PROJECT_CATALOG,
-      branch
+      branch === "not provided" ? undefined : branch
     );
     const steps = buildProjectExecutionSteps(picked, bpNum);
     const stepsMarkdown = steps
       .map((s) => `- **${s.phase} — ${s.title}:** ${s.detail}`)
       .join("\n");
+    const branchNote = branch === "not provided" ? " as a general project suggestion" : ` for your ${branch} branch`;
     const speech =
-      `I recommend building ${picked.title} and opened Slide 04 What-If and GitHub Proof for you, ${addressLabel}. ` +
+      `I recommend building ${picked.title}${branchNote} and opened Slide 04 What-If and GitHub Proof for you, ${addressLabel}. ` +
       `It uses ${picked.techStack.slice(0, 4).join(", ")}. Step 1: set up the workspace and core modules. Step 2: build the ${picked.domain} pipeline (${picked.architectureSummary || picked.overview}). Step 3: connect the UI, test latency, deploy live, and verify your repository in the GitHub Proof-of-Work audit on Slide 04!`;
 
     return (
       `${speech}` +
-      `|||**Recommended Portfolio Project: ${picked.title} (${picked.difficulty})**\n` +
+      `|||**Recommended Portfolio Project: ${picked.title} (${picked.difficulty})${branch === "not provided" ? " — general suggestion; branch not provided" : ` for ${branch}`}**\n` +
       `**Location:** Slide 04 · What-If & GitHub Proof (simulate project lift & verify your GitHub repo)\n` +
       `**Tech Stack:** ${picked.techStack.join(" · ")}\n` +
       `**Architecture:** ${picked.architectureSummary || picked.overview}\n\n` +
@@ -549,24 +593,25 @@ export const getCareerAgentResponse = (
     );
   }
 
-  const isNavCommand =
-    /\b(open|go\s*(to)?|take\s*me|navigate|switch\s*(to)?|show\s*(me)?|launch|start|pull\s*up|chupinchu|open\s*chey|vellu|velli|loki|lo\s*ki|teesukellu|theesukellu|ivvu|chudu)\b/i.test(
-      text
-    );
   if (isNavCommand) {
     if (/\b(one[\s-]?page\s*resume|1[\s-]?page\s*resume|resume\s*modal)\b/i.test(text)) {
       return `Opening your single-page ATS engineering resume builder right now, ${title}. <!--ACTION: {"type": "OPEN_MODAL", "target": "one_page_resume"}-->`;
     }
     if (/\b(live\s*coding|coding\s*arena|viva\s*arena|mock\s*interview|interview|viva)\b/i.test(text)) {
+      const roleTail =
+        targetRole === "not provided" ? "technical rounds" : `rounds tailored to **${targetRole}**`;
       return (
         `Launching the Live Coding & Viva Arena studio now, ${title}. Get ready to run code and defend your complexity.` +
-        `|||**Live Coding & Viva Arena Opened:** Execute 11-language code and practice live technical rounds tailored to **${targetRole}**. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "interview"}-->`
+        `|||**Live Coding & Viva Arena Opened:** Execute 11-language code and practice ${roleTail}. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "interview"}-->`
       );
     }
     if (/\b(6[\s-]?week|roadmap|sprint|study\s*plan)\b/i.test(text)) {
+      const planContext = [branch, targetRole]
+        .filter((value) => value !== "not provided")
+        .join(" / ");
       return (
-        `Sure ${title}, opening Cohort & Roadmap with your customized 6-week placement sprint plan for ${branch}.` +
-        `|||**Cohort & 6-Week Sprint Roadmap:** Structured week-by-week DSA, Core CS, and capstone milestones for **${targetRole}**. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "analytics"}-->`
+        `Sure ${title}, opening the ${planContext ? `6-week placement roadmap for ${planContext}` : "general 6-week placement roadmap"} now.` +
+        `|||**Cohort & 6-Week Sprint Roadmap:** Structured week-by-week DSA, Core CS, and capstone milestones${planContext ? ` for **${planContext}**` : " (branch and target role not provided)"}. <!--ACTION: {"type": "NAVIGATE_TAB", "target": "analytics"}-->`
       );
     }
     if (/\b(project\s*defense|star\s*defense|defense)\b/i.test(text)) {
@@ -724,9 +769,10 @@ export const getCareerAgentResponse = (
   // 3. Project Ideas / What-If & GitHub Proof
   if (text.includes("project") || text.includes("blueprint")) {
     const firstTitle = top3Rag[0]?.title || "Distributed Asynchronous Job Queue";
+    const branchNote = branch === "not provided" ? "as a general suggestion" : `for ${branch}`;
     return (
-      `For ${branch}, ${title}, a strong portfolio project to build is ${firstTitle}. Once you push it to GitHub, open Slide 04 What-If and GitHub Proof to simulate the readiness boost and run a live GitHub Proof-of-Work audit!` +
-      `|||**Top Recommended Portfolio Projects for ${branch} (${title}):**\n${top3Markdown}\n\n*Say **"Open Slide 4"** to use the What-If ML Simulator & Live GitHub Proof-of-Work Verifier!*`
+      `${title}, a strong portfolio project ${branchNote} is ${firstTitle}. Once you push it to GitHub, open Slide 04 What-If and GitHub Proof to simulate the readiness boost and run a live GitHub Proof-of-Work audit!` +
+      `|||**Top Recommended Portfolio Projects (${title}):**\n${top3Markdown}\n\n*Say **"Open Slide 4"** to use the What-If ML Simulator & Live GitHub Proof-of-Work Verifier!*`
     );
   }
 
@@ -761,8 +807,16 @@ export const getCareerAgentResponse = (
       text
     );
   if (isTeluguCareer && (isCareerOrSiteQuery || /\b(placement|udyogam|job|career|study|internship)\b/i.test(text))) {
+    const availableProfile = [
+      branch !== "not provided" ? `${branch} branch` : "",
+      hasCgpa ? `${cgpa} CGPA` : "",
+      targetRole !== "not provided" ? `targeting ${targetRole}` : "",
+    ].filter(Boolean);
+    const profileBasis = availableProfile.length
+      ? `using the profile details provided (${availableProfile.join(", ")})`
+      : "as general guidance (branch, CGPA, and target role not provided)";
     return (
-      `Here is a practical step-by-step plan, ${title}: based on your ${branch} profile and ${cgpaText}, solving two core DSA patterns daily and deploying one production blueprint from our catalog will put you in prime position for top engineering offers.` +
+      `Here is practical step-by-step guidance, ${title}, ${profileBasis}: solving core DSA patterns and deploying a project from our catalog can help build your skills.` +
       `|||**Placement Acceleration Plan (${title}):**\n${top3Markdown}`
     );
   }
@@ -776,9 +830,17 @@ export const getCareerAgentResponse = (
     /\b(what is this showing|what should i do here|explain this section|how do i crack)\b/i.test(text)
   ) {
     const secName = sectionMatch ? sectionMatch[1].trim() : "this Pathfinder section";
+    const availableProfile = [
+      branch !== "not provided" ? `${branch} branch` : "",
+      hasCgpa ? `${cgpa} CGPA` : "",
+      targetRole !== "not provided" ? `targeting ${targetRole}` : "",
+    ].filter(Boolean);
+    const profileBasis = availableProfile.length
+      ? `using the available profile details (${availableProfile.join(", ")})`
+      : "without a branch, CGPA, or target role provided";
     return (
-      `${title}, the ${secName} section benchmarks your ${branch} profile at ${cgpaText} targeting ${targetRole} against reference placement cutoffs and our 972-record synthetic placement dataset so you can spot bottlenecks immediately. Focus on your lowest scoring lever here first, adjust it, and check your updated shortlist odds right on screen!` +
-      `|||**${secName} Guide (${title}):** Benchmarks **${branch} · ${cgpaText}** for **${targetRole}**. Start with your highest-leverage gap shown in this card and check the score lift.`
+      `${title}, the ${secName} section can be reviewed ${profileBasis} against the synthetic placement dataset. Focus on the lowest scoring lever shown, adjust it, and check the updated result on screen.` +
+      `|||**${secName} Guide (${title}):** ${profileBasis}. Start with the highest-leverage gap shown in this card and check the score change.`
     );
   }
 
@@ -795,8 +857,16 @@ export const getCareerAgentResponse = (
   }
 
   const primaryMatch = top3Rag[0];
+  const availableProfile = [
+    branch !== "not provided" ? `${branch} branch` : "",
+    hasCgpa ? `${cgpa} CGPA` : "",
+    targetRole !== "not provided" ? `targeting ${targetRole}` : "",
+  ].filter(Boolean);
+  const profileBasis = availableProfile.length
+    ? `using the available profile details (${availableProfile.join(", ")})`
+    : "without a branch, CGPA, or target role provided";
   return (
-    `Based on my semantic search across our 28 blueprints and 972-record synthetic placement dataset for ${branch} (${cgpaText}), ${title}, ${primaryMatch ? primaryMatch.title : "focusing on DSA and a deployed system project"} is your highest-leverage move right now. I've displayed the top 3 matched insights on screen!` +
-    `|||**Top 3 Semantic RAG Matches (${branch} • ${cgpaText}):**\n${top3Markdown}`
+    `Based on my semantic search across our 28 blueprints and 972-record synthetic placement dataset ${profileBasis}, ${title}, ${primaryMatch ? primaryMatch.title : "focusing on DSA and a deployed system project"} may be useful to explore. I've displayed the top 3 matched insights on screen!` +
+    `|||**Top 3 Semantic RAG Matches (${profileBasis}):**\n${top3Markdown}`
   );
 };
