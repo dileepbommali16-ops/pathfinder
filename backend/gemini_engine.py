@@ -526,25 +526,28 @@ def prepare_chat_context(
 ):
     """Builds token-budgeted system instructions and history for LLM generation."""
     clean_msg = message.strip() if message else ""
-    profile_ctx = ""
+    from backend.security import safe_display_name, safe_context_value
+
+    saved_profile_context: Dict[str, str] = {}
     if profile:
         raw_p = profile.model_dump() if hasattr(profile, "model_dump") else (profile if isinstance(profile, dict) else getattr(profile, "__dict__", {}))
         p_dict = raw_p if isinstance(raw_p, dict) else {}
-        cgpa = p_dict.get("cgpa") if p_dict.get("cgpa") is not None else "Not provided"
-        backlogs = p_dict.get("backlogs") if p_dict.get("backlogs") is not None else 0
-        internships = p_dict.get("internships") if p_dict.get("internships") is not None else 0
-        coding = p_dict.get("coding") if p_dict.get("coding") is not None else "Not provided"
-        comm = p_dict.get("communication") if p_dict.get("communication") is not None else "Not provided"
-        role = p_dict.get("target_role") or p_dict.get("targetRole") or "Not provided"
-        tier = p_dict.get("target_tier") or p_dict.get("targetTier") or "Not provided"
-        branch = p_dict.get("branch") or "Not provided"
-        name = p_dict.get("name") or p_dict.get("userName") or "Candidate"
 
-        profile_ctx = f"""
-SAVED CANDIDATE PROFILE:
-- Candidate Name: {name} | Branch: {branch} | CGPA: {cgpa}/10.0 | Backlogs: {backlogs} | Internships: {internships}
-- Coding: {coding}/10.0 | Comm: {comm}/10.0 | Target: {role} ({tier})
-"""
+        def profile_value(*keys: str, fallback: str = "Not provided") -> str:
+            value = next((p_dict.get(key) for key in keys if p_dict.get(key) is not None), fallback)
+            return safe_context_value(value, max_len=80)
+
+        saved_profile_context = {
+            "name": safe_display_name(p_dict.get("name") or p_dict.get("userName")) or "Candidate",
+            "branch": profile_value("branch"),
+            "cgpa": profile_value("cgpa"),
+            "backlogs": profile_value("backlogs"),
+            "internships": profile_value("internships"),
+            "coding": profile_value("coding"),
+            "communication": profile_value("communication"),
+            "target_role": profile_value("target_role", "targetRole"),
+            "target_tier": profile_value("target_tier", "targetTier"),
+        }
 
     # Dynamic Platform Grounding for Statistics (capped at 3 tool calls)
     tool_grounding = ""
@@ -590,9 +593,6 @@ SAVED CANDIDATE PROFILE:
             except Exception:
                 logger.debug("Ignored non-fatal error", exc_info=True)
 
-    if tool_grounding:
-        profile_ctx += f"\nPATHFINDER SYNTHETIC DATASET DATA:\n{tool_grounding}\n"
-
     # Ground with full platform/project context only when domain-relevant (keeps general GK replies fast)
     needs_domain_docs = bool(tool_grounding) or any(
         kw in lower_msg
@@ -619,8 +619,6 @@ SAVED CANDIDATE PROFILE:
             "PLATFORM CONTEXT: Pathfinder 2.0 by Bommali Dileep (B.Tech CSE Data Science, DR RVR NRI DEEMED TO BE UNIVERSITY, Pothavarappadu, Agiripalli). "
             "If the question asks about real-world facts, science, geography, history, math, or logic, answer truthfully and concisely, and immediately correct any wrong user assumption."
         )
-    if profile_ctx:
-        sys_instruction += f"\n\n{profile_ctx}"
     verified_honorific = _resolve_verified_honorific(profile, page_context)
     ctx_dict = page_context if isinstance(page_context, dict) else {}
     remembered_guest = (
@@ -639,6 +637,8 @@ SAVED CANDIDATE PROFILE:
             "name": live_user_name or "Visitor",
             "active_slide": live_slide,
             "focused_item": live_proj or "none",
+            "saved_profile": saved_profile_context or None,
+            "dataset_context": safe_context_value(tool_grounding, max_len=1000) or None,
         },
         ensure_ascii=True,
     )
