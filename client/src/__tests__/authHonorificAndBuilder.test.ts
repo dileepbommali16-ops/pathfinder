@@ -439,7 +439,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     const loginSrc = fs.readFileSync(path.join(srcRoot, "components/auth/SignInPage.tsx"), "utf-8");
     const landingSrc = fs.readFileSync(path.join(srcRoot, "components/landing/ComputeLandingPage.tsx"), "utf-8");
     const layoutSrc = fs.readFileSync(path.join(srcRoot, "agent/AgentLayout.tsx"), "utf-8");
-    const homeSrc = fs.readFileSync(path.join(srcRoot, "pages/Home.tsx"), "utf-8");
+    const dashboardSrc = fs.readFileSync(path.join(srcRoot, "pages/HomeDashboard.tsx"), "utf-8");
 
     expect(footerSrc).not.toContain("All 7 subsystems operational");
     expect(footerSrc).not.toContain("support@pathfinder-ai.io");
@@ -460,9 +460,9 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(layoutSrc).toContain("SPEAKING_OFF_DEBOUNCE_MS = 400");
     expect(layoutSrc).toContain("translate-x-0 translate-y-0 scale-100");
     expect(layoutSrc).not.toContain("lg:translate-x-[18%]");
-    expect(homeSrc).toContain("opacity-70");
-    expect(homeSrc).toContain("Demo Profile (Sample)");
-    expect(homeSrc).toContain("Clear &amp; enter my details");
+    expect(dashboardSrc).toContain("opacity-70");
+    expect(dashboardSrc).toContain("Demo Profile (Sample)");
+    expect(dashboardSrc).toContain("Clear &amp; enter my details");
     const heroMetricsSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/HeroMetrics.tsx"), "utf-8");
     const norm = (s: string) => s.replace(/\s+/g, " ");
     const SYNTHETIC_PHRASE = "972-record synthetic placement dataset, generated to demonstrate the pipeline";
@@ -523,8 +523,8 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(avatarSrc).not.toContain('color="#F5F3EF"');
     expect(layoutSrc).not.toContain("#E5322D");
     expect(layoutSrc).not.toContain("229,50,45");
-    expect(homeSrc).toContain("duration: 0.12");
-    expect(homeSrc).not.toContain("duration: 0.25");
+    expect(dashboardSrc).toContain("duration: 0.12");
+    expect(dashboardSrc).not.toContain("duration: 0.25");
     expect(indexCssSrc).toContain("--text-muted: #8a8a92");
     const apiClientSrc = fs.readFileSync(path.join(srcRoot, "lib/apiClient.js"), "utf-8");
     expect(apiClientSrc).toContain("PROD_BACKEND_URL");
@@ -549,7 +549,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     const cohortSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/CohortExplorer.tsx"), "utf-8");
     const landingSrc = fs.readFileSync(path.join(srcRoot, "components/landing/ComputeLandingPage.tsx"), "utf-8");
     const layoutSrc = fs.readFileSync(path.join(srcRoot, "agent/AgentLayout.tsx"), "utf-8");
-    const homeSrc = fs.readFileSync(path.join(srcRoot, "pages/Home.tsx"), "utf-8");
+    const dashboardSrc = fs.readFileSync(path.join(srcRoot, "pages/HomeDashboard.tsx"), "utf-8");
     const heroSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/HeroMetrics.tsx"), "utf-8");
     const radarSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/CompanyPlacementRadar.tsx"), "utf-8");
 
@@ -590,7 +590,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(landingSrc).not.toContain("89 / 100");
 
     // 5. Deduplicated DOM IDs, coach CTAs, and honest reference benchmarks
-    expect(homeSrc.match(/id="sprint-roadmap"/g)?.length).toBe(1);
+    expect(dashboardSrc.match(/id="sprint-roadmap"/g)?.length).toBe(1);
     expect(heroSrc).not.toContain("Talk to 3D voice coach");
     expect(radarSrc).toContain("Industry Reference Benchmarks");
     expect(radarSrc).not.toContain("Active Campus Drives");
