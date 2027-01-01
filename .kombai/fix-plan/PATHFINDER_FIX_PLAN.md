@@ -74,8 +74,8 @@ if (process.env.VITE_GEMINI_API_KEY) {
 Replace `OWNER_KNOWN_EMAILS`, `OWNER_EXACT_NAMES` usage and `is_owner_user` with:
 ```python
 def get_owner_emails() -> set[str]:
-    """Owner emails come from env only (comma-separated OWNER_EMAILS, plus legacy OWNER_EMAIL)."""
-    raw = ",".join([os.getenv("OWNER_EMAILS", ""), os.getenv("OWNER_EMAIL", "")])
+    """Owner emails come from the comma-separated OWNER_EMAILS environment setting."""
+    raw = os.getenv("OWNER_EMAILS", "")
     return {e.strip().lower() for e in raw.split(",") if e.strip() and "@" in e}
 
 
@@ -108,7 +108,7 @@ def is_owner_user(user: Optional[Any] = None, email: Optional[str] = None, usern
 **Change — `api/edge-chat.js`**
 ```js
 const OWNER_EMAILS = new Set(
-  [process.env.OWNER_EMAILS || "", process.env.OWNER_EMAIL || ""]
+  [process.env.OWNER_EMAILS || ""]
     .join(",").split(",").map((e) => e.trim().toLowerCase()).filter((e) => e.includes("@"))
 );
 const isOwnerEmail = (e) => Boolean(e) && OWNER_EMAILS.has(e);

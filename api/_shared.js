@@ -375,6 +375,8 @@ function getEdgeClientIp(request) {
     .trim();
 }
 
+const EDGE_DAILY_CAP_DEFAULT = 3000;
+
 async function upstashIncrementWindow(key, windowSec) {
   let url = (process.env.UPSTASH_REDIS_REST_URL || "").trim();
   while (url.endsWith("/")) url = url.slice(0, -1);
@@ -403,6 +405,61 @@ async function upstashIncrementWindow(key, windowSec) {
   return { count, retryAfter: Math.max(1, ttl > 0 ? ttl : windowSec) };
 }
 
+async function upstashSlidingWindow(key, limit, windowSec) {
+  let url = (process.env.UPSTASH_REDIS_REST_URL || "").trim();
+  while (url.endsWith("/")) url = url.slice(0, -1);
+  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
+  if (!url || !token) throw new Error("Upstash credentials missing");
+
+  const script = `
+    local key = KEYS[1]
+    local windowMs = tonumber(ARGV[1])
+    local limit = tonumber(ARGV[2])
+    local now = redis.call("TIME")
+    local nowMs = tonumber(now[1]) * 1000 + math.floor(tonumber(now[2]) / 1000)
+    redis.call("ZREMRANGEBYSCORE", key, "-inf", nowMs - windowMs)
+    local count = redis.call("ZCARD", key)
+    if count >= limit then
+      local oldest = redis.call("ZRANGE", key, 0, 0, "WITHSCORES")
+      local retryAfter = windowMs / 1000
+      if #oldest == 2 then
+        retryAfter = math.ceil((tonumber(oldest[2]) + windowMs - nowMs) / 1000)
+      end
+      return {0, count, math.max(1, retryAfter)}
+    end
+    redis.call("ZADD", key, nowMs, ARGV[3])
+    redis.call("PEXPIRE", key, windowMs)
+    return {1, count + 1, 0}
+  `;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify([
+      "EVAL",
+      script,
+      "1",
+      key,
+      String(windowSec * 1000),
+      String(limit),
+      crypto.randomUUID(),
+    ]),
+  });
+  if (!resp.ok) throw new Error("Upstash request failed");
+  const data = await resp.json();
+  const result = data?.result;
+  if (!Array.isArray(result) || result.length !== 3 || result.some((item) => !Number.isInteger(item))) {
+    throw new Error("Invalid Upstash response");
+  }
+  return {
+    allowed: result[0] === 1,
+    count: result[1],
+    retryAfter: Math.max(1, result[2]),
+  };
+}
+
 /**
  * Durable Upstash Redis rate limiter with fail-closed behavior + global daily cap.
  */
@@ -410,12 +467,13 @@ export function createEdgeRateLimiter({
   endpoint,
   windowSec = 60,
   rateLimitDetail = "Too many requests. Please slow down.",
-  defaultDailyCap = 3000,
 }) {
   const hitCounter = async (redisKey, limit, winSec) => {
     const res = await upstashIncrementWindow(redisKey, winSec);
     return { allowed: res.count <= limit, retryAfter: res.retryAfter };
   };
+  const hitSlidingWindow = async (redisKey, limit, winSec) =>
+    upstashSlidingWindow(redisKey, limit, winSec);
 
   return async (
     request,
@@ -454,10 +512,10 @@ export function createEdgeRateLimiter({
     const dayKey = new Date().toISOString().slice(0, 10);
     const dailyCap = Math.max(
       1,
-      Number(process.env.EDGE_DAILY_CAP || defaultDailyCap) || defaultDailyCap
+      Number(process.env.EDGE_DAILY_CAP || EDGE_DAILY_CAP_DEFAULT) || EDGE_DAILY_CAP_DEFAULT
     );
     try {
-      const globalRes = await hitCounter(`pf:daily:${endpoint}:${dayKey}`, dailyCap, 86400);
+      const globalRes = await hitCounter(`pf:daily:${dayKey}`, dailyCap, 86400);
       if (!globalRes.allowed) {
         return {
           error: Response.json(
@@ -473,7 +531,7 @@ export function createEdgeRateLimiter({
       const ip = getEdgeClientIp(request);
       const actorKey = sess ? `uid:${sess.uid}` : `ip:${ip}`;
       const limit = sess ? authenticatedLimit : guestLimit;
-      const windowRes = await hitCounter(`pf:rl:${endpoint}:${actorKey}`, limit, windowSec);
+      const windowRes = await hitSlidingWindow(`pf:rl:${endpoint}:${actorKey}`, limit, windowSec);
       if (!windowRes.allowed) {
         return {
           error: Response.json(

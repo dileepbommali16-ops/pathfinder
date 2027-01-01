@@ -54,7 +54,7 @@ class TestPhase1SecurityHardening(unittest.TestCase):
     def test_1_2_owner_exact_match_and_spoof_rejection(self):
         with patch.dict(
             os.environ,
-            {"OWNER_EMAILS": "owner@example.com,owner-gh@users.noreply.github.com", "OWNER_EMAIL": ""},
+            {"OWNER_EMAILS": "owner@example.com,owner-gh@users.noreply.github.com"},
             clear=False,
         ):
             self.assertTrue(is_owner_user(email="owner@example.com", provider="google"))
@@ -64,7 +64,15 @@ class TestPhase1SecurityHardening(unittest.TestCase):
             self.assertFalse(is_owner_user(email="a@b.com,owner@example.com", provider="google"))
             self.assertFalse(is_owner_user(username="Dileep Bommali", provider="google"))
 
-        with patch.dict(os.environ, {"OWNER_EMAILS": "", "OWNER_EMAIL": ""}, clear=False):
+        with patch.dict(os.environ, {"OWNER_EMAILS": ""}, clear=False):
+            self.assertFalse(is_owner_user(email="owner@example.com", provider="google"))
+
+    def test_legacy_owner_email_does_not_grant_owner_access(self):
+        with patch.dict(
+            os.environ,
+            {"OWNER_EMAILS": "", "OWNER_EMAIL": "owner@example.com"},
+            clear=False,
+        ):
             self.assertFalse(is_owner_user(email="owner@example.com", provider="google"))
 
     def test_1_3_admin_username_backdoor_removed(self):
