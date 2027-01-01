@@ -382,6 +382,14 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                             geo_blocked = True
                             break
                         logger.warning("[Voice TTS Live Puck] %s attempt#%d failed: %r", model_name, attempt_idx + 1, exc)
+                        # Quota is checked first: Google's quota message also mentions "billing", which must not
+                        # be mistaken for a bad key. Each model has its own quota, so try the fallback model first.
+                        if any(tok in err_s for tok in ("1011", "exhausted", "quota", "429")):
+                            if has_fallback_model:
+                                continue
+                            mark_gemini_key_rate_limited(key, 45.0)
+                            quota_hits += 1
+                            break
                         # Classify key-specific credential/quota errors BEFORE model-wide unavailability so a bad/restricted key
                         # (which can close with WebSocket 1008) never poisons the model for valid backup keys.
                         if any(
@@ -400,10 +408,6 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
                             )
                         ):
                             mark_gemini_key_rate_limited(key, 3600.0)
-                            break
-                        if any(tok in err_s for tok in ("1011", "exhausted", "quota", "429")):
-                            mark_gemini_key_rate_limited(key, 45.0)
-                            quota_hits += 1
                             break
                         if has_fallback_model and (
                             isinstance(exc, asyncio.TimeoutError)
