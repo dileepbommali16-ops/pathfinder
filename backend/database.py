@@ -178,6 +178,8 @@ def init_database():
 
         conn.commit()
 
+    _migrate_legacy_google_workspace_tokens()
+
     # Pre-populate cohort_placements from CSV if empty
     populate_cohort_if_empty()
     migrate_legacy_profiles_if_present()
@@ -420,6 +422,57 @@ def _fernet():
     if not key:
         raise RuntimeError("TOKEN_ENCRYPTION_KEY is not configured")
     return Fernet(key.encode("utf-8"))
+
+
+def _migrate_legacy_google_workspace_tokens() -> int:
+    """Encrypts legacy plaintext SQLite OAuth tokens when a valid key is available."""
+    try:
+        fernet = _fernet()
+    except (RuntimeError, ValueError) as exc:
+        logger.warning(
+            "[Database] Skipping legacy workspace token migration: %s",
+            type(exc).__name__,
+        )
+        return 0
+
+    def encrypt_if_plaintext(value: str) -> str:
+        if not value or value.startswith("fx1:"):
+            return value
+        encrypted = fernet.encrypt(value.encode("utf-8")).decode("ascii")
+        return f"fx1:{encrypted}"
+
+    def _op(conn):
+        conn.execute("BEGIN IMMEDIATE")
+        rows = conn.execute(
+            "SELECT email, access_token, refresh_token FROM google_oauth_tokens"
+        ).fetchall()
+        migrated = 0
+        for row in rows:
+            access_token = row["access_token"] or ""
+            refresh_token = row["refresh_token"] or ""
+            encrypted_access = encrypt_if_plaintext(access_token)
+            encrypted_refresh = encrypt_if_plaintext(refresh_token)
+            if encrypted_access == access_token and encrypted_refresh == refresh_token:
+                continue
+            conn.execute(
+                """
+                UPDATE google_oauth_tokens
+                SET access_token = ?, refresh_token = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE email = ? AND access_token = ? AND refresh_token IS ?
+                """,
+                (
+                    encrypted_access,
+                    encrypted_refresh,
+                    row["email"],
+                    row["access_token"],
+                    row["refresh_token"],
+                ),
+            )
+            migrated += 1
+        conn.commit()
+        return migrated
+
+    return int(_execute_serialized_write(_op) or 0)
 
 
 def _enc_token(plaintext: str) -> str:
