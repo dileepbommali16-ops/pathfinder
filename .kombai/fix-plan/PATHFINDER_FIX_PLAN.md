@@ -355,7 +355,7 @@ Tokens are kept in `localStorage` (`apiClient.js:183, 253`, `Home.tsx:995, 1062,
 Delete or replace with neutral wording:
 - `backend/gemini_engine.py:821` "covers 90% of technical interview questions at Google, Amazon, and Microsoft"
 - `backend/gemini_engine.py:829` "ahead of 85% of campus applicants"
-- `backend/site_knowledge.py:292, 298, 315, 332, 365, 381, 440, 485`: the invented performance numbers (18x faster, 75% less storage, <80 ms, 9 months battery, 93.8%, 8.4 minutes, <1.1% drift, 60 km/h)
+- `backend/site_knowledge.py:292, 298, 315, 332, 365, 381, 440, 485`: the invented performance numbers (18x faster, 75% less storage, latency, 9 months battery, 93.8%, 8.4 minutes, <1.1% drift, 60 km/h)
 - `backend/site_knowledge.py:15, 17`: the false "signed JWT sessions" and "SameSite secure cookies" claims. Describe what actually exists.
 - `backend/config_security.py:67-104` `audit_security_posture`: unused and self-attests false facts. Delete it.
 - `data/projects.json` `resumeBullet` at ~206, 431, 459, 514, 654: replace the numbers with placeholders the student fills in, e.g. `"... achieving [your measured accuracy]% ..."`. This matches the pattern already used in `resume_auditor.py:535-553`.

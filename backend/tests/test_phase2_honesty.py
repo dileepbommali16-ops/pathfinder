@@ -9,6 +9,7 @@ import backend.tests  # noqa: F401
 
 import inspect
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -65,6 +66,18 @@ class TestPhase2Honesty(unittest.TestCase):
         self.assertNotIn("Startup schema initialization deferred", db_src)
         api_src = (ROOT / "backend" / "api.py").read_text(encoding="utf-8")
         self.assertIn("init_database()", api_src)
+
+    def test_2_2_unmeasured_project_latency_and_current_claims_are_removed(self):
+        claim_pattern = re.compile(r"\b80\s*ms\b|\b15\s*(?:µa|ua)\b", re.IGNORECASE)
+        claim_sources = (
+            ROOT / "backend" / "site_knowledge.py",
+            ROOT / "data" / "projects.json",
+            ROOT / "client" / "src" / "data" / "projectCatalog.ts",
+            ROOT / ".kombai" / "fix-plan" / "PATHFINDER_FIX_PLAN.md",
+        )
+        for path in claim_sources:
+            with self.subTest(path=path.relative_to(ROOT)):
+                self.assertIsNone(claim_pattern.search(path.read_text(encoding="utf-8")))
 
     def test_2_5_health_reports_dynamic_synthetic_dataset_metadata(self):
         resp = self.client.get("/api/health")

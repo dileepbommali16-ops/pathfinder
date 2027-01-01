@@ -140,7 +140,7 @@
     "overview": "Low-power industrial monitoring device collecting multi-axis vibration and temperature metrics, executing edge threshold filters, and securely transmitting packets to cloud time-series stores.",
     "features": [
       "Preemptive multi-tasking FreeRTOS architecture with sensor collection and network queues",
-      "Power management implementing deep sleep mode with 15µA quiescent draw",
+      "Power management with a deep-sleep mode; validate quiescent current on target hardware",
       "Mutual TLS (mTLS) authentication for encrypted MQTT broker communication",
       "Watchdog timer recovery handling intermittent Wi-Fi / sensor dropouts"
     ],
