@@ -77,7 +77,7 @@ from backend.routers.ai_router import ai_router
 from backend.routers.predictions_router import predictions_router
 from backend.routers.export_router import export_router
 from backend.routers.github_router import github_router
-from backend.routers.voice_routes import router as voice_routes, prewarm_puck_greetings
+from backend.routers.voice_routes import router as voice_routes
 from backend.agent.router import agent_router
 
 # Setup application logger
@@ -125,9 +125,6 @@ async def lifespan(app: FastAPI):
             await asyncio.sleep(60)
 
     ml_benchmark_task = asyncio.create_task(_warm_ml_benchmark())
-    puck_warmup_task = None
-    if "PYTEST_CURRENT_TEST" not in os.environ:
-        puck_warmup_task = asyncio.create_task(prewarm_puck_greetings())
 
     try:
         yield  # Application serves requests immediately without blocking cold start
@@ -136,13 +133,6 @@ async def lifespan(app: FastAPI):
             ml_benchmark_task.cancel()
             try:
                 await ml_benchmark_task
-            except (asyncio.CancelledError, Exception):
-                logger.debug("Ignored exception in api", exc_info=True)
-
-        if puck_warmup_task and not puck_warmup_task.done():
-            puck_warmup_task.cancel()
-            try:
-                await puck_warmup_task
             except (asyncio.CancelledError, Exception):
                 logger.debug("Ignored exception in api", exc_info=True)
 

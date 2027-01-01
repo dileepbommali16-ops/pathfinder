@@ -32,19 +32,6 @@ _LIVE_MODEL_UNAVAILABLE_UNTIL: Dict[str, float] = {}
 
 from backend.reliability import is_geo_blocked_error as _is_geo_blocked_error
 
-STANDARD_GREETING_PHRASES = (
-    "Hi Boss! What can I do for you?",
-    "Hi Boss, I'm here!",
-    "Hi Madam! What can I do for you?",
-    "Hi Madam, I'm here!",
-    "Hi Sir! What can I do for you?",
-    "Hi Sir, I'm here!",
-    "Hi! What can I do for you? May I know your name?",
-    "Hi there! What can I do for you? Tell me your name once and I'll remember it!",
-    "I'm DAS, your assistant.",
-)
-
-
 def _get_tts_live_sem() -> asyncio.Semaphore:
     global _TTS_LIVE_SEM
     if _TTS_LIVE_SEM is None:
@@ -437,28 +424,6 @@ async def _synthesize_puck_via_38_live_unlocked(text: str) -> Optional[Dict[str,
         return unary_result
 
     return None
-
-
-async def prewarm_puck_greetings() -> None:
-    """Silently pre-synthesizes standard role greetings via genuine gemini-4-live Puck ONLY (never burns 10/day unary quota)."""
-    global _UNARY_TTS_COOLDOWN_UNTIL
-    try:
-        # Temporarily shield unary 10/day Free Tier quota during boot prewarm; only prewarm if Live Puck succeeds!
-        prev_unary_cooldown = _UNARY_TTS_COOLDOWN_UNTIL
-        for phrase in STANDARD_GREETING_PHRASES:
-            try:
-                _UNARY_TTS_COOLDOWN_UNTIL = max(_UNARY_TTS_COOLDOWN_UNTIL, time.monotonic() + 60.0)
-                res = await synthesize_puck_pcm(phrase)
-                if not res:
-                    logger.info("[Voice Prewarm] Live Puck unavailable in this region/session; stopping boot prewarm cleanly.")
-                    break
-            except Exception as exc:
-                logger.debug("[Voice Prewarm] skipped %r: %r", phrase, exc)
-                break
-            finally:
-                _UNARY_TTS_COOLDOWN_UNTIL = prev_unary_cooldown
-    except asyncio.CancelledError:
-        raise
 
 
 def _store_tts_cache(cache_key: str, synthesized: Dict[str, Any]) -> None:
