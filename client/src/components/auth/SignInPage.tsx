@@ -232,6 +232,10 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onLogin, initialError, o
               <p className="mt-2 text-xs leading-relaxed text-[#A1A1AA] sm:text-sm">
                 Continue with Google or GitHub, or enter your name and email.
               </p>
+              <p role="note" className="mt-3 rounded-xl border border-white/[0.14] bg-[#14141A] px-4 py-3 text-xs leading-relaxed text-[#FAFAFA]">
+                Puck voice works after you sign in with Google or GitHub. Email sign-in and the guest
+                demo do not include it.
+              </p>
             </div>
 
             {errorMessage && (
