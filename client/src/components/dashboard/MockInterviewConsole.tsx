@@ -253,7 +253,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
     stopRecording();
   };
 
-  // Reveal Agent Model Answer & read concise walkthrough aloud via Gemini Puck TTS (isolated from webcam/vision)
+  // Reveal Agent Model Answer & read concise walkthrough aloud via DAS voice (isolated from webcam/vision)
   const handleSeeAgentAnswer = async () => {
     if (isSpeaking || isLoadingVoice) {
       stopSpeaking();
@@ -290,7 +290,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
       setIsLoadingVoice(false);
       if (!played) {
         setIsSpeaking(false);
-        toast.error("Gemini Puck voice could not play this answer. Check quota and audio permissions, then retry.");
+        toast.error("DAS voice could not play this answer. Check quota and audio permissions, then retry.");
       } else {
         let sawSpeaking = audioEngine.isSpeaking();
         let unsub: (() => void) | null = null;
@@ -311,7 +311,7 @@ export const MockInterviewConsole: React.FC<MockInterviewConsoleProps> = ({
       if (speakGenRef.current === gen) {
         setIsLoadingVoice(false);
         setIsSpeaking(false);
-        toast.error("Gemini Puck voice failed while reading this answer. Please retry.");
+        toast.error("DAS voice failed while reading this answer. Please retry.");
       }
     }
   };

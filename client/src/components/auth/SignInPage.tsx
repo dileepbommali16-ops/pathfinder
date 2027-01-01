@@ -26,7 +26,7 @@ const STUDIO_HIGHLIGHTS = [
   {
     index: "02",
     title: "Live 3D Voice Mentor (DAS)",
-    detail: "Speak naturally in English, Telugu, or Hindi with full-duplex Puck voice.",
+    detail: "Speak naturally in English, Telugu, or Hindi with full-duplex DAS voice.",
   },
   {
     index: "03",
@@ -232,10 +232,6 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onLogin, initialError, o
               <p className="mt-2 text-xs leading-relaxed text-[#A1A1AA] sm:text-sm">
                 Continue with Google or GitHub, or enter your name and email.
               </p>
-              <p role="note" className="mt-3 rounded-xl border border-white/[0.14] bg-[#14141A] px-4 py-3 text-xs leading-relaxed text-[#FAFAFA]">
-                Puck voice works after you sign in with Google or GitHub. Email sign-in and the guest
-                demo do not include it.
-              </p>
             </div>
 
             {errorMessage && (
@@ -312,14 +308,19 @@ export const SignInPage: React.FC<SignInPageProps> = ({ onLogin, initialError, o
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <fieldset className="flex items-center gap-4 text-sm">
-                <legend className="mb-1">How should DAS address you?</legend>
-                {["Sir", "Madam"].map((value) => (
-                  <label key={value} className="flex items-center gap-2 cursor-pointer">
-                    <input type="radio" name="das-title" value={value} checked={title === value} onChange={() => chooseTitle(value)} />
-                    {value}
-                  </label>
-                ))}
+              <fieldset>
+                <legend className="mb-1.5 block text-xs font-medium text-[#D4D4D8]">How should DAS address you?</legend>
+                <div className="grid grid-cols-2 gap-3.5">
+                  {["Sir", "Madam"].map((value) => (
+                    <label
+                      key={value}
+                      className={`${title === value ? "pf-btn-primary" : "pf-btn-secondary text-[#A1A1AA]"} inline-flex h-11 cursor-pointer items-center justify-center rounded-xl text-sm font-medium active:scale-[0.98] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/60`}
+                    >
+                      <input type="radio" name="das-title" value={value} checked={title === value} onChange={() => chooseTitle(value)} className="sr-only" />
+                      {value}
+                    </label>
+                  ))}
+                </div>
               </fieldset>
               <div>
                 <label

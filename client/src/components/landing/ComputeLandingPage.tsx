@@ -278,7 +278,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                       24kHz PCM
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
-                      Live 3D Puck neural speech in EN, TE &amp; HI
+                      Live 3D DAS neural speech in EN, TE &amp; HI
                     </p>
                   </div>
 
@@ -420,7 +420,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                   </h3>
                   <p className="mt-2.5 text-sm leading-relaxed text-[#A1A1AA]">
                     Rehearse technical explanations and architecture defense aloud with real-time
-                    Puck neural speech and 3D lip-sync feedback.
+                    DAS neural speech and 3D lip-sync feedback.
                   </p>
                 </div>
 
@@ -634,7 +634,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
         </div>
       </footer>
 
-      {/* Product Walkthrough Modal (Sound On with Puck Voice) */}
+      {/* Product Walkthrough Modal (Sound On with DAS Voice) */}
       <AnimatePresence>
         {showDemoModal && (
           <motion.div
@@ -663,7 +663,7 @@ export const ComputeLandingPage: React.FC<ComputeLandingPageProps> = ({
                     Pathfinder 2.0 — Product Walkthrough
                   </h2>
                   <span className="hidden rounded border border-white/[0.1] bg-[#141418] px-2 py-0.5 font-mono text-[10px] text-[#A1A1AA] sm:inline-block">
-                    Puck Voice
+                    DAS Voice
                   </span>
                 </div>
                 <button

@@ -16,21 +16,17 @@ export { OPTIONS };
 
 /**
  * Mints a single-use, short-lived Gemini Live API Ephemeral Token.
- * Requires a verified signed session (5 requests/min per user + daily cap).
+ * Open to guests and signed-in users, with a per-minute limit.
  */
 export async function POST(request) {
   try {
-    const { error, sess } = await guardRequest(request, {
-      requireAuth: true,
-      authenticatedLimit: 8,
+    const { error } = await guardRequest(request, {
+      requireAuth: false,
+      authenticatedLimit: 60,
+      guestLimit: 60,
+      guestDailyLimit: 0,
     });
     if (error) return error;
-    if (sess.provider === "credentials") {
-      return Response.json(
-        { status: "forbidden", detail: "Sign in with Google or GitHub to use voice." },
-        { status: 403, headers: { "Cache-Control": "no-store" } }
-      );
-    }
 
     const payload = await request.json().catch(() => ({}));
     const requestedStartIndex = Number(payload?.startIndex);

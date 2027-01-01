@@ -583,7 +583,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     setVoiceStatus("idle");
     setSpeakingIndex(null);
     if (genId === generationIdRef.current) {
-      setVoiceError("Gemini Puck voice could not play this sentence. Check Gemini quota and audio permissions, then retry.");
+      setVoiceError("DAS voice could not play this sentence. Check Gemini quota and audio permissions, then retry.");
     }
   };
 
@@ -616,8 +616,8 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     // Warm backend
     pingBackend("AICoachConsole");
 
-    // Feed user message immediately to the console (Unified Gemini Live Puck handles both text + 24kHz voice)
-    setActiveProvider("Gemini Live Puck Native Audio");
+    // Feed user message immediately to the console (Unified Gemini Live DAS handles both text + 24kHz voice)
+    setActiveProvider("DAS Live Voice");
     startTransition(() => {
       onSendMessage(buildMessageWithTutorContext(trimmed, true));
     });
@@ -759,7 +759,7 @@ export const AICoachConsole: React.FC<AICoachConsoleProps> = ({
     }
   };
 
-  // Text-to-Speech audio reader for individual messages strictly via Gemini Puck voice
+  // Text-to-Speech audio reader for individual messages strictly via DAS voice
   const speakText = async (text: string, index?: number) => {
     if (typeof window === "undefined") return;
 

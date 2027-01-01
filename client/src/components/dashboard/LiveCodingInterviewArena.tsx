@@ -655,10 +655,10 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
     try {
       const played = await audioEngine.speakTextPuckOrLocal(cleanPrompt, apiBase);
       if (!played) {
-        toast.error("Gemini Puck voice could not play the question. Check quota and audio permissions, then retry.");
+        toast.error("DAS voice could not play the question. Check quota and audio permissions, then retry.");
       }
     } catch {
-      toast.error("Gemini Puck voice failed while reading the question. Please retry.");
+      toast.error("DAS voice failed while reading the question. Please retry.");
     }
   };
 
@@ -957,7 +957,7 @@ export const LiveCodingInterviewArena: React.FC<LiveCodingInterviewArenaProps> =
       );
       const verdictPlayed = await audioEngine.speakTextPuckOrLocal(verdictSpeech, apiBase);
       if (!verdictPlayed) {
-        toast.error("Gemini Puck voice could not play the hiring verdict. The written verdict is still available.");
+        toast.error("DAS voice could not play the hiring verdict. The written verdict is still available.");
       }
     } catch (err: any) {
       toast.error(`Evaluation error: ${err?.message || "Unable to grade right now"}`);
