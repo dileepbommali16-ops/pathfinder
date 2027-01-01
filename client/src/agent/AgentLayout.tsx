@@ -2,13 +2,13 @@ import { requestRestCoachReply } from "./fetchCoachReply";
 import { pingBackend } from "@/lib/pingBackend";
 import { logDebug } from "@/lib/log";
 import { AvatarBoundary } from "./AvatarBoundary";
+import { CodeStudioPanel, HudChat } from "./AgentLayoutPanels";
 import React, { lazy, useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { dasSocket, UserHonorificRole } from "./agentSocket";
 import { getEarlierHudTurns, isTransientHudStatus, type HudTurn } from "./transcriptUtils";
 import {
   codingStudioController,
-  SUPPORTED_LANGUAGES,
   normalizeLanguage,
   getLanguageSpec,
   getAdjacentLanguage,
@@ -30,7 +30,6 @@ import { API_BASE } from "@/lib/apiClient";
 import { runCodeWithParallelFallback } from "@/lib/compileRace";
 import { recordUserActivity, getActivitySnapshot } from "@/lib/activityMonitor";
 import {
-  getUserRole,
   getHonorificKey,
   setRememberedGuestName,
   extractGuestIntroducedName,
@@ -46,14 +45,8 @@ import {
   Code2,
   ChevronDown,
   ChevronUp,
-  Play,
   Square,
-  Trash2,
-  Copy,
-  X,
   AlertCircle,
-  Terminal,
-  Loader2,
 } from "lucide-react";
 import { getInitialGreeting, isPureHiGreeting, cleanHudReplyText, isAgentNameQuery, isCapabilitiesQuery, getExactCapabilitiesReply, getExactHiReply } from "./replyHelpers";
 
@@ -1584,64 +1577,6 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const earlierHudTurns = getEarlierHudTurns(hudHistory, userTranscript, transcript);
 
-  const renderHudChat = (
-    boxRef: React.RefObject<HTMLDivElement | null>,
-    stickRef: React.MutableRefObject<boolean>,
-    maxHeightClass: string
-  ) =>
-    earlierHudTurns.length > 0 || userTranscript || transcript ? (
-      <div
-        ref={boxRef}
-        onScroll={(e) => handleTranscriptScroll(e.currentTarget, stickRef)}
-        data-testid="das-hud-history"
-        aria-label="DAS conversation"
-        className={`flex flex-col gap-1 rounded-xl px-2.5 py-1.5 ${maxHeightClass} overflow-y-auto das-scrollbar border border-white/[0.08] bg-[#121216] leading-snug text-[#E4E4E7] ${focusMode ? "text-xs sm:text-sm" : "text-xs"}`}
-      >
-        {earlierHudTurns.map((turn, i) => (
-          <div key={`${i}-${turn.role}`} className="whitespace-pre-wrap">
-            {turn.role === "assistant" && turn.source === "fallback" && (
-              <div className="mb-1 inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
-                <AlertCircle className="h-3 w-3 shrink-0" />
-                <span>Fallback reply — live AI temporarily unavailable</span>
-              </div>
-            )}
-            <div>
-              <span className="font-semibold">{turn.role === "user" ? "You" : "DAS"}:</span> {turn.content}
-            </div>
-          </div>
-        ))}
-        {userTranscript && (
-          <div className="whitespace-pre-wrap">
-            <span className="font-semibold">You:</span> {userTranscript}
-          </div>
-        )}
-        {transcript && (
-          <div className="whitespace-pre-wrap">
-            {transcriptSource === "fallback" && (
-              <div className="mb-1 inline-flex items-center gap-1.5 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
-                <AlertCircle className="h-3 w-3 shrink-0" />
-                <span>Fallback reply — live AI temporarily unavailable</span>
-                {userTranscript.trim() && (
-                  <button
-                    type="button"
-                    onClick={handleRetryFallback}
-                    className="ml-1 rounded border border-amber-400/40 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/30 transition cursor-pointer"
-                  >
-                    Retry
-                  </button>
-                )}
-              </div>
-            )}
-            <div>
-              <span className="font-semibold">DAS:</span> {transcript}
-            </div>
-          </div>
-        )}
-      </div>
-    ) : null;
-
-
-
   const bgFaceOpacityClass = focusMode
     ? "opacity-100"
     : hudCollapsed
@@ -1661,187 +1596,26 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
       {showAgent && (
         <>
-          {/* DAS Live Multi-Language Code & Compiler Studio Drawer */}
           {codeTask && (
-            <div
-              data-das-ignore="true"
-              className={`fixed top-[128px] left-2 right-2 sm:left-auto sm:top-[132px] z-50 sm:w-[min(450px,40vw)] max-w-md max-h-[calc(100vh-196px)] overflow-y-auto bg-[#09090B]/95 backdrop-blur-md border border-white/[0.12] rounded-2xl shadow-2xl p-3 sm:p-4 flex flex-col gap-3 ${activeLayout === "docked" && !hudCollapsed && !focusMode
-                ? "sm:right-6 xl:right-[384px] 2xl:right-[424px]"
-                : "sm:right-4"
-                }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
-                <div className="flex items-center gap-2 min-w-0">
-                  <select
-                    id="coding-studio-language"
-                    name="codingStudioLanguage"
-                    value={normalizeLanguage(codeTask.language)}
-                    onChange={(e) => {
-                      const nextLang = normalizeLanguage(e.target.value);
-                      void codingStudioController.execute({
-                        action: "switch_language",
-                        language: nextLang,
-                      });
-                    }}
-                    aria-label="Select Programming Language"
-                    className="text-xs font-mono font-semibold uppercase px-2.5 py-1 rounded-lg bg-[#141419] border border-white/[0.12] text-[#FAFAFA] focus:outline-none cursor-pointer"
-                  >
-                    {SUPPORTED_LANGUAGES.map((lang) => (
-                      <option key={lang.id} value={lang.id} className="bg-[#09090B] text-[#FAFAFA]">
-                        {lang.label}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="font-semibold text-[#FAFAFA] text-sm truncate max-w-[200px]">
-                    {codeTask.title}
-                  </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-[#141419] border border-white/[0.08] text-[#A1A1AA] font-mono tabular-nums">
-                    {editableCode ? editableCode.split(/\r?\n/).length : 0} lines
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void navigator.clipboard
-                        ?.writeText(editableCode)
-                        .then(() => {
-                          toast.success("Code copied to clipboard!");
-                        })
-                        .catch((err) => { logDebug("AgentLayout", err); });
-                    }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#141419] hover:bg-[#1E1E26] border border-white/[0.12] rounded-lg text-xs text-[#FAFAFA] transition cursor-pointer"
-                  >
-                    <Copy className="h-3 w-3 text-[#A1A1AA]" />
-                    <span>Copy</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void codingStudioController.execute({ action: "delete_code" });
-                    }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#141419] hover:bg-[#1E1E26] border border-white/[0.12] rounded-lg text-xs text-[#FAFAFA] transition cursor-pointer"
-                    title="Clear / Delete All Code"
-                  >
-                    <Trash2 className="h-3 w-3 text-[#A1A1AA]" />
-                    <span>Clear</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void codingStudioController.execute({ action: "close" });
-                      setHudTranscript(`Back on your dashboard, ${getUserRole()}.`);
-                    }}
-                    className="inline-flex items-center justify-center p-1.5 bg-[#141419] hover:bg-[#1E1E26] border border-white/[0.12] rounded-lg text-xs text-[#FAFAFA] transition cursor-pointer"
-                    title="Close Compiler Studio"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {codeTask.explanation && (
-                <div className="bg-[#0D0D11] border border-white/[0.08] rounded-xl p-3 text-xs text-[#E4E4E7] whitespace-pre-wrap max-h-36 overflow-y-auto">
-                  <span className="font-semibold text-[#FAFAFA] inline-flex items-center gap-1.5 mb-1">
-                    <Terminal className="h-3.5 w-3.5 text-[#A1A1AA]" />
-                    <span>Logic, Structure & Walkthrough:</span>
-                  </span>
-                  <div className="leading-relaxed text-[#A1A1AA]">{codeTask.explanation}</div>
-                </div>
-              )}
-
-              <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-1.5">
-                Do not paste secrets, API keys, or personal data — code is executed via the backend remote sandbox.
-              </p>
-
-              <textarea
-                id="coding-studio-editor"
-                name="codingStudioEditor"
-                aria-label="Source Code Editor"
-                value={editableCode}
-                onChange={(e) => {
-                  editableCodeRef.current = e.target.value;
-                  setEditableCode(e.target.value);
-                }}
-                rows={10}
-                spellCheck={false}
-                className="w-full bg-[#0D0D11] border border-white/[0.1] rounded-xl p-3 font-mono text-xs text-[#FAFAFA] focus:outline-none focus:border-white/30 selection:bg-white/20"
-              />
-
-              <div className="flex items-center gap-2">
-                <input
-                  id="coding-studio-stdin"
-                  name="codingStudioStdin"
-                  type="text"
-                  value={stdinInput}
-                  onChange={(e) => {
-                    stdinInputRef.current = e.target.value;
-                    setStdinInput(e.target.value);
-                  }}
-                  placeholder="Optional program input (stdin)..."
-                  className="flex-1 bg-[#0D0D11] border border-white/[0.1] rounded-lg px-3 py-1.5 text-xs text-[#FAFAFA] placeholder-[#8A8A92] focus:outline-none focus:border-white/30"
-                />
-                {isRunningCode && (
-                  <button
-                    type="button"
-                    onClick={stopCodeLive}
-                    className="px-3.5 py-1.5 bg-[#27272A] hover:bg-[#3F3F46] text-[#FAFAFA] font-semibold rounded-lg text-xs transition cursor-pointer flex items-center gap-1.5 border border-white/[0.18]"
-                  >
-                    <Square className="h-3 w-3 fill-current" />
-                    <span>Stop</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    void runCodeLive();
-                  }}
-                  disabled={isRunningCode}
-                  className={`px-4 py-1.5 font-semibold rounded-lg text-xs transition cursor-pointer flex items-center gap-1.5 border ${isRunningCode
-                    ? "bg-[#18181D] border-white/[0.1] text-[#A1A1AA] cursor-not-allowed"
-                    : "bg-[#FAFAFA] hover:bg-white border-white text-[#09090B]"
-                    }`}
-                >
-                  {isRunningCode ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Play className="h-3 w-3 fill-current" />
-                  )}
-                  <span>{isRunningCode ? `Running... (${runElapsedSec}s)` : "Run Code"}</span>
-                </button>
-              </div>
-
-              <div
-                id="coding-studio-output"
-                role="status"
-                aria-live="polite"
-                className={`bg-[#0D0D11] border rounded-xl p-3 font-mono text-xs max-h-40 overflow-y-auto whitespace-pre-wrap ${!isRunningCode && compileError
-                  ? "border-red-500/40 text-red-400"
-                  : "border-white/[0.08] text-[#D4D4D8]"
-                  }`}
-              >
-                {isRunningCode ? (
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center gap-2 text-[#FAFAFA]">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FAFAFA] shrink-0" />
-                      <span>Running... ({runElapsedSec}s)</span>
-                    </div>
-                    {runElapsedSec > 15 && (
-                      <div className="text-[11px] text-amber-300">
-                        Backend is waking up, this can take up to a minute on the first run
-                      </div>
-                    )}
-                  </div>
-                ) : compileError ? (
-                  <div className="flex items-start gap-2 text-red-400">
-                    <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-red-400" />
-                    <span>{compileError}</span>
-                  </div>
-                ) : (
-                  compileOutput || "Output terminal ready. Click Run Code or tell DAS to run."
-                )}
-              </div>
-            </div>
+            <CodeStudioPanel
+              codeTask={codeTask}
+              activeLayout={activeLayout}
+              hudCollapsed={hudCollapsed}
+              focusMode={focusMode}
+              editableCode={editableCode}
+              editableCodeRef={editableCodeRef}
+              setEditableCode={setEditableCode}
+              stdinInput={stdinInput}
+              stdinInputRef={stdinInputRef}
+              setStdinInput={setStdinInput}
+              isRunningCode={isRunningCode}
+              runElapsedSec={runElapsedSec}
+              compileError={compileError}
+              compileOutput={compileOutput}
+              stopCodeLive={stopCodeLive}
+              runCodeLive={runCodeLive}
+              setHudTranscript={setHudTranscript}
+            />
           )}
 
           {/* DAS Agent Layout Switch: "background" (Hero Backdrop + Speaking Spotlight) vs "docked" */}
@@ -2029,7 +1803,18 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                     </div>
                   </div>
 
-                  {renderHudChat(compactTranscriptRef, compactStickBottomRef, "max-h-28")}
+                  <HudChat
+                    earlierHudTurns={earlierHudTurns}
+                    userTranscript={userTranscript}
+                    transcript={transcript}
+                    transcriptSource={transcriptSource}
+                    focusMode={focusMode}
+                    maxHeightClass="max-h-28"
+                    boxRef={compactTranscriptRef}
+                    stickRef={compactStickBottomRef}
+                    handleTranscriptScroll={handleTranscriptScroll}
+                    handleRetryFallback={handleRetryFallback}
+                  />
 
                   {micActive && (
                     <div className="flex items-center justify-between px-2.5 py-1 rounded-xl text-[11px] border border-white/[0.08] bg-[#121216]">
@@ -2278,7 +2063,18 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   className="shrink-0 border-t border-white/[0.08] bg-[#09090D] px-3 py-2.5 flex flex-col gap-1.5"
                 >
 
-                  {renderHudChat(dockedTranscriptRef, dockedStickBottomRef, "max-h-40")}
+                  <HudChat
+                    earlierHudTurns={earlierHudTurns}
+                    userTranscript={userTranscript}
+                    transcript={transcript}
+                    transcriptSource={transcriptSource}
+                    focusMode={focusMode}
+                    maxHeightClass="max-h-40"
+                    boxRef={dockedTranscriptRef}
+                    stickRef={dockedStickBottomRef}
+                    handleTranscriptScroll={handleTranscriptScroll}
+                    handleRetryFallback={handleRetryFallback}
+                  />
 
                   {/* Live Microphone Signal & Warning Bar */}
                   {micActive && (
