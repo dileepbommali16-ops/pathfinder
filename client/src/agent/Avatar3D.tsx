@@ -75,12 +75,14 @@ const Avatar2DFallback: React.FC<{ state: AvatarState; isListening: boolean }> =
 };
 
 export const Avatar3D: React.FC<Avatar3DProps> = React.memo(({
+  activeTab = "overview",
   state = "idle",
   isListening = false,
   className = "",
   style = {},
 }) => {
   const [isPrimary, setIsPrimary] = useState(false);
+  const isDimmed = activeTab === "projects" || activeTab === "analytics";
   const isCompactDevice =
     typeof window !== "undefined" &&
     (window.innerWidth < 1024 ||
@@ -104,7 +106,11 @@ export const Avatar3D: React.FC<Avatar3DProps> = React.memo(({
     <div
       id="das-singleton-avatar"
       className={`fixed inset-0 pointer-events-none z-[1] flex items-center justify-center opacity-100 select-none ${className}`}
-      style={style}
+      style={{
+        ...style,
+        opacity: isDimmed ? 0.35 : 1,
+        transition: "opacity 350ms ease-in-out",
+      }}
     >
       <SafeWebGLGuard fallback={<Avatar2DFallback state={state} isListening={isListening} />}>
         <Canvas

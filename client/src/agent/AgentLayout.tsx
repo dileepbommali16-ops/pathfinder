@@ -1875,6 +1875,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               >
                 <AvatarBoundary>
                   <Avatar3D
+                    activeTab={activeTab}
                     state={agentStage === "executing" ? "thinking" : agentStage}
                     isListening={agentStage === "listening"}
                     style={{
@@ -2249,6 +2250,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                 <div className="relative flex-1 min-h-[240px] w-full overflow-hidden bg-[radial-gradient(ellipse_at_50%_38%,rgba(30,30,38,0.55)_0%,rgba(6,6,9,0.98)_75%)]">
                   <AvatarBoundary>
                     <Avatar3D
+                      activeTab={activeTab}
                       state={agentStage === "executing" ? "thinking" : agentStage}
                       isListening={agentStage === "listening"}
                       style={{
