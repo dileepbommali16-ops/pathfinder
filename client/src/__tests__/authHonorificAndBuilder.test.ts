@@ -677,12 +677,12 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     expect(geminiLiveSrc).toContain("return await audioEngine.speakTextPuckOrLocal(clean, API_BASE)");
     expect(geminiLiveSrc).not.toMatch(/await this\\.speakAloud\\(text\\);\\s*return true;/);
     expect(layoutSrc).toContain("DAS Puck voice is unavailable");
-    expect(coachSrc).toContain("Gemini Puck voice could not play this sentence");
+    expect(coachSrc).toContain("DAS voice could not play this sentence");
     expect(socketSrc).toContain("das-puck-voice-error");
     expect(socketSrc).toContain("replay");
-    expect(arenaSrc).toContain("Gemini Puck voice could not play the question");
-    expect(arenaSrc).toContain("Gemini Puck voice could not play the hiring verdict");
-    expect(mockInterviewSrc).toContain("Gemini Puck voice could not play this answer");
+    expect(arenaSrc).toContain("DAS voice could not play the question");
+    expect(arenaSrc).toContain("DAS voice could not play the hiring verdict");
+    expect(mockInterviewSrc).toContain("DAS voice could not play this answer");
     expect(mockInterviewSrc).not.toContain("dasSocket?.speakVerbatim?.(answerText)");
 
     // Guided tour listener & cancellation cleanup must both be wired in Home.tsx and AgentLayout.tsx

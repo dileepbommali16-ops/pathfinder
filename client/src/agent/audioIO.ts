@@ -2020,8 +2020,8 @@ class AudioEngine {
     }
 
     // Tier 2: Vercel same-origin /api/edge-tts fallback (genuine Gemini Puck PCM, zero Render geo-block)
-    // Edge TTS requires a signed session, so guests skip it.
-    if (canUseSameOriginEdge && getToken()) {
+    // Open to both guests and signed-in users (same-origin + per-minute rate limit).
+    if (canUseSameOriginEdge) {
       if (await tryTtsEndpoint("/api/edge-tts", 11000)) {
         return true;
       }

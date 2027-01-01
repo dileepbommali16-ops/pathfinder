@@ -352,16 +352,30 @@ describe("distributed rate limiter failure handling", () => {
 });
 
 describe("edge endpoint authorization", () => {
-  for (const endpoint of ["edge-chat", "edge-tts", "edge-live-token"]) {
-    it(`rejects missing and tampered sessions for ${endpoint}`, async () => {
+  it("rejects missing and tampered sessions for edge-chat", async () => {
+    const { POST } = await import("../edge-chat.js");
+    const headers = { origin: "https://pathfinderdas.me", "content-type": "application/json" };
+    for (const authorization of [undefined, "Bearer pf1.invalid.invalid"]) {
+      const req = new Request("https://pathfinderdas.me/api/edge-chat", {
+        method: "POST", headers: { ...headers, ...(authorization ? { authorization } : {}) }, body: "{}",
+      });
+      expect((await POST(req)).status).toBe(401);
+    }
+    const cross = new Request("https://pathfinderdas.me/api/edge-chat", {
+      method: "POST", headers: { ...headers, origin: "https://evil.example" }, body: "{}",
+    });
+    expect((await POST(cross)).status).toBe(403);
+  });
+
+  for (const endpoint of ["edge-tts", "edge-live-token"]) {
+    it(`allows guest same-origin requests and blocks cross-origin for ${endpoint}`, async () => {
       const { POST } = await import(`../${endpoint}.js`);
       const headers = { origin: "https://pathfinderdas.me", "content-type": "application/json" };
-      for (const authorization of [undefined, "Bearer pf1.invalid.invalid"]) {
-        const req = new Request(`https://pathfinderdas.me/api/${endpoint}`, {
-          method: "POST", headers: { ...headers, ...(authorization ? { authorization } : {}) }, body: "{}",
-        });
-        expect((await POST(req)).status).toBe(401);
-      }
+      const guestReq = new Request(`https://pathfinderdas.me/api/${endpoint}`, {
+        method: "POST", headers, body: "{}",
+      });
+      expect((await POST(guestReq)).status).not.toBe(401);
+
       const cross = new Request(`https://pathfinderdas.me/api/${endpoint}`, {
         method: "POST", headers: { ...headers, origin: "https://evil.example" }, body: "{}",
       });
