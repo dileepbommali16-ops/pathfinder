@@ -57,7 +57,7 @@ function normalizeEdgeCommandQuery(text) {
 }
 
 const OWNER_EMAILS = new Set(
-  [process.env.OWNER_EMAILS || "", process.env.OWNER_EMAIL || ""]
+  [process.env.OWNER_EMAILS || ""]
     .join(",")
     .split(",")
     .map((email) => email.trim().toLowerCase())
@@ -225,8 +225,6 @@ export async function POST(request) {
     const { error, sess: verifiedSession } = await guardRequest(request, {
       requireAuth: true,
       authenticatedLimit: 30,
-      guestLimit: 8,
-      guestDailyLimit: 40,
     });
     if (error) return error;
     const body = await request.json().catch(() => ({}));

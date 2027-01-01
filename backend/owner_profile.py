@@ -52,9 +52,9 @@ _VERIFIED_OAUTH_PROVIDERS = frozenset({"google", "github"})
 def get_owner_emails() -> set[str]:
     """
     Return explicitly configured owner email addresses from environment only.
-    Comma-separated OWNER_EMAILS plus legacy OWNER_EMAIL. Returns empty set if unset.
+    Comma-separated OWNER_EMAILS. Returns empty set if unset.
     """
-    raw = ",".join([os.getenv("OWNER_EMAILS", ""), os.getenv("OWNER_EMAIL", "")])
+    raw = os.getenv("OWNER_EMAILS", "")
     return {
         e.strip().lower()
         for e in raw.split(",")
@@ -70,7 +70,7 @@ def is_owner_user(
 ) -> bool:
     """
     True only when a SERVER-VERIFIED email from a Google or GitHub OAuth session
-    exactly matches a configured owner email in OWNER_EMAILS / OWNER_EMAIL.
+    exactly matches a configured owner email in OWNER_EMAILS.
     `username` is accepted for backwards compatibility and deliberately ignored:
     display names are user-controlled.
     """

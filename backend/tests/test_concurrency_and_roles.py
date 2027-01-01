@@ -26,7 +26,7 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
         cls.client = TestClient(app)
 
     def test_strict_owner_identity_only_verified_provider(self):
-        with patch.dict(os.environ, {"OWNER_EMAILS": "dileepbommali16@gmail.com", "OWNER_EMAIL": ""}, clear=False):
+        with patch.dict(os.environ, {"OWNER_EMAILS": "dileepbommali16@gmail.com"}, clear=False):
             self.assertTrue(
                 is_owner_user(
                     email="dileepbommali16@gmail.com",
@@ -46,7 +46,7 @@ class TestConcurrencyAndRoleSecurity(unittest.TestCase):
             self.assertFalse(is_owner_user(email="dileepbommali16x@users.noreply.github.com", provider="github"))
             self.assertFalse(is_owner_user(email="a@b.com,dileepbommali16@gmail.com", provider="google"))
 
-        with patch.dict(os.environ, {"OWNER_EMAILS": "", "OWNER_EMAIL": ""}, clear=False):
+        with patch.dict(os.environ, {"OWNER_EMAILS": ""}, clear=False):
             self.assertFalse(is_owner_user(email="dileepbommali16@gmail.com", provider="google"))
 
         self.assertFalse(

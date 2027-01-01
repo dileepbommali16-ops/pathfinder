@@ -262,11 +262,16 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
     const prevRedisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
     process.env.UPSTASH_REDIS_REST_URL = "https://redis.test";
     process.env.UPSTASH_REDIS_REST_TOKEN = "test-token";
-    const fetchSpy = vi.fn().mockImplementation(async (url: string) =>
-      String(url).startsWith("https://redis.test/")
-        ? Response.json([{ result: 1 }, { result: 1 }, { result: 60 }])
-        : new Response("rate limited", { status: 429 })
-    );
+    const fetchSpy = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (!String(url).startsWith("https://redis.test")) {
+        return new Response("rate limited", { status: 429 });
+      }
+      if (String(url).endsWith("/pipeline")) {
+        return Response.json([{ result: 1 }, { result: 1 }, { result: 60 }]);
+      }
+      const command = JSON.parse(String(init?.body || "[]"));
+      return Response.json({ result: command[0] === "EVAL" ? [1, 1, 0] : null });
+    });
     globalThis.fetch = fetchSpy as any;
 
     const prevJwtSecret = process.env.JWT_SECRET;
@@ -330,7 +335,7 @@ describe("Mobile/PC Puck Audio Playback & Gemini 4 Live Upgrade", () => {
       expect(data.pcm_base64).toBeTruthy();
       expect(data.sample_rate).toBe(24000);
       // Wave 1 must synthesize via Live WebSocket Puck WITHOUT calling unary fetch first
-      expect(fetchSpy.mock.calls.every(([url]) => String(url).startsWith("https://redis.test/"))).toBe(true);
+      expect(fetchSpy.mock.calls.every(([url]) => String(url).startsWith("https://redis.test"))).toBe(true);
     } finally {
       if (prevRedisUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
       else process.env.UPSTASH_REDIS_REST_URL = prevRedisUrl;
