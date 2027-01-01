@@ -116,6 +116,7 @@ describe("distributed rate limiter failure handling", () => {
   const oldUrl = process.env.UPSTASH_REDIS_REST_URL;
   const oldToken = process.env.UPSTASH_REDIS_REST_TOKEN;
   const oldDailyCap = process.env.EDGE_DAILY_CAP;
+  const oldGuestDailyCap = process.env.EDGE_GUEST_DAILY_CAP;
   const oldJwtSecret = process.env.JWT_SECRET;
   const oldFetch = globalThis.fetch;
   afterEach(() => {
@@ -125,6 +126,8 @@ describe("distributed rate limiter failure handling", () => {
     else process.env.UPSTASH_REDIS_REST_TOKEN = oldToken;
     if (oldDailyCap === undefined) delete process.env.EDGE_DAILY_CAP;
     else process.env.EDGE_DAILY_CAP = oldDailyCap;
+    if (oldGuestDailyCap === undefined) delete process.env.EDGE_GUEST_DAILY_CAP;
+    else process.env.EDGE_GUEST_DAILY_CAP = oldGuestDailyCap;
     if (oldJwtSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = oldJwtSecret;
     globalThis.fetch = oldFetch;
@@ -148,8 +151,11 @@ describe("distributed rate limiter failure handling", () => {
         ? Response.json([{ result: 1 }, { result: 1 }, { result: 60 }])
         : Response.json({ result: [1, 1, 0] });
     expect((await check(req, {})).error).toBeUndefined();
-    globalThis.fetch = async () => Response.json([{ result: 99999 }, { result: 1 }, { result: 60 }]);
-    expect((await check(req, {})).error.status).toBe(429);
+    globalThis.fetch = async (url) =>
+      url.endsWith("/pipeline")
+        ? Response.json([{ result: 99999 }, { result: 1 }, { result: 60 }])
+        : Response.json({ result: [1, 1, 0] });
+    expect((await check(req, { guestDailyLimit: 0 })).error.status).toBe(429);
   });
 
   it("uses an atomic sliding window and returns Redis's retry delay on rejection", async () => {
@@ -183,10 +189,10 @@ describe("distributed rate limiter failure handling", () => {
       status: "rate_limited",
       detail: "Too many requests. Please slow down.",
     });
-    expect(calls[0].command[0]).toEqual(["INCR", `pf:daily:${new Date().toISOString().slice(0, 10)}`]);
-    expect(calls[1].command[0]).toBe("EVAL");
-    expect(calls[1].command[3]).toBe("pf:rl:test:ip:203.0.113.5");
-    const script = calls[1].command[1];
+    expect(calls).toHaveLength(1);
+    expect(calls[0].command[0]).toBe("EVAL");
+    expect(calls[0].command[3]).toBe("pf:rl:test:ip:203.0.113.5");
+    const script = calls[0].command[1];
     expect(script).toContain('redis.call("TIME")');
     expect(script).toContain('redis.call("ZREMRANGEBYSCORE"');
     expect(script).toContain('redis.call("ZRANGE", key, 0, 0, "WITHSCORES")');
@@ -213,7 +219,103 @@ describe("distributed rate limiter failure handling", () => {
     const authResult = await check(authReq, { authenticatedLimit: 1 });
     expect(authResult.error).toBeUndefined();
     expect(authResult.sess.uid).toBe("user-42");
-    expect(calls[3].command[3]).toBe("pf:rl:test:uid:user-42");
+    expect(calls[1].command[3]).toBe("pf:rl:test:uid:user-42");
+    expect(calls[2].command[0]).toEqual(["INCR", `pf:daily:${new Date().toISOString().slice(0, 10)}`]);
+  });
+
+  it("does not increment the global daily key for a short-window rejection", async () => {
+    const { createEdgeRateLimiter } = await import("../_shared.js");
+    process.env.UPSTASH_REDIS_REST_URL = "https://example.com";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "test";
+    process.env.JWT_SECRET = "unit-test-secret-key-daily";
+    const calls = [];
+    let slidingHits = 0;
+    globalThis.fetch = async (url, options) => {
+      const command = JSON.parse(options.body);
+      calls.push({ url, command });
+      if (url.endsWith("/pipeline")) {
+        return Response.json([{ result: 1 }, { result: 1 }, { result: 86400 }]);
+      }
+      slidingHits += 1;
+      return Response.json({
+        result: slidingHits === 1 ? [1, 1, 0] : [0, 1, 15],
+      });
+    };
+
+    const check = createEdgeRateLimiter({ endpoint: "test", windowSec: 60 });
+    const token = makeSignedToken(
+      {
+        uid: "daily-user",
+        eml: "user@example.com",
+        prv: "google",
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      },
+      process.env.JWT_SECRET
+    );
+    const req = new Request("https://pathfinderdas.me/api/edge-chat", {
+      headers: {
+        origin: "https://pathfinderdas.me",
+        authorization: `Bearer ${token}`,
+      },
+    });
+
+    expect((await check(req, { authenticatedLimit: 1 })).error).toBeUndefined();
+    const limited = await check(req, { authenticatedLimit: 1 });
+
+    expect(limited.error.status).toBe(429);
+    expect(limited.error.headers.get("retry-after")).toBe("15");
+    const globalDailyIncrements = calls.filter(
+      ({ url, command }) =>
+        url.endsWith("/pipeline") && command[0][1].startsWith("pf:daily:")
+    );
+    expect(globalDailyIncrements).toHaveLength(1);
+  });
+
+  it("does not increment the global daily key for a guest-daily rejection", async () => {
+    const { createEdgeRateLimiter } = await import("../_shared.js");
+    process.env.UPSTASH_REDIS_REST_URL = "https://example.com";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "test";
+    process.env.EDGE_GUEST_DAILY_CAP = "1";
+    let guestDailyIncrements = 0;
+    let globalDailyIncrements = 0;
+    let slidingHits = 0;
+    globalThis.fetch = async (url, options) => {
+      const command = JSON.parse(options.body);
+      if (!url.endsWith("/pipeline")) {
+        slidingHits += 1;
+        return Response.json({ result: [1, slidingHits, 0] });
+      }
+      const key = command[0][1];
+      if (key.startsWith("pf:gday:")) {
+        guestDailyIncrements += 1;
+        return Response.json([
+          { result: guestDailyIncrements },
+          { result: 1 },
+          { result: 86400 },
+        ]);
+      }
+      globalDailyIncrements += 1;
+      return Response.json([{ result: 1 }, { result: 1 }, { result: 86400 }]);
+    };
+
+    const check = createEdgeRateLimiter({ endpoint: "test" });
+    const req = new Request("https://pathfinderdas.me/api/edge-chat", {
+      headers: {
+        origin: "https://pathfinderdas.me",
+        "x-forwarded-for": "203.0.113.8",
+      },
+    });
+
+    expect((await check(req, { guestDailyLimit: 1 })).error).toBeUndefined();
+    const limited = await check(req, { guestDailyLimit: 1 });
+
+    expect(limited.error.status).toBe(429);
+    expect(await limited.error.json()).toEqual({
+      status: "rate_limited",
+      detail: "Guest daily chat limit reached. Sign in to continue.",
+    });
+    expect(guestDailyIncrements).toBe(2);
+    expect(globalDailyIncrements).toBe(1);
   });
 
   it("shares the default daily cap counter across edge endpoints", async () => {
@@ -222,10 +324,16 @@ describe("distributed rate limiter failure handling", () => {
     process.env.UPSTASH_REDIS_REST_TOKEN = "test";
     process.env.EDGE_DAILY_CAP = "";
     const dailyKeys = [];
-    globalThis.fetch = async (_url, options) => {
+    globalThis.fetch = async (url, options) => {
       const commands = JSON.parse(options.body);
-      dailyKeys.push(commands[0][1]);
-      return Response.json([{ result: 3001 }, { result: 1 }, { result: 86400 }]);
+      if (!url.endsWith("/pipeline")) {
+        return Response.json({ result: [1, 1, 0] });
+      }
+      if (commands[0][1].startsWith("pf:daily:")) {
+        dailyKeys.push(commands[0][1]);
+        return Response.json([{ result: 3001 }, { result: 1 }, { result: 86400 }]);
+      }
+      return Response.json([{ result: 1 }, { result: 1 }, { result: 86400 }]);
     };
     const req = new Request("https://pathfinderdas.me/api/edge-chat", {
       headers: { origin: "https://pathfinderdas.me" },

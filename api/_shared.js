@@ -509,25 +509,8 @@ export function createEdgeRateLimiter({
       };
     }
 
-    const dayKey = new Date().toISOString().slice(0, 10);
-    const dailyCap = Math.max(
-      1,
-      Number(process.env.EDGE_DAILY_CAP || EDGE_DAILY_CAP_DEFAULT) || EDGE_DAILY_CAP_DEFAULT
-    );
     try {
-      const globalRes = await hitCounter(`pf:daily:${dayKey}`, dailyCap, 86400);
-      if (!globalRes.allowed) {
-        return {
-          error: Response.json(
-            { status: "rate_limited", detail: "Daily edge capacity reached. Please try again tomorrow." },
-            {
-              status: 429,
-              headers: { "Cache-Control": "no-store", "Retry-After": String(globalRes.retryAfter) },
-            }
-          ),
-        };
-      }
-
+      const dayKey = new Date().toISOString().slice(0, 10);
       const ip = getEdgeClientIp(request);
       const actorKey = sess ? `uid:${sess.uid}` : `ip:${ip}`;
       const limit = sess ? authenticatedLimit : guestLimit;
@@ -567,6 +550,23 @@ export function createEdgeRateLimiter({
             ),
           };
         }
+      }
+
+      const dailyCap = Math.max(
+        1,
+        Number(process.env.EDGE_DAILY_CAP || EDGE_DAILY_CAP_DEFAULT) || EDGE_DAILY_CAP_DEFAULT
+      );
+      const globalRes = await hitCounter(`pf:daily:${dayKey}`, dailyCap, 86400);
+      if (!globalRes.allowed) {
+        return {
+          error: Response.json(
+            { status: "rate_limited", detail: "Daily edge capacity reached. Please try again tomorrow." },
+            {
+              status: 429,
+              headers: { "Cache-Control": "no-store", "Retry-After": String(globalRes.retryAfter) },
+            }
+          ),
+        };
       }
 
       return { sess };
