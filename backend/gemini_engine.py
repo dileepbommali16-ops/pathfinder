@@ -641,7 +641,7 @@ def prepare_chat_context(
             "dataset_context": safe_context_value(tool_grounding, max_len=1000) or None,
         },
         ensure_ascii=True,
-    )
+    ).replace("<", "\\u003c").replace(">", "\\u003e")
 
     if verified_honorific == "Boss":
         sys_instruction += "\nADDRESSING RULE: You are speaking with your verified Creator & Primary Owner (Dileep). Always address him warmly and respectfully as 'Boss'."
