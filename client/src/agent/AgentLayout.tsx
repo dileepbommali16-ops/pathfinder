@@ -3,6 +3,12 @@ import { pingBackend } from "@/lib/pingBackend";
 import { logDebug } from "@/lib/log";
 import { AvatarBoundary } from "./AvatarBoundary";
 import { CodeStudioPanel, HudChat } from "./AgentLayoutPanels";
+import { AgentCommandForm } from "./AgentCommandForm";
+import {
+  useCodeExecutionRefs,
+  useTranscriptAutoScroll,
+  useTranscriptStateRefs,
+} from "./useAgentLayoutEffects";
 import React, { lazy, useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { dasSocket, UserHonorificRole } from "./agentSocket";
@@ -40,8 +46,6 @@ import { toast } from "sonner";
 import {
   AudioLines,
   Mic,
-  PenLine,
-  SendHorizontal,
   Code2,
   ChevronDown,
   ChevronUp,
@@ -165,15 +169,11 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const transcriptRef = useRef<string>(transcript);
   const transcriptSourceRef = useRef<"ai" | "fallback">(transcriptSource);
   const userTranscriptRef = useRef<string>(userTranscript);
-  useEffect(() => {
-    transcriptRef.current = transcript;
-  }, [transcript]);
-  useEffect(() => {
-    transcriptSourceRef.current = transcriptSource;
-  }, [transcriptSource]);
-  useEffect(() => {
-    userTranscriptRef.current = userTranscript;
-  }, [userTranscript]);
+  useTranscriptStateRefs(transcript, transcriptSource, userTranscript, {
+    transcriptRef,
+    transcriptSourceRef,
+    userTranscriptRef,
+  });
   const lastAuthIdentityRef = useRef<string | null>(
     typeof window !== "undefined" ? (localStorage.getItem("userEmail") || "").toLowerCase() || null : null
   );
@@ -193,36 +193,23 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const compileOutputRef = useRef<string>("");
   const compileErrorRef = useRef<string>("");
   const isRunningCodeRef = useRef<boolean>(false);
-  useEffect(() => {
-    codeTaskRef.current = codeTask;
-  }, [codeTask]);
-  useEffect(() => {
-    editableCodeRef.current = editableCode;
-  }, [editableCode]);
-  useEffect(() => {
-    stdinInputRef.current = stdinInput;
-  }, [stdinInput]);
-  useEffect(() => {
-    compileOutputRef.current = compileOutput;
-  }, [compileOutput]);
-  useEffect(() => {
-    compileErrorRef.current = compileError;
-  }, [compileError]);
-  useEffect(() => {
-    isRunningCodeRef.current = isRunningCode;
-    if (!isRunningCode) {
-      setRunElapsedSec(0);
-      return;
+  useCodeExecutionRefs(
+    codeTask,
+    editableCode,
+    stdinInput,
+    compileOutput,
+    compileError,
+    isRunningCode,
+    setRunElapsedSec,
+    {
+      codeTaskRef,
+      editableCodeRef,
+      stdinInputRef,
+      compileOutputRef,
+      compileErrorRef,
+      isRunningCodeRef,
     }
-    const startedAt = Date.now();
-    setRunElapsedSec(0);
-    const id = window.setInterval(() => {
-      setRunElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
-    }, 1000);
-    return () => {
-      window.clearInterval(id);
-    };
-  }, [isRunningCode]);
+  );
 
   // Surface failures from the shared text-only Puck recovery path.
   useEffect(() => {
@@ -1168,6 +1155,23 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     dispatchTextCommand(commandText);
   };
 
+  const handleCommandInputChange = (value: string) => {
+    audioEngine.notifyTypingActivity(850);
+    dasSocket.warmup();
+    setInputText(value);
+  };
+
+  const handleRecallPreviousCommand = () => {
+    if (userTranscript) {
+      const cleaned = userTranscript.replace(/^(?:🎤\s*)?You:\s*/i, "").trim();
+      setInputText(cleaned);
+      toast.info("Previous command loaded for editing!");
+    }
+    const inputEl = document.getElementById("das-command-input") as HTMLInputElement;
+    inputEl?.focus();
+    inputEl?.select();
+  };
+
   const handleRetryFallback = () => {
     const query = (userTranscriptRef.current || userTranscript || "").trim();
     if (!query) return;
@@ -1522,31 +1526,23 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   }, [activeLayout, showAgent, hudCollapsed, focusMode, isSpeaking]);
 
-  useEffect(() => {
-    const compactEl = compactTranscriptRef.current;
-    if (compactEl) {
-      const mountedFresh = prevCompactNodeRef.current !== compactEl;
-      prevCompactNodeRef.current = compactEl;
-      if (mountedFresh) compactStickBottomRef.current = true;
-      if (compactStickBottomRef.current) {
-        compactEl.scrollTop = compactEl.scrollHeight;
-      }
-    } else {
-      prevCompactNodeRef.current = null;
+  useTranscriptAutoScroll(
+    transcript,
+    userTranscript,
+    hudHistory,
+    showAgent,
+    activeLayout,
+    hudCollapsed,
+    focusMode,
+    {
+      compactTranscriptRef,
+      dockedTranscriptRef,
+      compactStickBottomRef,
+      dockedStickBottomRef,
+      prevCompactNodeRef,
+      prevDockedNodeRef,
     }
-
-    const dockedEl = dockedTranscriptRef.current;
-    if (dockedEl) {
-      const mountedFresh = prevDockedNodeRef.current !== dockedEl;
-      prevDockedNodeRef.current = dockedEl;
-      if (mountedFresh) dockedStickBottomRef.current = true;
-      if (dockedStickBottomRef.current) {
-        dockedEl.scrollTop = dockedEl.scrollHeight;
-      }
-    } else {
-      prevDockedNodeRef.current = null;
-    }
-  }, [transcript, userTranscript, hudHistory, showAgent, activeLayout, hudCollapsed, focusMode]);
+  );
 
   // Live voice turns never pass through the typed dispatch path: when a new utterance starts, record the
   // previous You/DAS pair so the HUD history also covers voice conversations.
@@ -1855,78 +1851,15 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                     </div>
                   )}
 
-                  <form onSubmit={handleSendText} autoComplete="off" className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={toggleMic}
-                      className={`px-2.5 py-1.5 rounded-xl font-medium text-[11px] transition cursor-pointer flex items-center gap-1.5 border shrink-0 ${micActive
-                        ? "bg-[#1C1C24] border-white/[0.28] text-[#FAFAFA]"
-                        : "bg-[#141419] border-white/[0.12] text-[#FAFAFA] hover:bg-[#1E1E26]"
-                        }`}
-                      title={micActive ? "Click to Mute Microphone" : "Click to Speak"}
-                    >
-                      {micActive ? (
-                        <>
-                          <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FAFAFA] opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#FAFAFA]"></span>
-                          </span>
-                          <span>Listening...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Mic className="h-3.5 w-3.5 text-[#D4D4D8]" />
-                          <span>Speak</span>
-                        </>
-                      )}
-                    </button>
-
-                    <input
-                      id="das-command-input"
-                      name="dasCommand"
-                      type="text"
-                      autoComplete="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      value={inputText}
-                      onFocus={() => dasSocket.warmup()}
-                      onChange={(e) => {
-                        audioEngine.notifyTypingActivity(850);
-                        dasSocket.warmup();
-                        setInputText(e.target.value);
-                      }}
-                      placeholder="Ask DAS anything..."
-                      className="min-w-[100px] flex-1 rounded-xl px-2.5 py-1.5 text-xs text-[#FAFAFA] placeholder-[#8A8A92] focus:outline-none border border-white/[0.1] bg-[#121216] focus:border-white/[0.28]"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (userTranscript) {
-                          const cleaned = userTranscript.replace(/^(?:🎤\s*)?You:\s*/i, "").trim();
-                          setInputText(cleaned);
-                          toast.info("Previous command loaded for editing!");
-                        }
-                        const inputEl = document.getElementById("das-command-input") as HTMLInputElement;
-                        inputEl?.focus();
-                        inputEl?.select();
-                      }}
-                      aria-label="Edit previous command"
-                      className="px-2 py-1.5 rounded-xl text-[11px] font-medium transition cursor-pointer border border-white/[0.12] bg-[#141419] hover:bg-[#1E1E26] flex items-center gap-1 text-[#FAFAFA] shrink-0"
-                      title="Edit / Recall Previous Query"
-                    >
-                      <PenLine className="h-3 w-3 text-[#D4D4D8]" />
-                    </button>
-
-                    <button
-                      type="submit"
-                      aria-label="Send message to DAS"
-                      className="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-[#09090B] bg-[#FAFAFA] hover:bg-white transition cursor-pointer inline-flex items-center gap-1 shrink-0"
-                    >
-                      <span>Send</span>
-                      <SendHorizontal className="h-3 w-3" />
-                    </button>
-                  </form>
+                  <AgentCommandForm
+                    inputText={inputText}
+                    micActive={micActive}
+                    onSubmit={handleSendText}
+                    onToggleMic={toggleMic}
+                    onInputFocus={() => dasSocket.warmup()}
+                    onInputChange={handleCommandInputChange}
+                    onRecallPreviousCommand={handleRecallPreviousCommand}
+                  />
                 </div>
               )}
             </>
@@ -2117,78 +2050,15 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   )}
 
                   {/* Command & Control Bar */}
-                  <form onSubmit={handleSendText} autoComplete="off" className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={toggleMic}
-                      className={`px-2.5 py-1.5 rounded-xl font-medium text-[11px] transition cursor-pointer flex items-center gap-1.5 border shrink-0 ${micActive
-                        ? "bg-[#1C1C24] border-white/[0.28] text-[#FAFAFA]"
-                        : "bg-[#141419] border-white/[0.12] text-[#FAFAFA] hover:bg-[#1E1E26]"
-                        }`}
-                      title={micActive ? "Click to Mute Microphone" : "Click to Speak"}
-                    >
-                      {micActive ? (
-                        <>
-                          <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FAFAFA] opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#FAFAFA]"></span>
-                          </span>
-                          <span>Listening...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Mic className="h-3.5 w-3.5 text-[#D4D4D8]" />
-                          <span>Speak</span>
-                        </>
-                      )}
-                    </button>
-
-                    <input
-                      id="das-command-input"
-                      name="dasCommand"
-                      type="text"
-                      autoComplete="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      value={inputText}
-                      onFocus={() => dasSocket.warmup()}
-                      onChange={(e) => {
-                        audioEngine.notifyTypingActivity(850);
-                        dasSocket.warmup();
-                        setInputText(e.target.value);
-                      }}
-                      placeholder="Ask DAS anything..."
-                      className="min-w-[100px] flex-1 rounded-xl px-2.5 py-1.5 text-xs text-[#FAFAFA] placeholder-[#8A8A92] focus:outline-none border border-white/[0.1] bg-[#121216] focus:border-white/[0.28]"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (userTranscript) {
-                          const cleaned = userTranscript.replace(/^(?:🎤\s*)?You:\s*/i, "").trim();
-                          setInputText(cleaned);
-                          toast.info("Previous command loaded for editing!");
-                        }
-                        const inputEl = document.getElementById("das-command-input") as HTMLInputElement;
-                        inputEl?.focus();
-                        inputEl?.select();
-                      }}
-                      aria-label="Edit previous command"
-                      className="px-2 py-1.5 rounded-xl text-[11px] font-medium transition cursor-pointer border border-white/[0.12] bg-[#141419] hover:bg-[#1E1E26] flex items-center gap-1 text-[#FAFAFA] shrink-0"
-                      title="Edit / Recall Previous Query"
-                    >
-                      <PenLine className="h-3 w-3 text-[#D4D4D8]" />
-                    </button>
-
-                    <button
-                      type="submit"
-                      aria-label="Send message to DAS"
-                      className="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-[#09090B] bg-[#FAFAFA] hover:bg-white transition cursor-pointer inline-flex items-center gap-1 shrink-0"
-                    >
-                      <span>Send</span>
-                      <SendHorizontal className="h-3 w-3" />
-                    </button>
-                  </form>
+                  <AgentCommandForm
+                    inputText={inputText}
+                    micActive={micActive}
+                    onSubmit={handleSendText}
+                    onToggleMic={toggleMic}
+                    onInputFocus={() => dasSocket.warmup()}
+                    onInputChange={handleCommandInputChange}
+                    onRecallPreviousCommand={handleRecallPreviousCommand}
+                  />
                 </div>
               </aside>
 
