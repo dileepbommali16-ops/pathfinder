@@ -318,6 +318,75 @@ describe("distributed rate limiter failure handling", () => {
     expect(globalDailyIncrements).toBe(1);
   });
 
+  it("applies endpoint-scoped IP daily limits to guests and credentials, but not OAuth sessions", async () => {
+    const { createEdgeRateLimiter } = await import("../_shared.js");
+    process.env.UPSTASH_REDIS_REST_URL = "https://example.com";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "test";
+    process.env.JWT_SECRET = "unit-test-secret-key-ip-daily";
+    process.env.EDGE_GUEST_DAILY_CAP = "999";
+    const dailyKeys = [];
+    globalThis.fetch = async (url, options) => {
+      if (!url.endsWith("/pipeline")) {
+        return Response.json({ result: [1, 1, 0] });
+      }
+      const key = JSON.parse(options.body)[0][1];
+      if (key.startsWith("pf:gday:")) {
+        dailyKeys.push(key);
+        const count = key.includes(":edge-live-token:") ? 41 : 151;
+        return Response.json([{ result: count }, { result: 1 }, { result: 86400 }]);
+      }
+      return Response.json([{ result: 1 }, { result: 1 }, { result: 86400 }]);
+    };
+
+    const makeRequest = (provider, uid, ip = "203.0.113.42") => {
+      const token = makeSignedToken(
+        {
+          uid,
+          eml: "user@example.com",
+          prv: provider,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        },
+        process.env.JWT_SECRET
+      );
+      return new Request("https://pathfinderdas.me/api/voice", {
+        headers: {
+          origin: "https://pathfinderdas.me",
+          "x-forwarded-for": ip,
+          authorization: `Bearer ${token}`,
+        },
+      });
+    };
+    const makeGuestRequest = (ip = "203.0.113.42") =>
+      new Request("https://pathfinderdas.me/api/voice", {
+        headers: { origin: "https://pathfinderdas.me", "x-forwarded-for": ip },
+      });
+
+    for (const [endpoint, limit] of [
+      ["edge-live-token", 40],
+      ["edge-tts", 150],
+    ]) {
+      const guard = createEdgeRateLimiter({ endpoint, ipDailyLimit: limit });
+      expect((await guard(makeGuestRequest(), {})).error.status).toBe(429);
+      expect((await guard(makeRequest("credentials", `${endpoint}-user`), {})).error.status).toBe(429);
+    }
+
+    for (const provider of ["google", "github"]) {
+      const oauthGuard = createEdgeRateLimiter({
+        endpoint: "edge-live-token",
+        ipDailyLimit: 40,
+      });
+      const oauthResult = await oauthGuard(makeRequest(provider, `${provider}-user`), {});
+      expect(oauthResult.error).toBeUndefined();
+      expect(oauthResult.sess.provider).toBe(provider);
+    }
+    expect(dailyKeys).toEqual([
+      `pf:gday:edge-live-token:203.0.113.42:${new Date().toISOString().slice(0, 10)}`,
+      `pf:gday:edge-live-token:203.0.113.42:${new Date().toISOString().slice(0, 10)}`,
+      `pf:gday:edge-tts:203.0.113.42:${new Date().toISOString().slice(0, 10)}`,
+      `pf:gday:edge-tts:203.0.113.42:${new Date().toISOString().slice(0, 10)}`,
+    ]);
+  });
+
   it("shares the default daily cap counter across edge endpoints", async () => {
     const { createEdgeRateLimiter } = await import("../_shared.js");
     process.env.UPSTASH_REDIS_REST_URL = "https://example.com";

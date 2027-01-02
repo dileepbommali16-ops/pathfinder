@@ -10,6 +10,7 @@ const guardRequest = createEdgeRateLimiter({
   endpoint: "edge-live-token",
   windowSec: 60,
   rateLimitDetail: "Too many Live token requests. Please slow down.",
+  ipDailyLimit: 40,
 });
 
 export { OPTIONS };
@@ -24,7 +25,6 @@ export async function POST(request) {
       requireAuth: false,
       authenticatedLimit: 60,
       guestLimit: 60,
-      guestDailyLimit: 0,
     });
     if (error) return error;
 

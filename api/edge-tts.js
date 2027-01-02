@@ -12,6 +12,7 @@ const guardRequest = createEdgeRateLimiter({
   endpoint: "edge-tts",
   windowSec: 60,
   rateLimitDetail: "Too many voice synthesis requests. Please slow down.",
+  ipDailyLimit: 150,
 });
 const modelKeyCooldownUntil = new Map();
 const ttsPcmCache = new Map();
@@ -138,7 +139,6 @@ export async function POST(request) {
       requireAuth: false,
       authenticatedLimit: 60,
       guestLimit: 60,
-      guestDailyLimit: 0,
     });
     if (error) return error;
     const body = await request.json().catch(() => ({}));

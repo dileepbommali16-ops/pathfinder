@@ -461,12 +461,14 @@ async function upstashSlidingWindow(key, limit, windowSec) {
 }
 
 /**
- * Durable Upstash Redis rate limiter with fail-closed behavior + global daily cap.
+ * Durable Upstash Redis rate limiter with fail-closed behavior and daily caps.
  */
 export function createEdgeRateLimiter({
   endpoint,
   windowSec = 60,
   rateLimitDetail = "Too many requests. Please slow down.",
+  ipDailyLimit = 0,
+  ipDailyLimitDetail = "Daily voice limit reached. Please try again tomorrow.",
 }) {
   const hitCounter = async (redisKey, limit, winSec) => {
     const res = await upstashIncrementWindow(redisKey, winSec);
@@ -527,24 +529,34 @@ export function createEdgeRateLimiter({
         };
       }
 
-      if (!sess && guestDailyLimit > 0) {
-        const guestCap = Math.max(
-          1,
-          Number(process.env.EDGE_GUEST_DAILY_CAP || guestDailyLimit) || guestDailyLimit
+      const usesIpDailyLimit = ipDailyLimit > 0 && (!sess || sess.provider === "credentials");
+      const dailyLimit = usesIpDailyLimit ? ipDailyLimit : !sess ? guestDailyLimit : 0;
+      if (dailyLimit > 0) {
+        const dailyCap = usesIpDailyLimit
+          ? ipDailyLimit
+          : Math.max(
+              1,
+              Number(process.env.EDGE_GUEST_DAILY_CAP || guestDailyLimit) || guestDailyLimit
+            );
+        const ipDailyRes = await hitCounter(
+          `pf:gday:${endpoint}:${ip}:${dayKey}`,
+          dailyCap,
+          86400
         );
-        const guestDailyRes = await hitCounter(`pf:gday:${endpoint}:${ip}:${dayKey}`, guestCap, 86400);
-        if (!guestDailyRes.allowed) {
+        if (!ipDailyRes.allowed) {
           return {
             error: Response.json(
               {
                 status: "rate_limited",
-                detail: "Guest daily chat limit reached. Sign in to continue.",
+                detail: usesIpDailyLimit
+                  ? ipDailyLimitDetail
+                  : "Guest daily chat limit reached. Sign in to continue.",
               },
               {
                 status: 429,
                 headers: {
                   "Cache-Control": "no-store",
-                  "Retry-After": String(guestDailyRes.retryAfter),
+                  "Retry-After": String(ipDailyRes.retryAfter),
                 },
               }
             ),
