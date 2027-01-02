@@ -119,6 +119,17 @@ describe("distributed rate limiter failure handling", () => {
   const oldGuestDailyCap = process.env.EDGE_GUEST_DAILY_CAP;
   const oldJwtSecret = process.env.JWT_SECRET;
   const oldFetch = globalThis.fetch;
+  const geminiKeyEnvNames = [
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "GEMINI_API_KEY_FALLBACK",
+    "GEMINI_API_KEYS",
+    "GEMINI_API_KEY_2",
+    "GEMINI_API_KEY_3",
+    "GEMINI_API_KEY_4",
+    "GEMINI_API_KEY_5",
+  ];
+  const oldGeminiKeys = new Map(geminiKeyEnvNames.map((name) => [name, process.env[name]]));
   afterEach(() => {
     if (oldUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
     else process.env.UPSTASH_REDIS_REST_URL = oldUrl;
@@ -131,6 +142,10 @@ describe("distributed rate limiter failure handling", () => {
     if (oldJwtSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = oldJwtSecret;
     globalThis.fetch = oldFetch;
+    for (const [name, value] of oldGeminiKeys) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   });
 
   it("fails closed when Redis is missing, errors, or returns malformed data", async () => {
@@ -387,7 +402,7 @@ describe("distributed rate limiter failure handling", () => {
     ]);
   });
 
-  it("shares the default daily cap counter across edge endpoints", async () => {
+  it("keeps the global daily cap for chat but skips all daily counters for voice", async () => {
     const { createEdgeRateLimiter } = await import("../_shared.js");
     process.env.UPSTASH_REDIS_REST_URL = "https://example.com";
     process.env.UPSTASH_REDIS_REST_TOKEN = "test";
@@ -408,15 +423,134 @@ describe("distributed rate limiter failure handling", () => {
       headers: { origin: "https://pathfinderdas.me" },
     });
 
-    const chatResult = await createEdgeRateLimiter({ endpoint: "edge-chat" })(req, {});
-    const ttsResult = await createEdgeRateLimiter({ endpoint: "edge-tts" })(req, {});
+    const chatResult = await createEdgeRateLimiter({ endpoint: "edge-chat" })(req, {
+      guestDailyLimit: 0,
+    });
+    const voiceResult = await createEdgeRateLimiter({
+      endpoint: "edge-tts",
+      dailyCaps: false,
+    })(req, {});
 
     expect(chatResult.error.status).toBe(429);
-    expect(ttsResult.error.status).toBe(429);
+    expect(voiceResult.error).toBeUndefined();
     expect(dailyKeys).toEqual([
       `pf:daily:${new Date().toISOString().slice(0, 10)}`,
-      `pf:daily:${new Date().toISOString().slice(0, 10)}`,
     ]);
+  });
+
+  it("voice edge endpoints skip daily counters for guests and every supported session provider", async () => {
+    const { POST: ttsPost } = await import("../edge-tts.js");
+    const { POST: liveTokenPost } = await import("../edge-live-token.js");
+    process.env.UPSTASH_REDIS_REST_URL = "https://example.com";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "test";
+    process.env.EDGE_DAILY_CAP = "1";
+    process.env.EDGE_GUEST_DAILY_CAP = "1";
+    process.env.JWT_SECRET = "unit-test-voice-daily";
+    for (const name of geminiKeyEnvNames) delete process.env[name];
+
+    const dailyKeys = [];
+    const minuteKeys = [];
+    globalThis.fetch = async (url, options) => {
+      const command = JSON.parse(options.body);
+      if (url.endsWith("/pipeline")) {
+        dailyKeys.push(command[0][1]);
+        return Response.json([{ result: 2 }, { result: 1 }, { result: 86400 }]);
+      }
+      minuteKeys.push(command[3]);
+      return Response.json({ result: [1, 1, 0] });
+    };
+
+    const providers = ["guest", "credentials", "google", "github"];
+    for (const { endpoint, post, body } of [
+      { endpoint: "edge-tts", post: ttsPost, body: JSON.stringify({ text: "Hello" }) },
+      { endpoint: "edge-live-token", post: liveTokenPost, body: "{}" },
+    ]) {
+      for (const provider of providers) {
+        const headers = {
+          origin: "https://pathfinderdas.me",
+          "content-type": "application/json",
+          "x-forwarded-for": "203.0.113.44",
+        };
+        if (provider !== "guest") {
+          const token = makeSignedToken(
+            {
+              uid: `${endpoint}-${provider}`,
+              eml: "user@example.com",
+              prv: provider,
+              exp: Math.floor(Date.now() / 1000) + 3600,
+            },
+            process.env.JWT_SECRET
+          );
+          headers.authorization = `Bearer ${token}`;
+        }
+        const req = new Request(`https://pathfinderdas.me/api/${endpoint}`, {
+          method: "POST",
+          headers,
+          body,
+        });
+
+        expect((await post(req)).status).toBe(503);
+      }
+    }
+
+    expect(dailyKeys).toEqual([]);
+    expect(minuteKeys).toEqual([
+      "pf:rl:edge-tts:ip:203.0.113.44",
+      "pf:rl:edge-tts:uid:edge-tts-credentials",
+      "pf:rl:edge-tts:uid:edge-tts-google",
+      "pf:rl:edge-tts:uid:edge-tts-github",
+      "pf:rl:edge-live-token:ip:203.0.113.44",
+      "pf:rl:edge-live-token:uid:edge-live-token-credentials",
+      "pf:rl:edge-live-token:uid:edge-live-token-google",
+      "pf:rl:edge-live-token:uid:edge-live-token-github",
+    ]);
+  });
+
+  it("voice endpoints still reject requests over their per-minute limit", async () => {
+    const [{ POST: ttsPost }, { POST: liveTokenPost }] = await Promise.all([
+      import("../edge-tts.js"),
+      import("../edge-live-token.js"),
+    ]);
+    process.env.UPSTASH_REDIS_REST_URL = "https://example.com";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "test";
+    process.env.EDGE_DAILY_CAP = "1";
+    process.env.EDGE_GUEST_DAILY_CAP = "1";
+    for (const name of geminiKeyEnvNames) delete process.env[name];
+
+    let slidingHits = 0;
+    const dailyKeys = [];
+    globalThis.fetch = async (url, options) => {
+      const command = JSON.parse(options.body);
+      if (url.endsWith("/pipeline")) {
+        dailyKeys.push(command[0][1]);
+        return Response.json([{ result: 2 }, { result: 1 }, { result: 86400 }]);
+      }
+      slidingHits += 1;
+      return Response.json({
+        result: slidingHits === 1 ? [1, 1, 0] : [0, 60, 15],
+      });
+    };
+
+    for (const { endpoint, post, body } of [
+      { endpoint: "edge-tts", post: ttsPost, body: JSON.stringify({ text: "Hello" }) },
+      { endpoint: "edge-live-token", post: liveTokenPost, body: "{}" },
+    ]) {
+      slidingHits = 0;
+      const req = () =>
+        new Request(`https://pathfinderdas.me/api/${endpoint}`, {
+          method: "POST",
+          headers: {
+            origin: "https://pathfinderdas.me",
+            "content-type": "application/json",
+          },
+          body,
+        });
+      expect((await post(req())).status).toBe(503);
+      const limited = await post(req());
+      expect(limited.status).toBe(429);
+      expect(limited.headers.get("retry-after")).toBe("15");
+    }
+    expect(dailyKeys).toEqual([]);
   });
 });
 

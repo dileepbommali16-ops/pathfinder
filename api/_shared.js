@@ -467,6 +467,7 @@ export function createEdgeRateLimiter({
   endpoint,
   windowSec = 60,
   rateLimitDetail = "Too many requests. Please slow down.",
+  dailyCaps = true,
   ipDailyLimit = 0,
   ipDailyLimitDetail = "Daily voice limit reached. Please try again tomorrow.",
 }) {
@@ -529,56 +530,61 @@ export function createEdgeRateLimiter({
         };
       }
 
-      const usesIpDailyLimit = ipDailyLimit > 0 && (!sess || sess.provider === "credentials");
-      const dailyLimit = usesIpDailyLimit ? ipDailyLimit : !sess ? guestDailyLimit : 0;
-      if (dailyLimit > 0) {
-        const dailyCap = usesIpDailyLimit
-          ? ipDailyLimit
-          : Math.max(
-              1,
-              Number(process.env.EDGE_GUEST_DAILY_CAP || guestDailyLimit) || guestDailyLimit
-            );
-        const ipDailyRes = await hitCounter(
-          `pf:gday:${endpoint}:${ip}:${dayKey}`,
-          dailyCap,
-          86400
+      if (dailyCaps) {
+        const usesIpDailyLimit = ipDailyLimit > 0 && (!sess || sess.provider === "credentials");
+        const dailyLimit = usesIpDailyLimit ? ipDailyLimit : !sess ? guestDailyLimit : 0;
+        if (dailyLimit > 0) {
+          const dailyCap = usesIpDailyLimit
+            ? ipDailyLimit
+            : Math.max(
+                1,
+                Number(process.env.EDGE_GUEST_DAILY_CAP || guestDailyLimit) || guestDailyLimit
+              );
+          const ipDailyRes = await hitCounter(
+            `pf:gday:${endpoint}:${ip}:${dayKey}`,
+            dailyCap,
+            86400
+          );
+          if (!ipDailyRes.allowed) {
+            return {
+              error: Response.json(
+                {
+                  status: "rate_limited",
+                  detail: usesIpDailyLimit
+                    ? ipDailyLimitDetail
+                    : "Guest daily chat limit reached. Sign in to continue.",
+                },
+                {
+                  status: 429,
+                  headers: {
+                    "Cache-Control": "no-store",
+                    "Retry-After": String(ipDailyRes.retryAfter),
+                  },
+                }
+              ),
+            };
+          }
+        }
+
+        const dailyCap = Math.max(
+          1,
+          Number(process.env.EDGE_DAILY_CAP || EDGE_DAILY_CAP_DEFAULT) || EDGE_DAILY_CAP_DEFAULT
         );
-        if (!ipDailyRes.allowed) {
+        const globalRes = await hitCounter(`pf:daily:${dayKey}`, dailyCap, 86400);
+        if (!globalRes.allowed) {
           return {
             error: Response.json(
-              {
-                status: "rate_limited",
-                detail: usesIpDailyLimit
-                  ? ipDailyLimitDetail
-                  : "Guest daily chat limit reached. Sign in to continue.",
-              },
+              { status: "rate_limited", detail: "Daily edge capacity reached. Please try again tomorrow." },
               {
                 status: 429,
                 headers: {
                   "Cache-Control": "no-store",
-                  "Retry-After": String(ipDailyRes.retryAfter),
+                  "Retry-After": String(globalRes.retryAfter),
                 },
               }
             ),
           };
         }
-      }
-
-      const dailyCap = Math.max(
-        1,
-        Number(process.env.EDGE_DAILY_CAP || EDGE_DAILY_CAP_DEFAULT) || EDGE_DAILY_CAP_DEFAULT
-      );
-      const globalRes = await hitCounter(`pf:daily:${dayKey}`, dailyCap, 86400);
-      if (!globalRes.allowed) {
-        return {
-          error: Response.json(
-            { status: "rate_limited", detail: "Daily edge capacity reached. Please try again tomorrow." },
-            {
-              status: 429,
-              headers: { "Cache-Control": "no-store", "Retry-After": String(globalRes.retryAfter) },
-            }
-          ),
-        };
       }
 
       return { sess };
