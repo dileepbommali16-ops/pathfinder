@@ -10,7 +10,6 @@ from starlette.websockets import WebSocketState
 from google import genai
 from google.genai import types
 
-from backend.identity import title_from_hint
 from backend.agent.puck_voice import (
     LIVE_MODEL,
     LIVE_MODEL_CANDIDATES,
@@ -89,6 +88,24 @@ from backend.agent.live_proxy_helpers import (
     _send_chunked_pcm_b64,
     _verify_ws_token_identity,
 )
+from backend.agent.live_proxy_context import (
+    capabilities_reply,
+    exact_hi_reply,
+    format_page_context_note,
+    honorific_label,
+    normalize_quiet_pcm16,
+    self_identity_reply,
+)
+from backend.agent.live_proxy_rest import run_rest_tool_loop
+
+
+def _get_rest_geo_blocked_until() -> float:
+    return _GLOBAL_REST_GEO_BLOCKED_UNTIL
+
+
+def _set_rest_geo_blocked_until(until: float) -> None:
+    global _GLOBAL_REST_GEO_BLOCKED_UNTIL
+    _GLOBAL_REST_GEO_BLOCKED_UNTIL = until
 
 
 @router.websocket("/agent/ws")
@@ -207,12 +224,6 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
         import re as _re_hi
 
-        def _honorific_label(r_str: str) -> str:
-            rl = (r_str or "guest").lower().strip()
-            if rl == "boss":
-                return "Boss"
-            return title_from_hint(rl) or guest_name or "Guest"
-
         def _maybe_learn_guest_name(user_txt: str, awaiting_prompt: bool = False) -> str:
             nonlocal guest_name, config
             if user_role != "guest" or not user_txt:
@@ -250,18 +261,6 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 + r"(?:who (?:am i|i am|i ?m)|what(?:'s| is) my name|do you know (?:who i (?:am|m)|me)|nenu evaru)",
             )
 
-        def get_self_identity_reply(role_str: str) -> str:
-            r_low = (role_str or "guest").lower().strip()
-            if r_low == "boss":
-                return "You're Boss — Bommali Dileep, my creator and the architect of Pathfinder 2.0!"
-            if r_low in ("madam", "mam", "ma'am"):
-                return "You're signed in as Madam — welcome to Pathfinder 2.0! How can I help you today?"
-            if r_low == "sir":
-                return "You're signed in as Sir — welcome to Pathfinder 2.0! How can I help you today?"
-            if guest_name:
-                return f"You're {guest_name}! I remember your name — how can I help you on Pathfinder 2.0 today?"
-            return "You're exploring Pathfinder 2.0 in a Guest session — tell me your name once and I'll remember it!"
-
         def is_agent_name_query(txt: str) -> bool:
             return _matches_exact_query(
                 txt,
@@ -276,51 +275,6 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 + r"(?:(?:what|wt|wht) (?:all )?(?:(?:can|do|will) (?:you|u)|(?:you|u) (?:can|will)?) do(?: (?:for me|here|on this website|in this website))?|what are (?:your|ur) capabilit\w*|how can (?:you|u) help(?: me)?|nuvvu em chey\w*|em cheyyagalav\w*)",
             )
 
-        def get_capabilities_reply(role_str: str) -> str:
-            r_low = (role_str or "guest").lower().strip()
-            addr = (
-                "Boss"
-                if r_low == "boss"
-                else "Madam"
-                if r_low in ("madam", "mam", "ma'am")
-                else "Sir"
-                if r_low == "sir"
-                else (guest_name or "there")
-            )
-            return (
-                f"I'm DAS, your Pathfinder voice assistant, {addr}. "
-                "I can navigate and explain all 6 slides when you ask, audit your resume and target job descriptions, "
-                "open our 11-language online compiler to write, fix, edit, and run code in C, C++, Python, Java, JavaScript, TypeScript, SQL, Go, Rust, C#, and PHP, "
-                "update your CGPA or profile live, coach you through mock interviews and project defense, and answer real-world questions honestly — "
-                "just tell me whichever slide or task you want me to open."
-            )
-
-        def get_exact_hi_reply(role_str: str, count: int) -> str:
-            r_low = (role_str or "guest").lower().strip()
-            if r_low == "guest":
-                if guest_name:
-                    return (
-                        f"Hi {guest_name}! What can I do for you?"
-                        if count == 0
-                        else f"Hi {guest_name}, I'm right here!"
-                    )
-                return (
-                    "Hi! What can I do for you? May I know your name?"
-                    if count == 0
-                    else "Hi there! What can I do for you? Tell me your name once and I'll remember it!"
-                )
-            if count == 0:
-                if r_low == "boss":
-                    return "Hi Boss! What can I do for you?"
-                if r_low in ("madam", "mam", "ma'am"):
-                    return "Hi Madam! What can I do for you?"
-                return "Hi Sir! What can I do for you?"
-            if r_low == "boss":
-                return "Hi Boss, I'm here!"
-            if r_low in ("madam", "mam", "ma'am"):
-                return "Hi Madam, I'm here!"
-            return "Hi Sir, I'm here!"
-
         def is_turn_busy() -> bool:
             now_m = time.monotonic()
             return (
@@ -328,83 +282,6 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 or now_m < pending_response_until_mono
                 or now_m < audio_end_mono + 0.35
             )
-
-        def format_page_context_note() -> str:
-            if not latest_page_context:
-                return ""
-            tab = latest_page_context.get("activeTab") or latest_page_context.get("activeSlide") or "overview"
-            title = latest_page_context.get("tabTitle") or latest_page_context.get("slideLabel") or tab
-            chance = latest_page_context.get("readinessChance")
-            role_target = latest_page_context.get("targetRole") or ""
-            card_ctx = latest_page_context.get("activeProject") or latest_page_context.get("projectTitle") or latest_page_context.get("cardContext") or ""
-            user_name = latest_page_context.get("userName") or ""
-            ctx_email = latest_page_context.get("userEmail") or ""
-            hon = latest_page_context.get("honorific") or ""
-            focus = latest_page_context.get("focusOnDas")
-            parts_ctx = [f"Slide={tab} ({title})"]
-            if hon or user_name:
-                parts_ctx.append(f"User={user_name or 'Visitor'} ({hon or 'Sir'})")
-            if ctx_email:
-                parts_ctx.append(f"Email={ctx_email}")
-            if card_ctx:
-                parts_ctx.append(f"FocusedCard={card_ctx}")
-            if chance is not None:
-                parts_ctx.append(f"Readiness={chance}%")
-            if latest_page_context.get("cgpa") is not None:
-                parts_ctx.append(f"CGPA={latest_page_context.get('cgpa')}")
-            if latest_page_context.get("branch"):
-                parts_ctx.append(f"Branch={latest_page_context.get('branch')}")
-            if latest_page_context.get("backlogs") is not None:
-                parts_ctx.append(f"Backlogs={latest_page_context.get('backlogs')}")
-            if latest_page_context.get("internships") is not None:
-                parts_ctx.append(f"Internships={latest_page_context.get('internships')}")
-            if latest_page_context.get("coding") is not None:
-                parts_ctx.append(f"Coding={latest_page_context.get('coding')}/10")
-            if latest_page_context.get("communication") is not None:
-                parts_ctx.append(f"Comm={latest_page_context.get('communication')}/10")
-            if latest_page_context.get("projectsCount") is not None:
-                parts_ctx.append(f"Projects={latest_page_context.get('projectsCount')}")
-            if role_target:
-                parts_ctx.append(f"TargetRole={role_target}")
-            skills_sample = latest_page_context.get("skillsSample")
-            if isinstance(skills_sample, list) and skills_sample:
-                parts_ctx.append(f"Skills={','.join(str(s) for s in skills_sample[:8])}")
-            if latest_page_context.get("bestAts") is not None:
-                parts_ctx.append(f"BestATS={latest_page_context.get('bestAts')}/100")
-            if latest_page_context.get("arenaAvg") is not None:
-                parts_ctx.append(
-                    f"CodingArenaAvg={latest_page_context.get('arenaAvg')}% ({latest_page_context.get('arenaCount', 0)} runs)"
-                )
-            if latest_page_context.get("interviewAvg") is not None:
-                parts_ctx.append(
-                    f"InterviewAvg={latest_page_context.get('interviewAvg')}% ({latest_page_context.get('interviewCount', 0)} rounds)"
-                )
-            if latest_page_context.get("roadmapWeeksDone"):
-                parts_ctx.append(f"RoadmapWeeksDone={latest_page_context.get('roadmapWeeksDone')}/6")
-            if latest_page_context.get("githubVerifiedScore") is not None:
-                parts_ctx.append(f"GitHubAudit={latest_page_context.get('githubVerifiedScore')}/100")
-            if latest_page_context.get("compilerOpen"):
-                comp_lang = latest_page_context.get("compilerLanguage") or "python"
-                comp_lines = latest_page_context.get("compilerLines", 0)
-                comp_err = latest_page_context.get("compilerError") or ""
-                parts_ctx.append(
-                    f"Compiler=OPEN({comp_lang}, {comp_lines} lines"
-                    + (f", err={comp_err[:60]}" if comp_err else "")
-                    + ")"
-                )
-            if latest_page_context.get("sessionMinutes") is not None:
-                parts_ctx.append(f"SessionMin={latest_page_context.get('sessionMinutes')}m")
-            visited = latest_page_context.get("visitedSlides")
-            if isinstance(visited, list) and visited:
-                parts_ctx.append(f"VisitedTrail={'->'.join(str(v) for v in visited[-6:])}")
-            recent_acts = latest_page_context.get("recentActions")
-            if isinstance(recent_acts, list) and recent_acts:
-                parts_ctx.append(f"RecentActivity={'; '.join(str(a) for a in recent_acts[-4:])}")
-            if latest_page_context.get("lastClicked"):
-                parts_ctx.append(f"LastClick={latest_page_context.get('lastClicked')}")
-            if focus:
-                parts_ctx.append("FocusOnDAS=ON")
-            return "[Live Screen Context: " + ", ".join(parts_ctx) + "]"
 
         def is_gemini_ws_closed(target_session=None) -> bool:
             s = target_session if target_session is not None else session
@@ -793,110 +670,6 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
             return {"ok": False, "error": f"Unknown tool: {fc_name}"}
 
-        async def _run_rest_tool_loop(
-            initial_contents: list,
-            model_candidates: tuple,
-            extra_instruction: str = "",
-        ) -> str:
-            """Executes up to 3 tool-calling rounds via Gemini REST so UI clicks and Coding Studio work even in fallback mode."""
-            sys_prompt = get_das_system_instruction(user_role, guest_name=guest_name)
-            hon_lbl = _honorific_label(user_role)
-            if hon_lbl == "Boss":
-                hon_rule = "CRITICAL ADDRESSING RULE: You are speaking with Boss (verified owner). Address him warmly as 'Boss'."
-            elif user_role == "guest":
-                if guest_name:
-                    hon_rule = f"CRITICAL ADDRESSING RULE: This guest visitor's name is '{guest_name}'. Address them warmly as '{guest_name}' and NEVER ask for their name again! NEVER call them 'Boss'!"
-                else:
-                    hon_rule = "CRITICAL ADDRESSING RULE: You are speaking with a welcome guest visitor. Ask their name once politely if unknown; once shared, remember it permanently and NEVER ask again. NEVER call them 'Boss'!"
-            else:
-                hon_rule = f"CRITICAL ADDRESSING RULE: You are speaking with a visitor, NOT Boss Dileep. Strictly address them ONLY as '{hon_lbl}'. NEVER call them 'Boss'!"
-            sys_prompt = f"{sys_prompt}\n\n{hon_rule}"
-            if extra_instruction:
-                sys_prompt = f"{sys_prompt}\n\n{extra_instruction}"
-            global _GLOBAL_REST_GEO_BLOCKED_UNTIL
-            if time.monotonic() < _GLOBAL_REST_GEO_BLOCKED_UNTIL:
-                return ""
-            contents = list(initial_contents)
-            for round_idx in range(3):
-                round_resp = None
-                round_deadline = time.monotonic() + _FALLBACK_BUDGET_SEC
-                for api_key in get_gemini_key_candidates():
-                    if _fallback_attempt_timeout(round_deadline, 4.5) <= 0.0:
-                        break
-                    rest_client = genai.Client(http_options={"api_version": "v1beta", "timeout": 12000}, api_key=api_key)
-                    for m_name in model_candidates:
-                        attempt_timeout = _fallback_attempt_timeout(round_deadline, 4.5)
-                        if attempt_timeout <= 0.0:
-                            break
-                        try:
-                            round_resp = await asyncio.wait_for(
-                                asyncio.to_thread(
-                                    rest_client.models.generate_content,
-                                    model=m_name,
-                                    contents=contents,
-                                    config=types.GenerateContentConfig(
-                                        system_instruction=sys_prompt,
-                                        tools=DAS_TOOLS,
-                                        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-                                        temperature=0.3,
-                                        max_output_tokens=800,
-                                    ),
-                                ),
-                                timeout=attempt_timeout,
-                            )
-                            if round_resp:
-                                promote_gemini_key(api_key)
-                                break
-                        except Exception as loop_err:
-                            err_l = repr(loop_err).lower()
-                            if _is_geo_blocked_err(err_l):
-                                _GLOBAL_REST_GEO_BLOCKED_UNTIL = time.monotonic() + 600.0
-                                live_logger.warning("[REST Tool Loop] region geo-blocked; cooling 600s for instant edge failover.")
-                                return ""
-                            live_logger.debug(f"[REST Tool Loop {m_name} r={round_idx}] skipped: {loop_err}")
-                            if any(tok in err_l for tok in ("api key not valid", "401", "403", "permission")):
-                                mark_gemini_key_rate_limited(api_key, 3600.0)
-                                break
-                            if any(tok in err_l for tok in ("429", "resource_exhausted", "quota")):
-                                mark_gemini_key_rate_limited(api_key, 45.0)
-                                break
-                            if isinstance(loop_err, asyncio.TimeoutError) or "timeout" in err_l:
-                                mark_gemini_key_rate_limited(api_key, 90.0)
-                                break
-                    if round_resp:
-                        break
-
-                if not round_resp:
-                    break
-
-                fn_calls = getattr(round_resp, "function_calls", None)
-                if fn_calls:
-                    cands = getattr(round_resp, "candidates", None) or []
-                    if cands and getattr(cands[0], "content", None):
-                        contents.append(cands[0].content)
-                    fn_parts = []
-                    for f_idx, fc in enumerate(fn_calls):
-                        f_res = await _execute_single_tool_call(
-                            fc.name,
-                            dict(fc.args or {}),
-                            f"rest_{round_idx}_{f_idx}_{int(time.monotonic() * 1000)}",
-                            active_sess=None,
-                        )
-                        fn_parts.append(
-                            types.Part.from_function_response(
-                                name=fc.name,
-                                response=f_res if isinstance(f_res, dict) else {"result": str(f_res)},
-                            )
-                        )
-                    contents.append(types.Content(role="user", parts=fn_parts))
-                    continue
-
-                txt = (getattr(round_resp, "text", None) or "").strip()
-                if txt:
-                    return txt
-                break
-            return ""
-
         async def _deliver_fallback_turn(
             user_text: str,
             client_turn_id: int = 0,
@@ -914,7 +687,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 from backend.routers.voice_routes import synthesize_puck_pcm
 
                 ctx_for_chat = dict(latest_page_context or {})
-                ctx_for_chat["honorific"] = _honorific_label(user_role)
+                ctx_for_chat["honorific"] = honorific_label(user_role, guest_name)
                 # user_role is resolved server-side from a verified token; never trust a client flag
                 ctx_for_chat.pop(VERIFIED_OWNER_CTX_KEY, None)
                 if user_role == "boss":
@@ -923,7 +696,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     ctx_for_chat.setdefault("userEmail", user_email)
 
                 prior_hist = list(fallback_history[-8:])
-                ctx_note = format_page_context_note()
+                ctx_note = format_page_context_note(latest_page_context)
                 hist_contents = []
                 # Ensure alternating user -> model pairs (never starting with model or merging same roles unsafely)
                 sanitized_pairs: list[tuple[str, str]] = []
@@ -959,10 +732,16 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                 from backend.config.key_resolver import has_healthy_gemini_key
 
                 # Always try fast REST flash-lite once (its quota bucket is separate from Live WS)
-                reply_text = await _run_rest_tool_loop(
+                reply_text = await run_rest_tool_loop(
                     hist_contents,
                     ("gemini-3.1-flash-lite", "gemini-3-flash-preview"),
-                    extra_instruction=extra_post_tool_rule,
+                    extra_post_tool_rule,
+                    user_role,
+                    guest_name,
+                    _execute_single_tool_call,
+                    _get_rest_geo_blocked_until,
+                    _set_rest_geo_blocked_until,
+                    honorific_label,
                 )
 
                 # Only fall through to chat_with_mentor if keys are still healthy and region isn't geo-blocked
@@ -1082,32 +861,6 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     except Exception:
                         logger.debug("Ignored exception in live_proxy", exc_info=True)
 
-        def _normalize_quiet_pcm16(pcm_bytes: bytes) -> bytes:
-            even = len(pcm_bytes) - (len(pcm_bytes) % 2)
-            if even < 2:
-                return pcm_bytes
-            try:
-                from array import array
-                import sys
-
-                samples = array("h")
-                samples.frombytes(pcm_bytes[:even])
-                if sys.byteorder == "big":
-                    samples.byteswap()
-                peak = max((abs(s) for s in samples), default=0)
-                if 0 < peak < 6000:
-                    gain = min(6.0, 18000.0 / peak)
-                    if gain > 1.15:
-                        for idx, s in enumerate(samples):
-                            scaled = int(s * gain)
-                            samples[idx] = 32767 if scaled > 32767 else (-32768 if scaled < -32768 else scaled)
-                        if sys.byteorder == "big":
-                            samples.byteswap()
-                        return samples.tobytes()
-            except Exception:
-                logger.debug("Ignored exception in live_proxy", exc_info=True)
-            return pcm_bytes
-
         async def _deliver_fallback_audio_turn(pcm_bytes: bytes, req_voice_seq: int = 0):
             nonlocal turn_id, completed_turn_id, gemini_turn_active, pending_response_until_mono, output_tx_in_turn
             if len(pcm_bytes) < 4800 or websocket.client_state == WebSocketState.DISCONNECTED:
@@ -1117,10 +870,10 @@ async def das_multimodal_live_ws(websocket: WebSocket):
             try:
                 from backend.routers.voice_routes import synthesize_puck_pcm
 
-                norm_pcm = _normalize_quiet_pcm16(pcm_bytes)
+                norm_pcm = normalize_quiet_pcm16(pcm_bytes, logger)
                 wav_bytes = _pcm16_to_wav_bytes(norm_pcm, sample_rate=SEND_SAMPLE_RATE)
-                hon = _honorific_label(user_role)
-                ctx_note = format_page_context_note()
+                hon = honorific_label(user_role, guest_name)
+                ctx_note = format_page_context_note(latest_page_context)
                 prompt_parts = [
                     types.Part.from_bytes(data=wav_bytes, mime_type="audio/wav"),
                     types.Part.from_text(
@@ -1133,9 +886,16 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                     ),
                 ]
 
-                reply_text = await _run_rest_tool_loop(
+                reply_text = await run_rest_tool_loop(
                     [types.Content(role="user", parts=prompt_parts)],
                     ("gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-flash-latest"),
+                    "",
+                    user_role,
+                    guest_name,
+                    _execute_single_tool_call,
+                    _get_rest_geo_blocked_until,
+                    _set_rest_geo_blocked_until,
+                    honorific_label,
                 )
 
                 if not reply_text:
@@ -1378,7 +1138,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
             final_text = prompt_text
             if include_screen_ctx:
-                ctx_note = format_page_context_note()
+                ctx_note = format_page_context_note(latest_page_context)
                 if ctx_note:
                     final_text = f"{ctx_note}\n{prompt_text}"
             parts = [types.Part.from_text(text=final_text)]
@@ -1557,12 +1317,12 @@ async def das_multimodal_live_ws(websocket: WebSocket):
 
         async def _handle_hi_turn(req_client_turn_id: int):
             nonlocal hi_greeting_count
-            exact_hi = get_exact_hi_reply(user_role, hi_greeting_count)
+            exact_hi = exact_hi_reply(user_role, guest_name, hi_greeting_count)
             hi_greeting_count += 1
             await _send_instant_spoken_reply(exact_hi, req_client_turn_id)
 
         async def _handle_identity_turn(req_client_turn_id: int):
-            await _send_instant_spoken_reply(get_self_identity_reply(user_role), req_client_turn_id)
+            await _send_instant_spoken_reply(self_identity_reply(user_role, guest_name), req_client_turn_id)
 
         async def _handle_speak_verbatim(v_text: str):
             nonlocal audio_turn_open, pending_response_until_mono, turn_id, completed_turn_id
@@ -1806,7 +1566,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 and in_flight_tool_calls == 0
                                 and not audio_turn_open
                             ):
-                                live_note = format_page_context_note()
+                                live_note = format_page_context_note(latest_page_context)
                                 if live_note:
                                     try:
                                         async with send_lock:
@@ -1896,7 +1656,7 @@ async def das_multimodal_live_ws(websocket: WebSocket):
                                 )
                             elif is_capabilities_query(text):
                                 t_turn = asyncio.create_task(
-                                    _send_instant_spoken_reply(get_capabilities_reply(user_role), req_client_turn_id)
+                                    _send_instant_spoken_reply(capabilities_reply(user_role, guest_name), req_client_turn_id)
                                 )
                             elif is_self_identity_query(text):
                                 t_turn = asyncio.create_task(_handle_identity_turn(req_client_turn_id))
