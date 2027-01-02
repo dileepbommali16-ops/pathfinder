@@ -472,7 +472,7 @@ export const getCareerAgentResponse = (
   // Voice & Audio Issue Queries (strictly audio complaints — never hijack general questions with "speak")
   if (/\b(vinapadatledhu|vinapadtle|vinipinchatledhu|can'?t\s*hear|no\s*sound|no\s*audio|voice\s*not\s*working|mic\s*not\s*working)\b/i.test(text)) {
     return (
-      `I hear you clearly, ${title}. My Puck voice stream and live 3D lip-sync are active right now — if you cannot hear audio, check your browser tab mute or output device and speak again.` +
+      `I hear you clearly, ${title}. My voice stream and live 3D lip-sync are active right now — if you cannot hear audio, check your browser tab mute or output device and speak again.` +
       `|||Audio Status: Puck neural audio stream and live 3D lip-sync active.`
     );
   }

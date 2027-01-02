@@ -676,7 +676,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
     // Puck playback must return the real PCM playback result, not unconditional success.
     expect(geminiLiveSrc).toContain("return await audioEngine.speakTextPuckOrLocal(clean, API_BASE)");
     expect(geminiLiveSrc).not.toMatch(/await this\\.speakAloud\\(text\\);\\s*return true;/);
-    expect(layoutSrc).toContain("DAS Puck voice is unavailable");
+    expect(layoutSrc).toContain("DAS voice is unavailable");
     expect(coachSrc).toContain("DAS voice could not play this sentence");
     expect(socketSrc).toContain("das-puck-voice-error");
     expect(socketSrc).toContain("replay");

@@ -270,7 +270,7 @@ def generate_smart_fallback_reply(
         )
     ):
         return (
-            f"I hear you clearly, {honorific_fallback}. My Puck voice stream and live 3D lip-sync are active right now — "
+            f"I hear you clearly, {honorific_fallback}. My voice stream and live 3D lip-sync are active right now — "
             f"if you still cannot hear audio, check your tab mute, system volume, or headset output device, then say anything to test."
         )
 

@@ -231,7 +231,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       toast.error(
         typeof message === "string" && message.trim()
           ? message
-          : "Gemini Puck voice could not play. Please retry."
+          : "DAS voice could not play. Please retry."
       );
     };
     window.addEventListener("das-puck-voice-error", onPuckVoiceError);
@@ -514,7 +514,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           revealTextOnce();
           if (stillOwner) {
             presenterEngine.onSpeechEnded();
-            toast.error("DAS Puck voice is unavailable. Check Gemini quota or audio permissions, then retry.");
+            toast.error("DAS voice is unavailable. Check Gemini quota or audio permissions, then retry.");
           }
         } else if (stillOwner && options?.disablePresenterSync) {
           presenterEngine.onSpeechEnded();
@@ -524,7 +524,7 @@ export const AgentLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         revealTextOnce();
         if (!ttsAc.signal.aborted && !audioEngine.wasLastSpeakSuperseded && shouldContinueFn()) {
           console.error("[DAS] Puck TTS playback failed:", error);
-          toast.error("DAS Puck voice failed to play. Please retry your message.");
+          toast.error("DAS voice failed to play. Please retry your message.");
         }
       });
   };
