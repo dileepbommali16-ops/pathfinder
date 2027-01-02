@@ -648,7 +648,7 @@ describe("Strict Boss Identity, Honorifics & Builder Knowledge", () => {
 
     const srcRoot = path.resolve(__dirname, "..");
     const audioSrc = fs.readFileSync(path.join(srcRoot, "agent/audioIO.ts"), "utf-8");
-    const homeSrc = fs.readFileSync(path.join(srcRoot, "pages/Home.tsx"), "utf-8");
+    const homeSrc = fs.readFileSync(path.join(srcRoot, "pages/homeAgentEvents.ts"), "utf-8");
     const layoutSrc = fs.readFileSync(path.join(srcRoot, "agent/AgentLayout.tsx"), "utf-8");
     const geminiLiveSrc = fs.readFileSync(path.join(srcRoot, "agent/geminiLive.ts"), "utf-8");
     const coachSrc = fs.readFileSync(path.join(srcRoot, "components/dashboard/AICoachConsole.tsx"), "utf-8");
