@@ -45,8 +45,6 @@ export default defineConfig(({ mode }: { mode: string }) => {
       },
     },
     build: {
-    // vendor-three (3D avatar, loaded lazily) is about 1 MB by design.
-    chunkSizeWarningLimit: 1100,
       outDir: path.resolve(rootDir, "dist"),
       emptyOutDir: true,
       sourcemap: false,
