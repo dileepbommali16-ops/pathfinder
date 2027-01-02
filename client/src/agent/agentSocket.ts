@@ -533,7 +533,7 @@ class DasAgentSocket {
           if (!superseded) {
             window.dispatchEvent(
               new CustomEvent("das-puck-voice-error", {
-                detail: { message: "Gemini Puck voice could not play this response. Check quota and audio permissions, then retry." },
+                detail: { message: "DAS voice could not play this response. Check quota and audio permissions, then retry." },
               })
             );
             this.notifyPresenterSpeechEndedWhenIdle();
@@ -548,7 +548,7 @@ class DasAgentSocket {
           console.error("[DAS] Text-only Puck fallback failed:", error);
           window.dispatchEvent(
             new CustomEvent("das-puck-voice-error", {
-              detail: { message: "Gemini Puck voice failed to play this response. Please retry." },
+              detail: { message: "DAS voice failed to play this response. Please retry." },
             })
           );
           this.notifyPresenterSpeechEndedWhenIdle();
